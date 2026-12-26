@@ -25,6 +25,10 @@ Home shows the plan. Log shows a dated feed with category filters. Progress comp
 
 The [self-hosted installation](docs/self-hosting.md) saves entries to PostgreSQL. For a temporary walkthrough, [run the demo](README.md#try-the-demo). It uses the same screens and resets its data on reload.
 
+Each built-in exercise has one default library group. Users can add other groups without duplicating history. Strength workouts and templates can include Warm-up and Mobility exercises anywhere in the sequence, with their original time or repetition units. Foam roller exercises belong to Mobility. Device sessions remain in Recovery.
+
+Group exercises by the main movement. Rows belong to Back, push-ups and chest presses and flies to Chest, squats, lunges and thrusters to Legs, and planks and burpees to Core. Shoulder presses, rear-delt work and the leg press keep their specific groups. Rowing as a cardio activity stays in Cardio.
+
 Templates are grouped by activity. Each section shows up to five cards per row and wraps to fit smaller screens. The Supplements row starts with Morning, Breakfast, Lunch, Dinner and Evening, followed by any separate lists. Open a window to edit its time and items. **Use once** opens a dated copy without changing the routine.
 
 The daily supplement schedule starts paused. Open **Templates → Supplements → Schedule**, choose a start date and add items only to the windows you use. Each window shows the pill total when every amount includes an explicit count such as `2 capsules`. Otherwise it shows the number of items. Saving or pausing the schedule changes unedited occurrences. A checkoff saves a dated copy. Editing the schedule later leaves that copy intact.

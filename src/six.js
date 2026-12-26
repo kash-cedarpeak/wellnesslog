@@ -22,6 +22,15 @@ export const labels=['Strength','Mobility','Journal','Supplements','Cardio','Med
 export const variants={'Stretch Session':['Stretch Zone','Home'],Pilates:['LifeTime'],Meditation:['Self Guided','Meditation App'],Recovery:devices}
 export const category=b=>b.type==='Journal'?2:b.type==='Supplement'?3:b.type==='Meditation'?5:cardio.includes(b.kind)||b.kind==='Cardio'?4:mobility.includes(b.kind)||['Mobility','Warm-up','Stretch Zone'].includes(b.kind)?1:0
 export const kindOf=e=>e.group==='Cardio'?(cardio.includes(e.name)?e.name:'Cardio'):e.group==='Tennis'?'Tennis':e.group==='Recovery'?'Recovery':['Warm-up','Mobility'].includes(e.group)?'Stretch Session':'Strength'
+// An exercise's standalone activity does not limit which sessions can include it.
+const stretchLunges = new Set(["Lateral Lunge", "Reverse Lunge with Twist", "Runner’s Lunge"])
+export function fitsSession(exercise, kind) {
+  if (!kind || kindOf(exercise) === kind) return true
+  const preparation = exercise.group === "Warm-up" || exercise.group === "Mobility"
+  if (kind === "Strength" || kind === "Yoga") return preparation
+  return kind === "Stretch Session" && stretchLunges.has(exercise.name)
+}
+
 export function fresh(kind){
  return {id:uid(),kind,title:kind,option:variants[kind]?.[0]||'',minutes:({Recovery:20,Pilates:50,Yoga:60,Tennis:60,'Stretch Session':30,Strength:45})[kind]||30,notes:'',exercises:[]}
 }

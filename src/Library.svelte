@@ -3,7 +3,7 @@
   import ExercisePlay from "./ExercisePlay.svelte";
   import { exercisePlayer } from "./sources.js";
   import { catalog, exerciseGroups, makeEx } from "./data";
-  import {category,kindOf} from "./six";
+  import { category, fitsSession, kindOf } from "./six";
   export let allowed="",profile,
     video,
     add,
@@ -12,7 +12,7 @@
   let query = "",
     group = "",
     home = false;
-  $: all = [...catalog,...profile.custom].filter(e=>!allowed||kindOf(e)===allowed||(allowed==="Yoga"&&e.group==="Mobility"));
+  $: all = [...catalog,...profile.custom].filter(e => fitsSession(e, allowed));
   $: groups = [...new Set(all.flatMap((e) => exerciseGroups(e, profile)))];
   let equipment=[], rail;
   const colors = ["#bca2ff","#7dcbff","#ffac73","#b7e976","#f590ac","#ffdb69","#b9c7da","#67e3ca","#87a6ff","#ef9ee9","#93daff","#ffd0a1","#d3b5ff","#ff9183","#78dd98"]
