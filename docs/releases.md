@@ -30,7 +30,9 @@ tag=v0.1.0-beta.6 # example only, choose an unused tag when publishing
 scripts/check-release.sh
 scripts/package.sh "$tag"
 scripts/sign-release.sh "$tag"
-image="ghcr.io/kash-cedarpeak/wellnesslog-self-hosted:staging-$(git rev-parse HEAD)"
+stage=ghcr.io/kash-cedarpeak/wellnesslog-staging
+public=ghcr.io/kash-cedarpeak/wellnesslog-self-hosted
+image="$stage:staging-$(git rev-parse HEAD)"
 scripts/image.sh "$tag" "$image" https://github.com/kash-cedarpeak/wellnesslog
 scripts/test-image-migration.sh "$image"
 scripts/scan-advisories.sh image "release-output/scan-$tag" "$image"
@@ -39,12 +41,17 @@ git tag -a "$tag" -m "WellnessLog $tag"
 git push origin "refs/tags/$tag"
 ```
 
-The official [GHCR package](https://github.com/kash-cedarpeak/wellnesslog/pkgs/container/wellnesslog-self-hosted) is public. **Every push is visible immediately**, including staging tags. Only publish reviewed builds that are safe to distribute. Run `scripts/check-package.sh kash-cedarpeak/wellnesslog ghcr.io/kash-cedarpeak/wellnesslog-self-hosted` before pushing. The check requires a public package linked to the public project. For other personal repositories it requires both the repository and its linked package to be private.
+Staging is private. The public [self-hosted package](https://github.com/kash-cedarpeak/wellnesslog/pkgs/container/wellnesslog-self-hosted) gets the signed manifest and version tag only after approval. Keep the staging package unlinked, with no repository Actions grants. Do not attach a source label that could cause automatic inheritance. Never give fork CI the staging credential.
 
-Authenticate locally with package write access, push the scanned image under its unique staging tag and capture the registry digest. Use the full `ghcr.io/kash-cedarpeak/wellnesslog-self-hosted@sha256:…` reference as `image_digest`. Keep the signing key outside Actions.
+Authenticate locally with package write access. Push only to the verified private destination. Sign that immutable staging digest and use the **same digest under the public name** in the signed release inventory. Keep the signing key outside Actions.
 
 ```sh
-scripts/sign-release.sh "$tag" "$image_digest"
+scripts/check-package.sh kash-cedarpeak/wellnesslog "$stage" --staging
+scripts/check-package.sh kash-cedarpeak/wellnesslog "$public"
+docker push "$image"
+digest=$(crane digest "$image")
+scripts/sign-release.sh "$tag" "$stage@$digest"
+image_digest="$public@$digest"
 cd release-output
 name="wellnesslog-$tag"
 printf '%s\n' "$image_digest" > "$name-image.txt"
@@ -54,16 +61,18 @@ sha256sum "$name-linux-amd64.tar.gz" "$name-linux-amd64.tar.gz.sha256" "$name-li
 cosign sign-blob --key "$COSIGN_KEY" --use-signing-config=false --tlog-upload=false --yes \
   --bundle "$name-SHA256SUMS.sigstore.json" "$name-SHA256SUMS"
 cd ..
-scripts/verify-release.sh "$tag" release-output
+scripts/verify-release.sh "$tag" release-output --staged
 ```
 
-Use the candidate draft or create an unpublished draft for the reviewed tag. Attach only the eight files named in the checksum inventory, the inventory and its signature bundle. Review the diff, notes and signatures and publish when approved. There is no automatic publication. Run **Verify published release** manually if the release event does not start it.
+Use the candidate draft or create an unpublished draft for the reviewed tag. Attach only the eight files named in the checksum inventory, the inventory and its signature bundle. Review the diff, notes and signatures and publish when approved. There is no automatic publication. The release event verifies signed files and inventories before container promotion. Wait for these checks to pass. The new public image becomes available after promotion.
 
 ### Promote a signed digest
 
-Run **Promote signed container** from main with the published version and the raw `sha256:…` digest. Leave **promote** unchecked for read-only verification. The workflow verifies the signed inventory, tag revision, executable identity and image digest, then scans and exercises the staged image. The separate write job runs only when **promote** is explicitly selected. It checks package visibility, signature and labels again, refuses an existing version, adds the version tag to that exact digest and reads it back. It never builds or signs a replacement. Coordinate with other publishers because an external registry writer could race a tag check. Deploy by verified digest.
+Configure the `container-release` environment with required maintainer review, no administrator bypass, and a deployment branch policy allowing only `main`. Store a dedicated expiring classic token with only `read:packages` as the environment secret `STAGING_READ_TOKEN`. This token can read packages available to its account. Use a separate, minimally privileged reader where possible. Keep the public package’s Actions Write grant limited to this project.
 
-Grant package Write access only to the publishing repository. Review changes to every workflow that can request package permissions. Keep signing local. Promotion adds the version tag to a previously published digest.
+Run **Promote signed container** on main with a published tag and the exact `sha256:…` digest. Leave **promote** unchecked to verify without writing. Review the workflow revision and inputs before approving the environment. The job checks the signed public destination, authenticates the private digest, compares the executable with the archive, scans the image and tests migration on a disposable database.
+
+Only an explicitly approved promotion uses the repository token with package write permission. A loopback registry separates the reader and publisher credentials. The publisher rechecks the signature and release labels, refuses existing versions and copies the exact signed image and Cosign 3 referrer index without rebuilding. A final job verifies the public download. If a check fails, investigate before retrying. Never overwrite an existing version.
 
 ## Install or inspect a release
 
@@ -86,7 +95,7 @@ The first line of `VERSION` is the tag and the second is its source commit. Foll
 
 ## Public container
 
-The [self-hosted container](https://github.com/kash-cedarpeak/wellnesslog/pkgs/container/wellnesslog-self-hosted) supports anonymous pulls starting with `v0.1.0-beta.6`. Use an explicit version tag for testing. Staging tags can be unsigned.
+The [self-hosted container](https://github.com/kash-cedarpeak/wellnesslog/pkgs/container/wellnesslog-self-hosted) supports anonymous pulls starting with `v0.1.0-beta.6`. Use an explicit version tag for testing. Use only signed release digests. Staging is private.
 
 ```sh
 docker pull --platform linux/amd64 ghcr.io/kash-cedarpeak/wellnesslog-self-hosted:v0.1.0-beta.6

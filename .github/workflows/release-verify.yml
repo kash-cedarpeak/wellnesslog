@@ -34,7 +34,7 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.5
-      - name: Verify fresh release assets with the key on main
+      - name: Verify signed files at publication and the public image after promotion
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -42,9 +42,12 @@ jobs:
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
           test "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = false
           gh release download "$VERSION" -D "$RUNNER_TEMP/download"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          scripts/verify-release.sh "$VERSION" "$RUNNER_TEMP/download"
+          # Publication precedes the separate, approved container promotion.
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            scripts/verify-release.sh "$VERSION" "$RUNNER_TEMP/download" --assets-only
+          else
+            scripts/verify-release.sh "$VERSION" "$RUNNER_TEMP/download"
+          fi
       - name: Install pinned Trivy and Syft
         run: scripts/security-tools.sh audit
       - name: Cross-check the verified runtime SBOM

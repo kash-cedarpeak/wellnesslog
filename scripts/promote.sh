@@ -1,28 +1,68 @@
 #!/usr/bin/env bash
-# Tag a verified OCI manifest by digest. Never rebuild it or update an existing version.
+# Publish an already verified image and its Sigstore bundle without rebuilding.
 set -euo pipefail
-repo=${1:?Supply the image repository}
-sha=${2:?Supply the immutable digest}
-version=${3:?Supply the version tag}
-commit=${4:?Supply the release commit}
-key=${5:?Supply a trusted Cosign public key}
-[[ $repo == ghcr.io/kash-cedarpeak/wellnesslog-self-hosted || $repo =~ ^127\.0\.0\.1:[0-9]+/test/server$ ]]
+source_repo=${1:?private staging repository}
+target=${2:?public release repository}
+sha=${3:?signed digest}
+version=${4:?release tag}
+commit=${5:?release commit}
+key=${6:?pinned Cosign public key}
+if [[ $source_repo == ghcr.io/kash-cedarpeak/wellnesslog-staging ]]; then
+  [[ $target == ghcr.io/kash-cedarpeak/wellnesslog-self-hosted ]]
+  [[ -n ${STAGING_DOCKER_CONFIG:-} && $STAGING_DOCKER_CONFIG != "${DOCKER_CONFIG:-}" ]]
+else
+  [[ $source_repo =~ ^127\.0\.0\.1:[0-9]+/test/staging$ && $target == "${source_repo%/*}/server" ]]
+fi
 [[ $sha =~ ^sha256:[0-9a-f]{64}$ && $commit =~ ^[0-9a-f]{40}$ ]]
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
-pinned="$repo@$sha"
-test "$(crane digest "$pinned")" = "$sha"
-cosign verify --insecure-ignore-tlog --key "$key" "$pinned" >/dev/null
-crane config --platform linux/amd64 "$pinned" | jq -e --arg tag "$version" --arg commit "$commit" '
+verify() {
+  cosign verify --insecure-ignore-tlog --key "$key" "$1@$sha" >/dev/null
+}
+# Both packages use ghcr.io. A loopback registry keeps the two credentials
+# separate and holds only the exact verified objects for this invocation.
+work=$(mktemp -d)
+pid=''
+cleanup() {
+  if [[ -n $pid ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+addr=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print("127.0.0.1:%d" % s.getsockname()[1])')
+crane registry serve --address "$addr" >"$work/registry.log" 2>&1 &
+pid=$!
+for _ in {1..50}; do
+  kill -0 "$pid"
+  if curl --noproxy '*' -fs "http://$addr/v2/" >/dev/null; then break; fi
+  sleep 0.1
+done
+kill -0 "$pid"
+mirror="$addr/release"
+# Cosign 3's OCI referrer index is addressed by the digest with a dash.
+sig=${sha/:/-}
+(
+  if [[ -n ${STAGING_DOCKER_CONFIG:-} ]]; then export DOCKER_CONFIG="$STAGING_DOCKER_CONFIG"; fi
+  verify "$source_repo"
+  crane copy "$source_repo@$sha" "$mirror:input"
+  crane copy "$source_repo:$sig" "$mirror:$sig"
+)
+test "$(crane digest "$mirror:input")" = "$sha"
+verify "$mirror"
+crane config "$mirror@$sha" | jq -e --arg tag "$version" --arg commit "$commit" '
   .os=="linux" and .architecture=="amd64" and .config.User=="65532:65532" and
   .config.Labels["org.opencontainers.image.revision"]==$commit and
   .config.Labels["org.opencontainers.image.version"]==$tag' >/dev/null
-# Any lookup failure stops promotion. Never treat authentication or registry errors as absence.
-tags=$(crane ls "$repo")
+# Never turn a failed registry lookup into permission to overwrite a version.
+tags=$(crane ls "$target")
 if grep -Fxq "$version" <<< "$tags"; then
   echo 'Existing version, refusing to overwrite.' >&2
   exit 1
 fi
-crane tag "$pinned" "$version"
-test "$(crane digest "$repo:$version")" = "$sha"
-cosign verify --insecure-ignore-tlog --key "$key" "$repo@$sha" >/dev/null
+# Publish the verified signature first, then expose only the final version tag.
+if ! grep -Fxq "$sig" <<< "$tags"; then
+  crane copy "$mirror:$sig" "$target:$sig"
+fi
+test "$(crane digest "$target:$sig")" = "$(crane digest "$mirror:$sig")"
+crane copy "$mirror@$sha" "$target:$version"
+test "$(crane digest "$target:$version")" = "$sha"
+verify "$target"
 echo "Verified $version at $sha"

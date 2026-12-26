@@ -35,6 +35,18 @@ for kind in build runtime image; do
 done
 image=$(cat "$name-image.txt")
 [[ ${image%@*} == "ghcr.io/$repo-self-hosted" && ${image##*@} =~ ^sha256:[0-9a-f]{64}$ ]]
+# The signed manifest always names the final public digest. Before promotion
+# the exact same content is accessible only under the private staging name.
+case ${3:-} in
+  --assets-only)
+    echo "Verified the signed release files for $tag. Registry verification runs during promotion."
+    exit 0 ;;
+  --staged)
+    [[ $repo == kash-cedarpeak/wellnesslog ]]
+    image="ghcr.io/kash-cedarpeak/wellnesslog-staging@${image##*@}" ;;
+  '') ;;
+  *) exit 2 ;;
+esac
 cosign verify --key "$key" --insecure-ignore-tlog "$image" > /dev/null
 docker pull --platform linux/amd64 "$image"
 [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$revision" ]]

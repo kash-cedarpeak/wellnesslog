@@ -32,4 +32,19 @@ check deny "$source_repo" public "$source_repo" false "ghcr.io/$fork-self-hosted
 check allow "$fork" private "$fork" true
 check deny "$fork" public "$fork" false
 check deny "$fork" private "$fork" false
+stage=ghcr.io/kash-cedarpeak/wellnesslog-staging
+export ENDPOINT=users/kash-cedarpeak/packages/container/wellnesslog-staging
+export METADATA='{"name":"wellnesslog-staging","visibility":"private"}'
+scripts/check-package.sh "$source_repo" "$stage" --staging
+reject_stage() {
+  if scripts/check-package.sh "$source_repo" "$1" --staging; then
+    echo 'Accepted an unsafe staging destination' >&2
+    exit 1
+  fi
+}
+reject_stage "ghcr.io/$source_repo-self-hosted"
+METADATA='{"name":"wellnesslog-staging","visibility":"public"}'
+reject_stage "$stage"
+METADATA='{"name":"wellnesslog-staging","visibility":"private","repository":{"private":false}}'
+reject_stage "$stage"
 echo "Package ownership and visibility checks passed."

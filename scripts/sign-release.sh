@@ -41,7 +41,11 @@ fi
 if [[ -n $image ]]; then
   [[ $image =~ ^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+@sha256:[0-9a-f]{64}$ ]]
   repo=$(git remote get-url origin | sed -E 's#^(https://github.com/|git@github.com:)##;s/\.git$//' | tr '[:upper:]' '[:lower:]')
-  scripts/check-package.sh "$repo" "${image%@*}"
+  if [[ $repo == kash-cedarpeak/wellnesslog ]]; then
+    scripts/check-package.sh "$repo" "${image%@*}" --staging
+  else
+    scripts/check-package.sh "$repo" "${image%@*}"
+  fi
   docker pull --platform linux/amd64 "$image"
   [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$revision" ]]
   [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}') == "$tag" ]]
