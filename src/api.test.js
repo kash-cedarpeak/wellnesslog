@@ -1,0 +1,320 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { catalog, starter, dateKey, dates, validDb } from "./data.js";
+import { supplements, intakeMatches, matchesSupplement } from "./guide.js";
+import { amazonLink, brandSuggestions } from "./brands.js";
+import { exerciseSource, exercisePlayer, sources } from "./sources.js";
+import { duplicate, journalOption, journalOptions, journalLog } from "./six.js";
+import { chartBuckets } from "./progress.js";
+import { diff, displayName, planImport, unpack } from "./api.js";
+test("every exercise has a publisher page or written guide, never a bundled player", () => {
+  const assets = readdirSync(new URL("../public/", import.meta.url), {recursive: true});
+  const forbidden = /^(demos|thumbs)(\/|$)|\.(mp4|webm|mov|m3u8|m4v)$/i;
+  assert.deepEqual(assets.filter(path => forbidden.test(path)), []);
+  for (const { name, cue } of catalog) {
+    const link = exerciseSource(name);
+    assert.ok(link || cue?.trim(), name);
+    if (!link) continue;
+    assert.equal(link.href, sources[name]);
+    const url = new URL(link.href);
+    assert.equal(url.protocol, "https:");
+    assert.doesNotMatch(url.pathname, /\.(mp4|webm|mov|m3u8|gif|png|webp|jpe?g)$|\/(embed|api-next|demos|thumbs)\//i);
+  }
+  assert.equal(exerciseSource("Custom", {video:"vimeo:12345"}).host, "vimeo.com");
+  for (const video of ["/demos/0.mp4", "javascript:alert(1)", "http://example.org", "https://x@y.org", 23]) {
+    assert.equal(exerciseSource("Custom", {video}), null);
+  }
+});
+
+test("exercise players use fixed provider origins and strip input parameters", () => {
+  const custom = video => exercisePlayer("Custom", {video})?.src;
+  assert.equal(custom("https://youtu.be/0123456789a?extra=1"),
+    "https://www.youtube-nocookie.com/embed/0123456789a?autoplay=1&playsinline=1");
+  assert.equal(custom("https://vimeo.com/123"), "https://player.vimeo.com/video/123?autoplay=1&dnt=1");
+  for (const url of ["https://www.youtube.com.invalid/watch?v=0123456789a", "https://vimeo.com/video/not-a-number", "https://example.com/file.mp4"]) {
+    assert.equal(custom(url), undefined);
+  }
+  for (const [name, page] of Object.entries(sources)) {
+    if (!page.startsWith("https://musclewiki.com/")) continue;
+    const player = exercisePlayer(name);
+    assert.equal(exerciseSource(name).href, page);
+    assert.match(player.href, /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/);
+    assert.equal(new URL(player.src).hostname, "www.youtube-nocookie.com");
+  }
+  assert.equal(exercisePlayer("Clubbell High Pull"), null);
+  assert.equal(exercisePlayer("Serve Practice").provider, "YouTube");
+  assert.equal(exercisePlayer("Posture Pump® 1400-D").href, "https://www.youtube.com/watch?v=p84yctX_-7k");
+  assert.equal(exerciseSource("Posture Pump® 1400-D").host, "posturepump.com");
+});
+
+test("thumbnails come directly from YouTube for validated IDs only", () => {
+  for (const item of catalog) {
+    const player = exercisePlayer(item.name, item);
+    if (player?.provider !== "YouTube") continue;
+    const id = new URL(player.href).searchParams.get("v");
+    assert.match(id, /^[\w-]{11}$/);
+    assert.equal(player.thumbnail, `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, item.name);
+  }
+  const thumbnail = video => exercisePlayer("Custom", {video})?.thumbnail;
+  assert.equal(thumbnail("https://youtu.be/0123456789a?extra=1"),
+    "https://i.ytimg.com/vi/0123456789a/mqdefault.jpg");
+  for (const url of ["vimeo:123", "https://youtube.com.invalid/watch?v=0123456789a",
+    "https://www.youtube.com/watch?v=0123456789a%2F..", "https://i.ytimg.com/vi/0123456789a/mqdefault.jpg"]) {
+    assert.equal(thumbnail(url), undefined);
+  }
+});
+
+test("Progress stacks completed training by Home category across dates and metrics", () => {
+  const week = dates("2026-05-13");
+  const days = [
+    { day: "2026-05-10", byKind: { "Stretch Zone": { count: 1, minutes: 15 } } },
+    { day: "2026-05-11", byKind: {
+      Strength: { count: 2, minutes: 60 },
+      Running: { count: 1, minutes: 20 },
+      Yoga: { count: 1, minutes: 10 },
+    } },
+    { day: "2026-05-13", byKind: { Tennis: { count: 1, minutes: 45 } } },
+  ];
+  for (const range of [4, 8, 12]) {
+    const bars = chartBuckets(days, week, range, "count");
+    assert.equal(bars.length, range);
+    assert.deepEqual(bars.slice(-3).map(b => b.value), [0, 1, 5]);
+    assert.deepEqual(bars.at(-2).parts, [{ id: 1, value: 1 }]);
+    assert.deepEqual(bars.at(-1).parts, [
+      { id: 0, value: 2 }, { id: 4, value: 2 }, { id: 1, value: 1 },
+    ]);
+  }
+  const daily = chartBuckets(days, week, 1, "minutes");
+  assert.deepEqual(daily.map(b => b.value), [90, 0, 45, 0, 0, 0, 0]);
+  assert.deepEqual(daily[0].parts.map(p => p.value), [60, 20, 10]);
+  assert.equal(chartBuckets(days, week, 8, "minutes", 4).at(-1).value, 65);
+  assert.equal(chartBuckets(days, week, 8, "minutes").at(-1).value, 135);
+});
+
+test("older WellnessLog backups round trip, populated journals are protected", () => {
+  const db = starter(dateKey()),
+    rows = planImport(db, []);
+  assert.deepEqual(unpack(rows), { ...db, wellness: [] });
+  assert.throws(() => planImport(db, rows));
+  assert.ok(validDb(unpack(rows)));
+});
+test("journal categories preserve legacy entries, copies and JSON round trips", () => {
+  const day = dateKey();
+  const legacy = { id: "older", type: "Journal", status: "done", date: day, time: "09:15", text: "Earlier entry" };
+  assert.equal(journalOption(legacy), "Thoughts");
+  assert.equal(journalOption({option: "other"}), "Thoughts");
+  assert.deepEqual(journalOptions, ["Thoughts", "Gratitude", "Quote"]);
+  const wellness = [legacy, ...journalOptions.map((option, i) =>
+    ({...legacy, id: "entry" + i, option, notes: "Saved", text: "Saved"}))];
+  const db = {...starter(day), wellness};
+  const restored = unpack(planImport(JSON.parse(JSON.stringify(db)), []));
+  assert.deepEqual(restored.wellness, wellness);
+  const copy = duplicate(wellness[2], day);
+  assert.equal(journalOption(copy), "Gratitude");
+  assert.equal(copy.text, "");
+  assert.equal(copy.notes, "");
+  assert.equal(copy.status, "planned");
+  assert.equal("option" in legacy, false);
+});
+
+test("one change sends just the targeted set weight", () => {
+  const a = starter(dateKey()).templates[0],
+    b = structuredClone(a);
+  b.exercises[0].sets[1].weight = 25;
+  assert.deepEqual(diff(a, b), [
+    { p: ["exercises", "0", "sets", "1", "weight"], v: 25 },
+  ]);
+});
+test("a planned checklist and its reusable routine survive export and import", () => {
+  const db = starter(dateKey());
+  const routine = {
+    id: "list",
+    type: "Supplement",
+    time: "09:00",
+    title: "Morning",
+    text: "D",
+    items: [{ name: "D", amount: "1 tablet", done: false }],
+    status: "planned",
+  };
+  db.routines = [routine];
+  db.wellness = [
+    {
+      ...routine,
+      id: "entry",
+      date: dateKey(),
+      items: [{ ...routine.items[0], done: true }],
+      status: "done",
+    },
+  ];
+  assert.deepEqual(unpack(planImport(db, [])), db);
+});
+
+import { defaultSchedule, supplementQuantity, withSchedule } from "./schedule.js";
+
+test("supplement windows only total explicit pill counts", () => {
+  const label = (...amounts) => supplementQuantity(amounts.map(amount => ({amount})))
+  assert.equal(label(), "")
+  assert.equal(label("1 capsule"), "1 pill")
+  assert.equal(label("2 pills · 100 mg", "1 tablet", "2 softgels"), "5 pills")
+  for (const unknown of ["", undefined, "1", "1 serving", "200 mg", "1–2 pills", "2 pills twice daily", "1 pill · 2 pills"]) {
+    assert.equal(label("2 capsules", unknown), "2 items")
+  }
+})
+
+test("scheduled windows respect dates, checkoffs, skips and backup restore", () => {
+  const day = "2026-11-30";
+  const plan = defaultSchedule(day);
+  plan.groups[0].items = [{ name: "Sample", amount: "", done: false }];
+  plan.groups[0].text = "Sample";
+  const week = rows => withSchedule(rows, plan, day, "2026-12-06");
+  assert.equal(week([]).length, 0);
+  plan.repeat = "Once";
+  assert.equal(week([]).length, 1);
+  plan.repeat = "Daily";
+  plan.end = "2026-12-02";
+  const [first, second, third] = week([]);
+  first.body.items[0].done = true;
+  first.body.status = "done";
+  second.body.skipped = true;
+  assert.deepEqual(week([first, second]), [first, third]);
+  assert.equal(third.body.items[0].done, false);
+  const db = {...starter(day),daily:plan,wellness:[first.body, second.body]};
+  const restored = unpack(planImport(db, []));
+  assert.deepEqual(restored.daily, plan);
+  assert.deepEqual(restored.wellness, db.wellness);
+  plan.repeat = "Paused";
+  assert.deepEqual(week([first, second]), [first]);
+});
+
+test("Google display name only replaces the starter label, without editing saved data", () => {
+  const profile = { name: "Athlete" };
+  assert.equal(displayName(profile, "Sam River"), "Sam River");
+  assert.equal(displayName(profile, ""), "Athlete");
+  assert.equal(displayName({ name: "Jo" }, "Sam River"), "Jo");
+  assert.equal(displayName({ ...profile, customName: true }, "Sam River"), "Athlete");
+  assert.deepEqual(profile, { name: "Athlete" });
+});
+
+import { scheduled, csv, clean, completeSession } from "./data.js"
+import {clockAt, duration, sessionsFor, nextSession, validPlan as validSchedule} from "./recovery.js"
+
+test("Recovery sequences keep local times through templates, copies and backup", () => {
+  const day = dateKey()
+  const legacy = {title:"Recovery",kind:"Recovery",option:"Normatec Legs",minutes:20,exercises:[]}
+  const rows = sessionsFor(legacy)
+  assert.equal(rows.length,1)
+  while(rows.length<4) rows.push(nextSession(rows))
+  assert.deepEqual(rows.map(r=>r.minutes),[20,20,20,10])
+  const plan = clean({...legacy,recovery:rows,minutes:duration(rows),time:"23:20"})
+  assert.equal(plan.minutes,70)
+  assert.equal(clockAt(plan.time,plan.minutes),"00:30 +1d")
+  const activity = completeSession(scheduled(plan,day))
+  const copy = duplicate(activity,day)
+  assert.equal(copy.status,"planned")
+  assert.equal(copy.time,plan.time)
+  copy.recovery[1].minutes=5
+  assert.equal(activity.recovery[1].minutes,20)
+  assert.ok(!validSchedule(copy))
+  assert.ok(validSchedule(legacy))
+  assert.ok(!validSchedule({...plan,time:"24:00"}))
+  assert.ok(!validSchedule({...plan,kind:"Running"}))
+  const db={...starter(day),sessions:[activity],templates:[plan]}
+  const restored=unpack(planImport(JSON.parse(JSON.stringify(db)),[]))
+  assert.deepEqual(restored.sessions[0].recovery,rows)
+  assert.equal(restored.templates[0].time,"23:20")
+  assert.match(csv(db),/23:20.*Normatec Legs.*Normatec Hips.*Venom Back.*Cervical Neck Stretch/)
+})
+
+import { templateLanes } from "./six.js"
+import { scheduleWithWindows } from "./schedule.js"
+
+test("Journal log rows show the entry type, keep custom titles and preserve full text", () => {
+  const text = "Morning walk.\nA second line."
+  for (const option of journalOptions) {
+    for (const status of ["done", "planned"]) {
+      const entry = {title:"Journal", option, text, notes:"Other", status}
+      assert.deepEqual(journalLog(entry),{title:option, label:"Journal", text})
+    }
+  }
+  assert.deepEqual(journalLog({notes:text}),{title:"Thoughts",label:"Journal",text})
+  assert.deepEqual(journalLog({title:"Evening",option:"Gratitude",text}),
+    {title:"Evening",label:"Journal · Gratitude",text})
+})
+
+test("Templates group by Home activity and put all five daily slots before custom lists", () => {
+  const day = "2026-12-25"
+  const template = kind => ({id:kind,body:{kind,title:kind}})
+  const rows = ["Strength","Running","Recovery","Pilates"].map(template)
+  const routines = ["Journal","Supplement","Meditation"].map(type=>({type,title:type}))
+  const snapshot = JSON.stringify({rows,routines})
+  const plan = scheduleWithWindows(undefined,day)
+  const lanes = templateLanes(rows,routines,plan.groups)
+  assert.deepEqual(lanes.map(lane=>lane.length),[1,2,1,6,1,1])
+  assert.deepEqual(lanes[3].map(c=>c.body.title),["Morning","Breakfast","Lunch","Dinner","Evening","Supplement"])
+  assert.deepEqual(lanes[3].slice(0,5).map(c=>c.slot),[0,1,2,3,4])
+  assert.equal(lanes[3][1].body,plan.groups[1])
+  assert.equal(lanes[3][5].body,routines[1])
+  assert.equal(lanes[1][0].row,rows[2])
+  assert.equal(JSON.stringify({rows,routines}),snapshot)
+  assert.equal(plan.repeat,"Paused")
+  assert.equal(withSchedule([],plan,day,day).length,0)
+})
+
+test("Partial schedules keep existing window identities, times and saved checkoffs", () => {
+  const day = "2026-12-25"
+  const original = defaultSchedule(day)
+  original.repeat="Daily"
+  original.groups=original.groups.slice(0,2)
+  original.groups[1].time="08:45"
+  original.groups[1].items=[{name:"Example",amount:"",done:false}]
+  const plan=scheduleWithWindows(original,day)
+  assert.equal(original.groups.length,2)
+  assert.equal(plan.groups.length,5)
+  assert.deepEqual(plan.groups[1],original.groups[1])
+  const rows=withSchedule([],plan,day,day)
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].id,"daily-"+day+"-1")
+  rows[0].body.items[0].done=true
+  assert.equal(withSchedule(rows,plan,day,day)[0].body.items[0].done,true)
+  assert.equal(plan.groups[1].items[0].done,false)
+})
+
+test("supplement suggestions cover the guide with distinct, direct Amazon US products", () => {
+  const listingIds = new Set();
+  const informational = new Set(["Repamycin", "SIRT6"]);
+  const shoppable = supplements.filter(s => !informational.has(s.name)).map(s => s.name);
+  assert.deepEqual(Object.keys(brandSuggestions).sort(), shoppable.sort());
+  for (const name of shoppable) {
+    const options = brandSuggestions[name];
+    assert.ok(options.length >= 2 && options.length <= 3, name);
+    assert.equal(new Set(options.map(o => o.brand)).size, options.length, name);
+    for (const {brand, product, strength, asin} of options) {
+      assert.ok(brand.trim() && product.trim(), name);
+      assert.match(strength, /\d (?:mg|mcg|IU|FU)\b/, asin);
+      assert.match(strength, / per (?:\d+ )?(?:capsules?|tablets?|softgels?|gummies|caplets?|serving|packet)$/, asin);
+      assert.ok(!listingIds.has(asin), asin);
+      listingIds.add(asin);
+      assert.match(asin, /^B[A-Z0-9]{9}$/);
+      assert.equal(amazonLink(asin), "https://www.amazon.com/dp/" + asin);
+    }
+  }
+  for (const bad of [null, "", "B123456789?tag=ad", "../redirect", "https://example.org/"]) {
+    assert.equal(amazonLink(bad), null);
+  }
+});
+
+test("the corrected lutein label still matches previously saved schedules and intake logs", () => {
+  const legacy = "Lucetin + Zeaxanthin";
+  const current = "Lutein + Zeaxanthin";
+  const entry = supplements.find(s => s.name === legacy);
+  assert.equal(entry.displayName, current);
+  for (const name of [legacy, current]) {
+    assert.ok(matchesSupplement(entry, name));
+    const row = {items: [{name}]};
+    assert.ok(intakeMatches(row, legacy));
+    assert.ok(intakeMatches(row, current));
+    assert.ok(!intakeMatches(row, "Vitamin C"));
+    assert.equal(row.items[0].name, name);
+  }
+});

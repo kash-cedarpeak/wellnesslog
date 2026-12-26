@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/wellnesslog.dump"; rmdir "$tmp"' EXIT
+pg_dump -Fc --no-owner --no-acl --exclude-table-data=login_sessions \
+  --exclude-table-data=beta_requests --exclude-table-data=contact_messages \
+  -f "$tmp/wellnesslog.dump" wellnesslog
+pg_restore -l "$tmp/wellnesslog.dump" >/dev/null
+cd "$tmp"
+restic --no-cache backup --tag wellnesslog --stdin --stdin-filename wellnesslog.dump <wellnesslog.dump

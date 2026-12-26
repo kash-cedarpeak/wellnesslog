@@ -1,0 +1,65 @@
+name: Verify published release
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published signed version to verify
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  verify:
+    if: github.event_name == 'release' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VERSION: ${{ github.event.release.tag_name || inputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Verify fresh release assets with the key on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+          test "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = false
+          gh release download "$VERSION" -D "$RUNNER_TEMP/download"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          scripts/verify-release.sh "$VERSION" "$RUNNER_TEMP/download"
+      - name: Install pinned Trivy and Syft
+        run: scripts/security-tools.sh audit
+      - name: Cross-check the verified runtime SBOM
+        run: |
+          scripts/compare-inventories.sh "$RUNNER_TEMP/download/wellnesslog-$VERSION" "$RUNNER_TEMP/syft.cdx.json"
+      - name: Reassess the three authenticated SBOMs against current advisories
+        run: |
+          echo "### $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          scripts/scan-advisories.sh release "$RUNNER_TEMP/reports" "$RUNNER_TEMP/download/wellnesslog-$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: signed-release-advisories
+          path: |
+            ${{ runner.temp }}/reports/
+            ${{ runner.temp }}/syft.cdx.json
+          if-no-files-found: warn
+          retention-days: 30

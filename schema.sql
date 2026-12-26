@@ -1,0 +1,51 @@
+CREATE TABLE IF NOT EXISTS login_sessions (
+ token bytea PRIMARY KEY, owner text NOT NULL, expires timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS login_expiry ON login_sessions(expires);
+ALTER TABLE login_sessions ADD COLUMN IF NOT EXISTS display_name text;
+CREATE TABLE IF NOT EXISTS entries (
+ owner text NOT NULL, kind text NOT NULL, id text NOT NULL, day text NOT NULL,
+ version bigint NOT NULL, updated timestamptz NOT NULL default now(),
+ body jsonb, summary jsonb NOT NULL, PRIMARY KEY(owner,kind,id)
+);
+CREATE INDEX IF NOT EXISTS entry_date ON entries(owner,kind,day DESC,id DESC) WHERE body IS NOT NULL;
+CREATE TABLE IF NOT EXISTS changes (
+ owner text NOT NULL, kind text NOT NULL, id text NOT NULL, version bigint NOT NULL,
+ saved timestamptz NOT NULL default now(), undo jsonb NOT NULL, checkpoint jsonb,
+ PRIMARY KEY(owner,kind,id,version), FOREIGN KEY(owner,kind,id) REFERENCES entries
+);
+CREATE INDEX IF NOT EXISTS change_time ON changes(owner,saved desc);
+-- Bound per-user logical data without scanning every record on every save.
+CREATE TABLE IF NOT EXISTS journal_usage (
+ owner text PRIMARY KEY, live_bytes bigint NOT NULL DEFAULT 0, history_bytes bigint NOT NULL DEFAULT 0,
+ unit_change timestamptz
+);
+INSERT INTO journal_usage(owner,live_bytes,history_bytes)
+ SELECT owner,sum(octet_length(coalesce(body::text,''))+128),
+ (SELECT coalesce(sum(octet_length(c.undo::text)+octet_length(coalesce(c.checkpoint::text,''))+128),0)
+  FROM changes c WHERE c.owner=e.owner) FROM entries e GROUP BY owner
+ ON CONFLICT DO NOTHING;
+CREATE OR REPLACE FUNCTION measure_entry() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE diff bigint; v bigint; boundary timestamptz;
+BEGIN
+ IF TG_TABLE_NAME='entries' THEN
+  diff=octet_length(coalesce(NEW.body::text,''))+128;
+  IF TG_OP='UPDATE' THEN
+   diff=diff-octet_length(coalesce(OLD.body::text,''))-128;
+   IF NEW.kind='profile' AND (OLD.body->>'unit') IS DISTINCT FROM (NEW.body->>'unit') THEN boundary=now(); END IF;
+  END IF;
+  INSERT INTO journal_usage(owner,live_bytes,unit_change) VALUES(NEW.owner,diff,boundary)
+   ON CONFLICT(owner) DO UPDATE SET live_bytes=journal_usage.live_bytes+diff,
+   unit_change=coalesce(boundary,journal_usage.unit_change) RETURNING live_bytes INTO v;
+  IF v>12582912 AND diff>0 THEN RAISE EXCEPTION 'journal quota' USING ERRCODE='P1001'; END IF;
+ ELSIF TG_OP='INSERT' THEN
+  UPDATE journal_usage SET history_bytes=history_bytes+128+octet_length(NEW.undo::text)+octet_length(coalesce(NEW.checkpoint::text,''))
+  WHERE owner=NEW.owner;
+ ELSE
+  UPDATE journal_usage SET history_bytes=history_bytes-128-octet_length(OLD.undo::text)-octet_length(coalesce(OLD.checkpoint::text,''))
+  WHERE owner=OLD.owner;
+ END IF;
+ RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER account_size AFTER INSERT OR UPDATE ON entries FOR EACH ROW EXECUTE FUNCTION measure_entry();
+CREATE OR REPLACE TRIGGER history_size AFTER INSERT OR DELETE ON changes FOR EACH ROW EXECUTE FUNCTION measure_entry();

@@ -1,0 +1,33 @@
+[Unit]
+Description=WellnessLog
+Wants=network-online.target
+After=network-online.target postgresql.service
+Requires=postgresql.service
+StartLimitIntervalSec=0
+
+[Service]
+User=wellnesslog
+Group=wellnesslog
+EnvironmentFile=/etc/wellnesslog/app.env
+Environment=GOMEMLIMIT=150MiB GOMAXPROCS=1
+ExecStart=/opt/wellnesslog/wellnesslog
+Restart=on-failure
+RestartSec=15s
+TimeoutStopSec=40s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+MemoryHigh=210M
+MemoryMax=300M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

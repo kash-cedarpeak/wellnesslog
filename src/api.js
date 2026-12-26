@@ -1,0 +1,125 @@
+import { dateKey, starter, validDb } from "./data.js";
+let account = "";
+let googleName = "";
+export function displayName(profile, name = googleName) {
+  const saved = profile?.name?.trim();
+  return (!saved || (saved === "Athlete" && !profile.customName))
+    ? name || saved || "Account"
+    : saved;
+}
+export async function request(path, post) {
+  if (import.meta.env?.MODE === "demo") return (await import("./demo.js")).request(path, post);
+  const r = await fetch("/api/" + (path === "me" ? "me?profile=1" : path), {
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", "X-Account": account },
+    ...(post !== undefined
+      ? { method: "POST", body: JSON.stringify(post) }
+      : {}),
+  });
+  if (path === "me" && r.status === 401) return false;
+  if (!r.ok) {
+    const error = Error(
+      {
+        413: "Journal quota reached. Export your data and contact the site owner.",
+        409: "Changed in another tab. Download pending edits before reloading.",
+        401: "Session expired. Sign in again.",
+        403: "Account changed. Reload this tab.",
+        400: "Check the values you entered.",
+        429: "Too many requests. Wait a moment and retry.",
+      }[r.status] || "Could not reach your journal. Please retry.",
+    );
+    error.status = r.status;
+    throw error;
+  }
+  return r.json();
+}
+export const list = (kind, params = {}) =>
+  request("list?" + new URLSearchParams({ kind, ...params }));
+export const save = (rows) => request("save", rows);
+export async function open() {
+  const session = await request("me");
+  account = session?.account ?? session;
+  googleName = session?.name || "";
+  if (!account) return null;
+  let rows = await list("base");
+  if (!rows.length) {
+    const { sessions, templates, ...profile } = starter(dateKey());
+    profile.rest = [];
+    try {
+      await save([
+        { kind: "profile", id: "me", body: profile },
+        ...templates.map((body) => ({ kind: "template", id: body.id, body })),
+      ]);
+    } catch (e) {
+      if (!e.message.startsWith("Changed")) throw e;
+    }
+    rows = await list("base");
+  }
+  return rows;
+}
+export function download(name, data) {
+  const url = URL.createObjectURL(
+    new Blob([data], { type: "application/octet-stream" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "WellnessLog-" + name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+export function unpack(rows) {
+  const body = (kind) => rows.filter((r) => r.kind === kind).map((r) => r.body);
+  return {
+    ...body("profile")[0],
+    templates: body("template"),
+    sessions: body("activity"),
+    wellness: body("wellness"),
+  };
+}
+export function planImport(db, old) {
+  if (
+    !validDb(db) ||
+    !Array.isArray(db.wellness ?? []) ||
+    new Set(db.templates.map((t) => t.id)).size !== db.templates.length
+  )
+    throw Error("Choose a WellnessLog JSON backup.");
+  if (old.some((r) => r.kind === "activity" || r.kind === "wellness"))
+    throw Error(
+      "Import requires an empty journal to protect existing entries.",
+    );
+  const { templates, sessions, wellness = [], ...profile } = db;
+  const items = [
+    ["profile", "me", profile],
+    ...templates.map((b) => ["template", b.id, b]),
+    ...sessions.map((b) => ["activity", b.id, b]),
+    ...wellness.map((b) => ["wellness", b.id, b]),
+  ];
+  return [
+    ...items.map(([kind, id, body]) => ({
+      kind,
+      id,
+      body,
+      version: old.find((r) => r.kind === kind && r.id === id)?.version || 0,
+    })),
+    ...old
+      .filter(
+        (r) => r.kind === "template" && !templates.some((t) => t.id === r.id),
+      )
+      .map((r) => ({ ...key(r), delete: true })),
+  ];
+}
+export const key = ({ id, version, kind }) => ({ id, version, kind });
+export function diff(a, b, p = [], result = []) {
+  if (a === b) return result;
+  if (
+    a &&
+    b &&
+    typeof a === "object" &&
+    typeof b === "object" &&
+    (!Array.isArray(a) || a.length === b.length)
+  ) {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+      diff(a[k], b[k], [...p, k], result);
+  } else result.push({ p, v: b ?? null });
+  return result;
+}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily WellnessLog backup
+[Timer]
+OnCalendar=*-*-* 03:20:00
+RandomizedDelaySec=600
+Persistent=yes
+[Install]
+WantedBy=timers.target

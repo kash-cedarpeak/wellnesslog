@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+test("draft notes require all scopes and separate pending fixes from fixed dependencies", t => {
+  const dir = mkdtempSync(join(tmpdir(), "wl-notes-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (file, value) => writeFileSync(join(dir, file), JSON.stringify(value));
+  const git = (...args) => {
+    const r = spawnSync("git", args, { cwd:dir, encoding:"utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  git("init", "-q");
+  git("-c","user.name=Fixture","-c","user.email=test@example.invalid","commit","--allow-empty","-qm","Baseline");
+  const initial = () => spawnSync(process.execPath, [join(process.cwd(),"scripts/release-notes.mjs"), "initial", "v0.1.0-test.1",dir], {cwd:dir,encoding:"utf8"});
+  write("wellnesslog-v0.1.0-test.1-runtime.cdx.json", {bomFormat:"CycloneDX",components:[]});
+  write("advisories.json", {scopes:["build","runtime","image"],findings:[]});
+  const first = initial();
+  assert.equal(first.status,0,first.stderr);
+  assert.match(first.stdout,/## First release/);
+  git("tag", "v0.1.0-beta.4");
+  assert.notEqual(initial().status,0);
+  git("-c","user.name=Fixture","-c","user.email=test@example.invalid","commit","--allow-empty","-qm","Merge pull request #7 from demo", "-m","Improve validation");
+  const run = () => spawnSync(process.execPath, [join(process.cwd(),"scripts/release-notes.mjs"), "v0.1.0-beta.4", "v0.1.0-test.1",dir], {cwd:dir,encoding:"utf8"});
+  const scopes=["build","image","runtime"];
+  const finding={name:"sample",version:"1",id:"TEST-123",severity:"LOW",fix:"",scope:"build"};
+  write("wellnesslog-v0.1.0-test.1-runtime.cdx.json", {bomFormat:"CycloneDX",components:[{name:"golang.org/x/sys",version:"v0.44.0"}]});
+  write("advisories.json", {scopes,findings:[finding,{...finding,scope:"image"}]});
+  const notes=run();
+  assert.equal(notes.status,0,notes.stderr);
+  assert.match(notes.stdout,/Improve validation \(#7\)/);
+  assert.match(notes.stdout,/CVE-2026-39824/);
+  assert.match(notes.stdout,/no upstream fix listed \(build, image\)/);
+  assert.equal(notes.stdout.split("TEST-123").length,2);
+  write("advisories.json", {scopes:["image"],findings:[]});
+  assert.notEqual(run().status,0);
+});

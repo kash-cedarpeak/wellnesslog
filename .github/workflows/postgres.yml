@@ -1,0 +1,69 @@
+name: PostgreSQL and Go race tests
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    # Both versions share the frontend build and Go compiler cache within this job.
+    services:
+      pg15:
+        image: postgres:15-bookworm@sha256:d779f60c7ab018259d986f11f14f5ab741e76f94d2d8781019d1b946bb4bd4f7
+        env:
+          POSTGRES_USER: wltest
+          POSTGRES_DB: wltests
+          POSTGRES_PASSWORD: disposable
+        options: >-
+          --publish 127.0.0.1::5432
+          --health-cmd "pg_isready -h 127.0.0.1 -U wltest -d wltests"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      pg17:
+        image: postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+        env:
+          POSTGRES_USER: wltest
+          POSTGRES_DB: wltests
+          POSTGRES_PASSWORD: disposable
+        options: >-
+          --publish 127.0.0.1::5432
+          --health-cmd "pg_isready -h 127.0.0.1 -U wltest -d wltests"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the embedded frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Exercise migrations and concurrent journal writes on PostgreSQL 15 and 17
+        env:
+          CGO_ENABLED: "1"
+          PG15: ${{ job.services.pg15.ports['5432'] }}
+          PG17: ${{ job.services.pg17.ports['5432'] }}
+        run: |
+          set -euo pipefail
+          for major in 15 17; do
+            port="PG$major"
+            [[ "${!port}" =~ ^[0-9]+$ ]]
+            export TEST_DATABASE_URL="postgres://wltest:disposable@127.0.0.1:${!port}/wltests?sslmode=disable"
+            server=$(psql -XAt "$TEST_DATABASE_URL" -c 'SHOW server_version')
+            [[ "$server" == "$major".* ]]
+            echo "::group::PostgreSQL $server"
+            psql -Xq -v ON_ERROR_STOP=1 "$TEST_DATABASE_URL" -f tests/upgrade.sql
+            go test -race -count=1 -timeout=3m -v ./...
+            echo "::endgroup::"
+            echo "PostgreSQL $server passed migration and Go race tests." >> "$GITHUB_STEP_SUMMARY"
+          done
