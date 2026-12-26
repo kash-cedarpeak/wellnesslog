@@ -44,10 +44,20 @@ reject "$rev"
 cosign sign --key "$work/local.key" --use-signing-config=false --tlog-upload=false --yes "$repo@$sha"
 reject 2222222222222222222222222222222222222222
 test "$(crane ls "$public")" = v0.0.0-test.0
+sig=${sha/:/-}
+signed_index=$(crane digest "$repo:$sig")
 promote "$rev"
+# Checking only the final digest misses a temporary referrers index that
+# becomes an untagged GHCR version when the same tag is written again.
+writes=$(grep -Fc "PUT /v2/test/server/manifests/$sig" "$work/server.log" || true)
+if [[ $writes != 1 ]]; then
+  echo "Expected one signature index write, got $writes" >&2
+  exit 1
+fi
+test "$(crane digest "$public:$sig")" = "$signed_index"
 reject "$rev"
 grep -q 'Existing version' "$work/refusal.log"
 test "$(crane digest "$public:$tag")" = "$sha"
-test "$(crane ls "$public" | grep -v '^sha256-' | sort)" = "$(printf '%s\n' v0.0.0-test.0 "$tag")"
+test "$(crane ls "$public" | sort)" = "$(printf '%s\n' v0.0.0-test.0 "$tag" "$sig" | sort)"
 cosign verify --key "$work/local.pub" --insecure-ignore-tlog "$public@$sha" >/dev/null
-echo 'Signed promotion, wrong revision, unsigned image and duplicate tag cases passed.'
+echo 'Signed promotion with a single index write, wrong revision, unsigned image and duplicate tag cases passed.'

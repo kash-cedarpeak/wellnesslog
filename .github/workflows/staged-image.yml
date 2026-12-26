@@ -43,6 +43,9 @@ jobs:
         run: |
           scripts/security-tools.sh image
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+      - name: Install pinned ORAS for signature publication
+        if: inputs.promote
+        run: scripts/security-tools.sh promotion
       - name: Require the published release and exact signed destination
         env:
           GH_TOKEN: ${{ github.token }}

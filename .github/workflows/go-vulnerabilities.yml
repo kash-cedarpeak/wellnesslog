@@ -40,7 +40,9 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.5
-      - name: Exercise signed digest promotion in an isolated registry
+      - name: Install pinned ORAS for the promotion test
+        run: scripts/security-tools.sh promotion
+      - name: Check signed promotion and single index publication in an isolated registry
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           scripts/test-promotion.sh

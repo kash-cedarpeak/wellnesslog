@@ -10,7 +10,12 @@ install_tool() {
   echo "$digest  tool.tar.gz" | sha256sum --check -
   tar -xzf tool.tar.gz "$tool"
 }
-if [[ ${1:-} == workflows ]]; then
+if [[ ${1:-} == promotion ]]; then
+  install_tool https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_amd64.tar.gz \
+    a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6 oras
+  echo "$dir" >> "$GITHUB_PATH"
+  exit 0
+elif [[ ${1:-} == workflows ]]; then
   install_tool https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
     8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 actionlint
   install_tool https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz \
