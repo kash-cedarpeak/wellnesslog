@@ -1,0 +1,7 @@
+# Review routing for changes that can alter build or release authority.
+/.github/ @kash-cedarpeak
+/build.sh @kash-cedarpeak
+/scripts/ @kash-cedarpeak
+/deploy/ @kash-cedarpeak
+/docs/release-signing.pub @kash-cedarpeak
+/SECURITY.md @kash-cedarpeak
