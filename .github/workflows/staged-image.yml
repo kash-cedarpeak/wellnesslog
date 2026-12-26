@@ -1,6 +1,9 @@
 name: Check private release image
 on:
   workflow_call:
+    secrets:
+      STAGING_READ_TOKEN:
+        required: true
     inputs:
       version:
         type: string
@@ -58,9 +61,15 @@ jobs:
           DOCKER_CONFIG: ${{ runner.temp }}/reader
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN"
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Missing STAGING_READ_TOKEN in the container-release environment."
+            exit 1
+          fi
           scopes=$(gh api -i user | awk -F': ' 'tolower($1)=="x-oauth-scopes" {print $2}' | tr -d '\r')
-          test "$scopes" = read:packages
+          if [[ "$scopes" != read:packages ]]; then
+            echo "::error::The staging reader must have only read:packages."
+            exit 1
+          fi
           scripts/check-package.sh "$GITHUB_REPOSITORY" "$STAGE" --staging
           mkdir -m 700 "$DOCKER_CONFIG"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_REPOSITORY_OWNER" --password-stdin
