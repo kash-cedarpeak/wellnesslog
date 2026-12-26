@@ -49,7 +49,7 @@ Open the local URL printed by Vite. Try **Strength → Upper Body**, check off a
 
 ## Self-host
 
-See [releases and packages](docs/releases.md) for the versioned Linux AMD64 archive, checksums, container image and production verification.
+See [releases and packages](docs/releases.md) for the versioned Linux AMD64 archive, checksums, [public container image](docs/releases.md#public-container) and production verification.
 
 For a persistent personal log, the root project bundles a Svelte interface into a Go executable. PostgreSQL stores each account’s records. Caddy handles HTTPS and certificate renewal.
 

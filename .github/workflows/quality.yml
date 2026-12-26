@@ -22,6 +22,8 @@ jobs:
         run: node scripts/check-docs.mjs
       - name: Check shell scripts
         run: shellcheck -S error build.sh scripts/*.sh deploy/backup deploy/install.sh deploy/signup.sh deploy/check.sh
+      - name: Test release package ownership and visibility
+        run: scripts/test-package.sh
       - name: Install checksum-pinned workflow tools
         run: scripts/security-tools.sh workflows
       - name: Validate workflow syntax and shell expressions
