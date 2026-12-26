@@ -74,6 +74,8 @@ Run **Promote signed container** on main with a published tag and the exact `sha
 
 Only an explicitly approved promotion uses the repository token with package write permission. A loopback registry separates the reader and publisher credentials. The publisher rechecks the signature and release labels, refuses existing versions and copies the exact signed image and Cosign 3 referrer index without rebuilding. A final job verifies the public download. If a check fails, investigate before retrying. Never overwrite an existing version.
 
+The publisher uses ORAS to copy the complete signature index in one write. It disables automatic fallback indexing during that copy so the registry never needs to replace a temporary index. Keep the `sha256-` tags and the untagged signature bundles they reference. Removing those bundles can break signature verification.
+
 ## Install or inspect a release
 
 Download the archive, checksum and signature bundle from the GitHub release into an empty directory. Use your independently trusted public key before extracting it.

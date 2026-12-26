@@ -10,6 +10,7 @@ key=${6:?pinned Cosign public key}
 if [[ $source_repo == ghcr.io/kash-cedarpeak/wellnesslog-staging ]]; then
   [[ $target == ghcr.io/kash-cedarpeak/wellnesslog-self-hosted ]]
   [[ -n ${STAGING_DOCKER_CONFIG:-} && $STAGING_DOCKER_CONFIG != "${DOCKER_CONFIG:-}" ]]
+  publisher_config="${DOCKER_CONFIG:?Missing publisher credentials}/config.json"
 else
   [[ $source_repo =~ ^127\.0\.0\.1:[0-9]+/test/staging$ && $target == "${source_repo%/*}/server" ]]
 fi
@@ -58,8 +59,16 @@ if grep -Fxq "$version" <<< "$tags"; then
   exit 1
 fi
 # Publish the verified signature first, then expose only the final version tag.
+# We already have the complete referrers index. Disable automatic fallback
+# indexing of its children so GHCR never stores a second, intermediate index.
 if ! grep -Fxq "$sig" <<< "$tags"; then
-  crane copy "$mirror:$sig" "$target:$sig"
+  options=(--from-plain-http --to-distribution-spec v1.1-referrers-api)
+  if [[ $target == 127.0.0.1:* ]]; then
+    options+=(--to-plain-http)
+  else
+    options+=(--to-registry-config "$publisher_config")
+  fi
+  oras cp "${options[@]}" "$mirror:$sig" "$target:$sig"
 fi
 test "$(crane digest "$target:$sig")" = "$(crane digest "$mirror:$sig")"
 crane copy "$mirror@$sha" "$target:$version"
