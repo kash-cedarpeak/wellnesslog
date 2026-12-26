@@ -1,0 +1,92 @@
+name: Check private release image
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+      promote:
+        type: boolean
+        required: true
+
+# The caller grants package write only for explicit promotion.
+jobs:
+  stage:
+    if: github.repository == 'kash-cedarpeak/wellnesslog' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: container-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      IMAGE: ghcr.io/kash-cedarpeak/wellnesslog-self-hosted
+      STAGE: ghcr.io/kash-cedarpeak/wellnesslog-staging
+      VERSION: ${{ inputs.version }}
+      DIGEST: ${{ inputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Install verification tools before accessing staging
+        run: |
+          scripts/security-tools.sh image
+          go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+      - name: Require the published release and exact signed destination
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          scripts/check-package.sh "$GITHUB_REPOSITORY" "$IMAGE"
+          test "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = false
+          gh release download "$VERSION" -D "$RUNNER_TEMP/download"
+          test "$(cat "$RUNNER_TEMP/download/wellnesslog-$VERSION-image.txt")" = "$IMAGE@$DIGEST"
+          scripts/verify-release.sh "$VERSION" "$RUNNER_TEMP/download" --assets-only
+      - name: Authenticate the environment's read-only staging account
+        env:
+          GH_TOKEN: ${{ secrets.STAGING_READ_TOKEN }}
+          DOCKER_CONFIG: ${{ runner.temp }}/reader
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          scopes=$(gh api -i user | awk -F': ' 'tolower($1)=="x-oauth-scopes" {print $2}' | tr -d '\r')
+          test "$scopes" = read:packages
+          scripts/check-package.sh "$GITHUB_REPOSITORY" "$STAGE" --staging
+          mkdir -m 700 "$DOCKER_CONFIG"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_REPOSITORY_OWNER" --password-stdin
+      - name: Verify the private signature, published binary, scan and migration
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/reader
+        run: |
+          set -euo pipefail
+          scripts/verify-release.sh "$VERSION" "$RUNNER_TEMP/download" --staged
+          scripts/scan-advisories.sh image "$RUNNER_TEMP/reports" "$STAGE@$DIGEST"
+          scripts/test-image-migration.sh "$STAGE@$DIGEST"
+          echo "Verified $VERSION at $DIGEST in staging." >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish only the verified version and signature
+        if: inputs.promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKER_CONFIG: ${{ runner.temp }}/publisher
+          STAGING_DOCKER_CONFIG: ${{ runner.temp }}/reader
+        run: |
+          set -euo pipefail
+          revision=$(git rev-parse "refs/tags/$VERSION^{commit}")
+          scripts/check-package.sh "$GITHUB_REPOSITORY" "$IMAGE"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          scripts/promote.sh "$STAGE" "$IMAGE" "$DIGEST" "$VERSION" "$revision" docs/release-signing.pub | tee -a "$GITHUB_STEP_SUMMARY"
+          scripts/check-package.sh "$GITHUB_REPOSITORY" "$IMAGE"
+      - name: Clear both registry credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/reader/config.json" "$RUNNER_TEMP/publisher/config.json"

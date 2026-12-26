@@ -18,12 +18,20 @@ tar -xzf "release-output/$name" -C "$dir" wellnesslog LICENSE NOTICES.txt VERSIO
   third-party-licenses.txt public/{dm-sans,manrope}-license.txt docs/licensing.md
 [[ "$(sed -n 1p "$dir/VERSION")" == "$tag" ]]
 revision=$(git rev-parse HEAD)
+source_labels=(--label "org.opencontainers.image.source=$source_url")
+case "$image" in
+  ghcr.io/kash-cedarpeak/wellnesslog-self-hosted:*) echo "Use signed promotion to publish images." >&2; exit 1 ;;
+  ghcr.io/kash-cedarpeak/wellnesslog-staging:*)
+    [[ $image == "ghcr.io/kash-cedarpeak/wellnesslog-staging:staging-$revision" ]]
+    # GHCR can automatically grant access to the repository in an OCI source label.
+    source_labels=(--label "org.opencontainers.image.url=$source_url") ;;
+esac
 [[ "$(sed -n 2p "$dir/VERSION")" == "$revision" ]]
 (cd "$dir" && for f in wellnesslog build.cdx.json runtime.cdx.json; do
   awk -v file="$f" '$2==file {print $1 "  " file}' SHA256SUMS | sha256sum -c -
 done)
 docker build --platform linux/amd64 -f deploy/Dockerfile -t "$image" \
-  --label "org.opencontainers.image.source=$source_url" \
+  "${source_labels[@]}" \
   --label "org.opencontainers.image.revision=$revision" \
   --label "org.opencontainers.image.version=$tag" \
   --label "org.opencontainers.image.title=WellnessLog" "$dir"

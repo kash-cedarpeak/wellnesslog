@@ -3,7 +3,15 @@
 set -euo pipefail
 repo=${1:?Supply the source owner/repository}
 image=${2:?Supply the untagged GHCR image}
-[[ $repo =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ && $image == "ghcr.io/$repo-self-hosted" ]]
+[[ $repo =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]]
+if [[ ${3:-} == --staging ]]; then
+  # Never inherit access from the public repository (including its fork CI).
+  [[ $repo == kash-cedarpeak/wellnesslog && $image == ghcr.io/kash-cedarpeak/wellnesslog-staging ]]
+  GH_HOST=github.com gh api users/kash-cedarpeak/packages/container/wellnesslog-staging |
+    jq -e '.name=="wellnesslog-staging" and .visibility=="private" and .repository==null' >/dev/null
+  exit 0
+fi
+[[ $# == 2 && $image == "ghcr.io/$repo-self-hosted" ]]
 visibility=private
 if [[ $repo == kash-cedarpeak/wellnesslog ]]; then
   visibility=public
