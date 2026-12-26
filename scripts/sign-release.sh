@@ -46,8 +46,9 @@ if [[ -n $image ]]; then
   if [[ $repo != kash-cedarpeak/wellnesslog ]]; then
     [[ $(GH_HOST=github.com gh api "repos/$repo" --jq .visibility) == private ]]
   fi
-  endpoint="users/${repo%/*}/packages/container/${repo#*/}-server"
-  [[ $(GH_HOST=github.com gh api "$endpoint" --jq .visibility) == private ]]
+  endpoint="users/${repo%/*}/packages/container/${repo#*/}-self-hosted"
+  GH_HOST=github.com gh api "$endpoint" | jq -e --arg origin "$repo" \
+    '.visibility == "private" and .repository.full_name == $origin' >/dev/null
   docker pull --platform linux/amd64 "$image"
   [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$revision" ]]
   [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}') == "$tag" ]]
