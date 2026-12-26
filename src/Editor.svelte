@@ -1,0 +1,317 @@
+<script>
+ import {category,cardio,mobility,variants,labels,fresh} from "./six";
+  import {clockAt, devices, deviceLabel, duration, maxSessions, nextSession, sessionsFor, validPlan} from "./recovery.js"
+  import { GripVertical, ArrowUp, ArrowDown, X, Plus } from "@lucide/svelte";
+  import {
+    categories,
+    classes,
+    markSet,
+    dateKey,
+    shift,
+    scheduled,
+    completeSession,
+    clean,
+    uid,
+  } from "./data";
+  import Library from "./Library.svelte";
+  import Modal from "./Modal.svelte";
+  export let draft, templates, profile, video, close, submit, busy, error;
+  let item = structuredClone(draft.body),
+    picker = false,
+    repeat = 0,
+    drag = -1,
+    template = draft.kind === "template",
+    auto = true,
+    problem = "";
+  let sessions = sessionsFor(item)
+  $: total = duration(sessions)
+  const c=category(item)
+  const allowed=c===4?cardio:c===1?mobility:['Strength']
+  $: scoped=templates.filter(t=>category(t.body)===c)
+  function move(from, to) {
+    if (from < 0 || to < 0 || to >= item.exercises.length) return;
+    const [e] = item.exercises.splice(from, 1);
+    item.exercises.splice(to, 0, e);
+    item = item;
+  }
+  function choose(t) {
+    if (!t) return
+    item = { ...scheduled(t.body, item.date), id: item.id, time: item.time || t.body.time || "" }
+    sessions = sessionsFor(item)
+  }
+  function change() {
+    const next=fresh(item.kind)
+    item={...item,title:item.kind,option:next.option,minutes:next.minutes,exercises:[]}
+    delete item.recovery
+    sessions = sessionsFor(item)
+  }
+  async function commit() {
+    if (
+      !item.title.trim() ||
+      item.exercises.some((e) => !e.sets.length || e.sets.some((t) => !t.qty))
+    ) {
+      problem = "Check the title and all set values.";
+      return;
+    }
+    if (!item.time) delete item.time
+    if (item.kind === "Recovery") {
+      item.minutes = total
+      item.option = sessions[0].option
+      if (sessions.length === 1) delete item.recovery
+      else item.recovery = sessions
+    }
+    if (!validPlan(item) || item.minutes > 1440) {
+      problem = "Check the start time and minutes. The total can’t exceed 24 hours."
+      return
+    }
+    let rows = [];
+    for (let n = 0; n <= repeat; n++) {
+      let body = n ? scheduled(item, shift(item.date, n * 7)) : item;
+      if (!template && !draft.version && auto && body.date < dateKey())
+        body = completeSession(body);
+      rows.push({
+        kind: draft.kind,
+        id: body.id,
+        version: n ? 0 : draft.version,
+        body,
+      });
+    }
+    await submit(rows);
+  }
+</script>
+
+<Modal
+  title={(draft.version ? "Edit " : template ? "New " : "Plan ") +
+    (template ? labels[c]+" template" : labels[c])}
+  {close}
+>
+  <form class="stack" on:submit|preventDefault={commit}>
+    {#if !template && !draft.version && scoped.length}
+      <label>
+        Start from a template<select
+          on:change={(e) =>
+            choose(scoped.find((t) => t.id === e.currentTarget.value))}
+        >
+          <option value="">
+            Choose a template
+          </option>{#each scoped as t}<option value={t.id}>
+              {t.body.title}
+            </option>{/each}
+        </select>
+      </label>
+    {/if}
+    <label>
+      Title<input required maxlength="120" bind:value={item.title} />
+    </label>
+    <div class="fields">
+      {#if !template}<label>
+          Date<input type="date" required bind:value={item.date} />
+        </label>{/if}
+      <label>Start time <input type="time" bind:value={item.time} aria-label="Start time (optional)" /></label>
+      <label>
+        Activity<select
+          bind:value={item.kind}
+          on:change={() => queueMicrotask(change)}
+        >
+          {#each allowed as k}<option>{k}</option>{/each}
+        </select>
+      </label>
+      {#if item.kind !== "Recovery"}
+      {#if variants[item.kind]}
+        <label>Location<select bind:value={item.option}>{#each variants[item.kind] as v}<option>{v}</option>{/each}</select></label>
+      {/if}
+      <label>
+        Minutes<input
+          type="number"
+          required
+          min="1"
+          max="1440"
+          bind:value={item.minutes}
+        />
+      </label>
+      {/if}
+    </div>
+    {#if item.kind === "Recovery"}
+      <section class="recovery">
+        <div class="row spread wrap">
+          <h3>Recovery sessions</h3>
+          <strong aria-live="polite">{total} min{item.time && total <= 1440 ? " · Ends " + clockAt(item.time,total) : ""}</strong>
+        </div>
+        {#each sessions as session, i}
+          <div class="segment">
+            <label>{item.time ? clockAt(item.time,duration(sessions.slice(0,i))) : "Session " + (i+1)}
+              <select aria-label={"Recovery type " + (i+1)} bind:value={session.option}>
+                {#each devices as device}<option value={device}>{deviceLabel(device)}</option>{/each}
+              </select>
+            </label>
+            <label>Minutes
+              <input aria-label={"Session " + (i+1) + " minutes"} type="number" min="1" max="1440" required bind:value={session.minutes}/>
+            </label>
+            {#if sessions.length > 1}
+              <button type="button" class="icon" aria-label={"Remove session " + (i+1)} on:click={()=>sessions=sessions.filter((_,index)=>index!==i)}><X/></button>
+            {/if}
+          </div>
+        {/each}
+        <button type="button" class="green" disabled={sessions.length>=maxSessions} on:click={()=>sessions=[...sessions,nextSession(sessions)]}><Plus/> Add session</button>
+      </section>
+    {/if}
+    {#if !template && !draft.version}<div class="row wrap">
+        <label>
+          Repeat weekly <select bind:value={repeat}>
+            {#each [0, 1, 2, 3, 4, 7, 11] as n}<option value={n}>
+                {n ? n + " more weeks" : "Once"}
+              </option>{/each}
+          </select>
+        </label>{#if item.date < dateKey()}<label class="row">
+            <input type="checkbox" bind:checked={auto} />Complete past
+            activities
+          </label>{/if}
+      </div>{/if}
+    <div class="row spread">
+      {#if item.exercises.length||["Strength","Tennis","Yoga","Stretch Session"].includes(item.kind)}<h3>Exercises</h3>{/if}
+      {#if ["Strength","Tennis","Yoga","Stretch Session"].includes(item.kind)}<button type="button" class="green" on:click={() => (picker = true)}>
+        <Plus /> Add exercise
+      </button>{/if}
+    </div>
+    {#each item.exercises as ex, i (ex)}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="editMove"
+        on:dragover|preventDefault
+        on:drop|preventDefault={() => {
+          move(drag, i);
+          drag = -1;
+        }}
+      >
+        <div class="row">
+          <button
+            type="button"
+            draggable="true"
+            aria-label="Drag exercise"
+            class="compact"
+            on:dragstart={(event) => {
+              drag = i;
+              event.dataTransfer.setData("text/plain", String(i));
+            }}
+            on:dragend={() => (drag = -1)}
+          >
+            <GripVertical />
+          </button>
+          <b class="flex1">{ex.name}</b>
+          <button
+            type="button"
+            aria-label="Move up"
+            class="compact"
+            disabled={!i}
+            on:click={() => move(i, i - 1)}
+          >
+            <ArrowUp />
+          </button>
+          <button
+            type="button"
+            aria-label="Move down"
+            class="compact"
+            disabled={i === item.exercises.length - 1}
+            on:click={() => move(i, i + 1)}
+          >
+            <ArrowDown />
+          </button>
+          <button
+            type="button"
+            aria-label="Remove exercise"
+            class="compact"
+            on:click={() =>
+              (item.exercises = item.exercises.filter((x) => x !== ex))}
+          >
+            <X />
+          </button>
+        </div>
+        {#each ex.sets as t, j}
+          <div class="row setedit">
+            <small>Set {j + 1}</small>
+            <label class="flex1">
+              {ex.mode}<input
+                type="number"
+                required
+                min="1"
+                max="9999"
+                bind:value={t.qty}
+              />
+            </label>
+            {#if ex.mode === "reps"}<label class="flex1">
+                Weight ({profile.unit})<input
+                  type="number"
+                  min="0"
+                  max="250000"
+                  step="any"
+                  value={t.weight}
+                  on:input={(e) =>
+                    (t.weight = e.target.value === "" ? "" : +e.target.value)}
+                />
+              </label>{/if}
+            <button
+              type="button"
+              disabled={ex.sets.length === 1}
+              class="compact"
+              aria-label="Remove set"
+              on:click={() => (ex.sets = ex.sets.filter((x) => x !== t))}
+            >
+              <X />
+            </button>
+          </div>
+        {/each}
+        <button
+          type="button"
+          class="green"
+          disabled={ex.sets.length >= 60}
+          on:click={() =>
+            (ex.sets = [...ex.sets, markSet(ex.sets.at(-1), false)])}
+        >
+          + Add set
+        </button>
+      </div>
+    {/each}
+    <label>
+      Notes<textarea maxlength="4000" bind:value={item.notes}></textarea>
+    </label>
+    <div class="saveFoot">
+      {#if problem || error}<p role="alert">{problem || error}</p>{/if}<button
+        type="button"
+        class="outline"
+        on:click={close}
+      >
+        Cancel
+      </button><button class="bright" disabled={busy}>
+        Save {template ? "template" : "activity"}
+      </button>
+    </div>
+  </form>
+</Modal>
+{#if picker}
+  <Modal title="Choose exercises" close={() => (picker = false)}>
+    <Library allowed={item.kind}
+      {profile}
+      {video}
+      selected={item.exercises}
+      add={(e) => (item.exercises = [...item.exercises, e])}
+    />
+    <div class="saveFoot">
+      <button class="bright" on:click={() => (picker = false)}>
+        Done ({item.exercises.length})
+      </button>
+    </div>
+  </Modal>
+{/if}
+
+<style>
+  .recovery { display:grid; gap:12px; min-width:0 }
+  .recovery strong { color:var(--sub); font-size:var(--small); font-variant-numeric:tabular-nums }
+  .segment { display:grid; grid-template-columns:minmax(0,1fr) 5.25rem auto; align-items:end; gap:8px }
+  .segment label, .segment select, .segment input { min-width:0; width:100% }
+  .segment button { min-height:42px; min-width:36px }
+  .recovery > button { justify-self:start; min-height:38px }
+  @media(max-width:450px) {
+    .segment { grid-template-columns:minmax(0,1fr) 4.5rem auto; gap:5px }
+    .segment select, .segment input { padding-inline:7px }
+  }
+</style>

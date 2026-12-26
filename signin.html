@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0e0f11" />
+    <link
+      rel="icon"
+      type="image/x-icon"
+      sizes="16x16 24x24 32x32 48x48 64x64 256x256"
+      href="/favicon.ico"
+    />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="robots" content="noindex" />
+    <title>Sign in · WellnessLog</title>
+    <link rel="stylesheet" href="/src/signin.css" />
+  </head>
+  <body>
+    <main>
+      <div class="logo">
+        <img src="/logo.svg" width="34" alt="" /><span>WellnessLog</span>
+      </div>
+      <h1>Welcome back</h1>
+      <p>Sign in with Google to open your plan and journal.</p>
+      <p role="alert" hidden>
+        Google sign-in did not finish. Please try again.
+      </p>
+      <a href="/auth/google">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M22.6 12.25c0-.8-.07-1.56-.2-2.3H12v4.35h5.94a5.1 5.1 0 0 1-2.2 3.34v2.86h3.58c2.1-1.94 3.28-4.8 3.28-8.25"
+          />
+          <path
+            fill="#34A853"
+            d="M12 23c2.97 0 5.46-.98 7.32-2.5l-3.58-2.86c-.99.66-2.24 1.05-3.74 1.05-2.88 0-5.32-1.95-6.2-4.57H2.1v2.95A11 11 0 0 0 12 23"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.8 14.12a6.6 6.6 0 0 1 0-4.24V6.93H2.1a11 11 0 0 0 0 10.14z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 5.31c1.62 0 3.07.56 4.2 1.66l3.16-3.16A10.65 10.65 0 0 0 12 1a11 11 0 0 0-9.9 5.93l3.7 2.95C6.68 7.26 9.12 5.31 12 5.31"
+          />
+        </svg>
+        Continue with Google
+      </a>
+    </main>
+    <script type="module">
+      const brand = import.meta.env.VITE_BRAND || "WellnessLog";
+      document.querySelector(".logo span").textContent = brand;
+      document.title = "Sign in · " + brand;
+      if (new URLSearchParams(location.search).get("failed") === "1") {
+        document.querySelector('[role="alert"]').hidden = false;
+      }
+    </script>
+  </body>
+</html>

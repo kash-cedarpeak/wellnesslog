@@ -1,0 +1,101 @@
+name: Promote signed container
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published release tag
+        required: true
+        type: string
+      digest:
+        description: Signed staging digest including sha256 prefix
+        required: true
+        type: string
+      promote:
+        description: Create the private version tag after verification
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: signed-container-promotion
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/kash-cedarpeak/wellnesslog-self-hosted
+  VERSION: ${{ inputs.version }}
+  DIGEST: ${{ inputs.digest }}
+
+jobs:
+  verify:
+    if: github.repository == 'kash-cedarpeak/wellnesslog' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      revision: ${{ steps.signed.outputs.revision }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Check release, signature, digest, inventories and executable
+        id: signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = false
+          gh release download "$VERSION" -D "$RUNNER_TEMP/download"
+          test "$(cat "$RUNNER_TEMP/download/wellnesslog-$VERSION-image.txt")" = "$IMAGE@$DIGEST"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          scripts/verify-release.sh "$VERSION" "$RUNNER_TEMP/download"
+          echo "revision=$(git rev-parse "refs/tags/$VERSION^{commit}")" >> "$GITHUB_OUTPUT"
+      - name: Install pinned Trivy
+        run: scripts/security-tools.sh image
+      - name: Scan and migrate with the verified image before promotion
+        run: |
+          scripts/scan-advisories.sh image "$RUNNER_TEMP/reports" "$IMAGE@$DIGEST"
+          scripts/test-image-migration.sh "$IMAGE@$DIGEST"
+          echo "Verified $VERSION at $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    needs: verify
+    if: inputs.promote && github.ref == 'refs/heads/main' && github.repository == 'kash-cedarpeak/wellnesslog'
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - run: go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+      - name: Tag the verified manifest without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.verify.outputs.revision }}
+        run: |
+          set -euo pipefail
+          endpoint=users/kash-cedarpeak/packages/container/wellnesslog-self-hosted
+          test "$(gh api "$endpoint" --jq .visibility)" = private
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          scripts/promote.sh "$IMAGE" "$DIGEST" "$VERSION" "$REVISION" docs/release-signing.pub | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(gh api "$endpoint" --jq .visibility)" = private

@@ -1,0 +1,50 @@
+# What you can do with WellnessLog
+
+WellnessLog brings exercise, classes, supplement checklists, meditation and short journal entries into one personal record. A class can be a single line. A lift can include every set. The person keeping the log decides where detail is useful.
+
+## Start with Home
+
+Choose a date in the week strip. Use **Plan activity** for a new session or the plus on an individual card to start in that category. Open the nine-dot menu to manage templates, browse both libraries or export data. The gear opens preferences.
+
+| Card | What to record |
+| --- | --- |
+| Strength | Exercises, completed sets, weight, reps and form notes |
+| Supplements | A one-time list or a recurring schedule with up to five daily windows |
+| Cardio | Tennis, walks, runs, cycling and stair climbing |
+| Mobility | Yoga, Pilates, stretching and recovery sessions |
+| Meditation | Start from the Home + button, choose a method and record duration and a short reflection |
+| Journal | Multiple timestamped entries with autosave and a choice of Thoughts, Gratitude or Quote |
+
+Strength, Cardio and Mobility activities can have a local start time. Leave it blank for an unscheduled time. Templates, repeats and copies preserve it.
+
+In **Mobility → Recovery**, choose the first device and duration, then use **Add session** for each additional step. Each step starts when the previous one ends. For example, 20 minutes each of Normatec Legs, Normatec Hips and Venom Back followed by 10 minutes of Cervical Neck Stretch gives one 70-minute activity. Completion counts once in Progress on the planned date. Existing single-device entries remain editable.
+
+Home shows the plan. Log shows a dated feed with category filters. Progress compares completed training across 1, 4, 8 or 12 weeks. Choose a completed day on Home and open its daily log to review the details.
+
+## Keep your records
+
+The [self-hosted installation](docs/self-hosting.md) saves entries to PostgreSQL. For a temporary walkthrough, [run the demo](README.md#try-the-demo). It uses the same screens and resets its data on reload.
+
+Templates are grouped by activity. Each section shows up to five cards per row and wraps to fit smaller screens. The Supplements row starts with Morning, Breakfast, Lunch, Dinner and Evening, followed by any separate lists. Open a window to edit its time and items. **Use once** opens a dated copy without changing the routine.
+
+The daily supplement schedule starts paused. Open **Templates → Supplements → Schedule**, choose a start date and add items only to the windows you use. Each window shows the pill total when every amount includes an explicit count such as `2 capsules`. Otherwise it shows the number of items. Saving or pausing the schedule changes unedited occurrences. A checkoff saves a dated copy. Editing the schedule later leaves that copy intact.
+
+## A week in practice
+
+**Sunday · Plan ahead.** Schedule Upper Body at home, a Pilates class and a recovery session. Create a supplement list with the names and amounts you already use. Reuse the list for the coming week. Each occurrence has its own checkboxes.
+
+**Monday · Record what happened.** Check off a set and record the weight once for that set. Change the planned reps in the editor. Add a note about how the session felt. For a class, record the duration without reconstructing every movement.
+
+**Wednesday · Keep the small details.** Mark the supplements you took, log the duration of a meditation and write a thought. Keep personal reflections out of recurring template text because it will be copied to other dates.
+
+**Sunday · Review.** Compare completed training sessions and active minutes. Look at the heaviest completed sets. Review reflections separately. A journal entry or a checked supplement should never inflate a training total.
+
+## Who can see my data?
+
+- Google handles identity. The server associates records with your account. The current server requires Google sign-in, including on a personal installation.
+- The operator controls PostgreSQL and backups and can read stored records. Account separation does not provide end-to-end encryption.
+- Exercise details show a written cue or a link to the original publisher. The library and workout views load YouTube thumbnails directly as exercises approach the screen. Tap a thumbnail to play. If the image fails, the Play button still works. YouTube and Vimeo players load only on request.
+- The supplement library shows each brand alongside its [label strength](docs/supplement-strengths.md) and the quantity it covers. Only the brand name links to Amazon US. These links have no affiliate tags and load no retailer content in WellnessLog. Ratings and popularity informed the selection. Check the current label before buying. Opening a link leaves your plan and pill counts unchanged. Prescription drugs and unspecified ingredients have no shopping links.
+- Keep JSON exports private. Restore to an empty account and compare dates, units, templates, notes and completion before retiring an old installation. CSV is for analysis.
+
+WellnessLog tracks personal choices. A supplement tag identifies a research topic. It does not recommend a product, establish a benefit or select a dose.

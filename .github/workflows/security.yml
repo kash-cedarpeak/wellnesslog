@@ -1,0 +1,35 @@
+name: Security
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "21 9 * * 2"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install checksum-pinned security tools
+        run: scripts/security-tools.sh
+      - name: Check Git history for credentials
+        run: gitleaks git --redact=100 --no-banner --log-opts="--all --full-history" .
+      - name: Check advisory reporting and severity decisions
+        run: node --test tests/advisories.test.mjs tests/release-notes.test.mjs
+      - name: Check locked application and build dependencies
+        run: scripts/scan-advisories.sh source "$RUNNER_TEMP/reports"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: source-advisories
+          path: |
+            ${{ runner.temp }}/reports/
+          if-no-files-found: warn
+          retention-days: 7

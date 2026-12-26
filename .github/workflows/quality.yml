@@ -1,0 +1,30 @@
+name: Workflow and documentation quality
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check local links, policy and security contact
+        run: node scripts/check-docs.mjs
+      - name: Check shell scripts
+        run: shellcheck -S error build.sh scripts/*.sh deploy/backup deploy/install.sh deploy/signup.sh deploy/check.sh
+      - name: Install checksum-pinned workflow tools
+        run: scripts/security-tools.sh workflows
+      - name: Validate workflow syntax and shell expressions
+        run: actionlint
+      - name: Audit permissions and untrusted inputs
+        run: zizmor --offline --min-severity high --min-confidence medium .github/workflows

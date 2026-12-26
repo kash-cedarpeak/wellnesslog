@@ -1,0 +1,16 @@
+[Unit]
+Description=Back up WellnessLog to an encrypted restic repository
+After=network-online.target postgresql.service
+[Service]
+Type=oneshot
+User=wellnesslog
+Group=wellnesslog
+EnvironmentFile=/etc/wellnesslog/backup.env
+Environment=GOMAXPROCS=1 GOMEMLIMIT=100MiB
+ExecStart=/opt/wellnesslog/backup
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+Nice=15
+UMask=0077

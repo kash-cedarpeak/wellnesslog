@@ -1,0 +1,43 @@
+import {uid,scheduled} from './data.js'
+import {devices} from './recovery.js'
+export const cardio=['Tennis','Walking','Running','Cycling','Stair Climber']
+export const mobility=['Yoga','Pilates','Stretch Session','Recovery']
+export const journalOptions = ["Thoughts", "Gratitude", "Quote"]
+export function journalOption(entry) {
+  return journalOptions.includes(entry?.option) ? entry.option : journalOptions[0]
+}
+// Completed journals normally use the generic title "Journal". Preserve
+// named templates and older entries without showing the same label twice.
+export function journalLog(entry) {
+  const option = journalOption(entry)
+  const title = typeof entry.title === "string" ? entry.title.trim() : ""
+  const named = title && title !== "Journal" && title !== option
+  return {
+    title: named ? title : option,
+    label: named ? "Journal · " + option : "Journal",
+    text: entry.text || entry.notes || "",
+  }
+}
+export const labels=['Strength','Mobility','Journal','Supplements','Cardio','Meditation']
+export const variants={'Stretch Session':['Stretch Zone','Home'],Pilates:['LifeTime'],Meditation:['Self Guided','Meditation App'],Recovery:devices}
+export const category=b=>b.type==='Journal'?2:b.type==='Supplement'?3:b.type==='Meditation'?5:cardio.includes(b.kind)||b.kind==='Cardio'?4:mobility.includes(b.kind)||['Mobility','Warm-up','Stretch Zone'].includes(b.kind)?1:0
+export const kindOf=e=>e.group==='Cardio'?(cardio.includes(e.name)?e.name:'Cardio'):e.group==='Tennis'?'Tennis':e.group==='Recovery'?'Recovery':['Warm-up','Mobility'].includes(e.group)?'Stretch Session':'Strength'
+export function fresh(kind){
+ return {id:uid(),kind,title:kind,option:variants[kind]?.[0]||'',minutes:({Recovery:20,Pilates:50,Yoga:60,Tennis:60,'Stretch Session':30,Strength:45})[kind]||30,notes:'',exercises:[]}
+}
+export function duplicate(b,date){
+ if(!b.type)return {...scheduled(b,date),notes:''}
+ const next={...structuredClone(b),id:uid(),date,status:'planned',notes:''}
+ if(next.items)next.items.forEach(i=>i.done=false)
+ else next.text=b.type==='Journal'?'':b.title
+ return next
+}
+
+// Daily lists reference the profile's existing slots, never a second routine.
+export function templateLanes(templates, routines, groups) {
+  const lanes = labels.map(() => [])
+  groups.forEach((body, slot) => lanes[3].push({body, slot}))
+  for (const row of templates) lanes[category(row.body)].push({body:row.body, row})
+  for (const body of routines) lanes[category(body)].push({body})
+  return lanes
+}

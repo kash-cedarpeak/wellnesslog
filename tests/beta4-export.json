@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "name": "Example",
+  "goal": 4,
+  "unit": "kg",
+  "custom": [],
+  "rest": [],
+  "daily": {
+    "start": "2024-02-29",
+    "end": "",
+    "repeat": "Paused",
+    "groups": [
+      {
+        "type": "Supplement",
+        "status": "planned",
+        "title": "Morning",
+        "time": "07:00",
+        "items": [
+          {
+            "name": "Sample",
+            "amount": "2 pills",
+            "done": false
+          }
+        ],
+        "notes": "",
+        "text": "Sample"
+      },
+      {
+        "type": "Supplement",
+        "status": "planned",
+        "title": "Breakfast",
+        "time": "09:00",
+        "items": [],
+        "notes": "",
+        "text": ""
+      },
+      {
+        "type": "Supplement",
+        "status": "planned",
+        "title": "Lunch",
+        "time": "12:00",
+        "items": [],
+        "notes": "",
+        "text": ""
+      },
+      {
+        "type": "Supplement",
+        "status": "planned",
+        "title": "Dinner",
+        "time": "18:00",
+        "items": [],
+        "notes": "",
+        "text": ""
+      },
+      {
+        "type": "Supplement",
+        "status": "planned",
+        "title": "Evening",
+        "time": "21:00",
+        "items": [],
+        "notes": "",
+        "text": ""
+      }
+    ]
+  },
+  "templates": [
+    {
+      "id": "one",
+      "title": "Lift",
+      "kind": "Strength",
+      "minutes": 15,
+      "notes": "",
+      "exercises": [
+        {
+          "name": "Example",
+          "mode": "reps",
+          "sets": [
+            {
+              "qty": 5,
+              "weight": 12.5,
+              "done": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "id": "a",
+      "title": "Lift",
+      "kind": "Strength",
+      "minutes": 15,
+      "notes": "",
+      "exercises": [
+        {
+          "name": "Example",
+          "mode": "reps",
+          "sets": [
+            {
+              "qty": 5,
+              "weight": 12.5,
+              "done": false
+            }
+          ]
+        }
+      ],
+      "date": "2024-02-29",
+      "status": "done"
+    },
+    {
+      "id": "b",
+      "title": "Cardio",
+      "kind": "Cardio",
+      "minutes": 15,
+      "time": "08:10",
+      "date": "2024-02-29",
+      "notes": "",
+      "exercises": [],
+      "status": "done"
+    },
+    {
+      "id": "c",
+      "title": "Mobility",
+      "kind": "Mobility",
+      "minutes": 15,
+      "time": "08:10",
+      "date": "2024-02-29",
+      "notes": "",
+      "exercises": [],
+      "status": "done"
+    }
+  ],
+  "wellness": [
+    {
+      "id": "d",
+      "type": "Supplement",
+      "text": "Sample",
+      "time": "09:30",
+      "date": "2024-02-29",
+      "status": "done",
+      "items": [
+        {
+          "name": "Sample",
+          "amount": "2 pills",
+          "done": false
+        }
+      ]
+    },
+    {
+      "id": "e",
+      "type": "Meditation",
+      "text": "Sample",
+      "time": "09:30",
+      "date": "2024-02-29",
+      "status": "done"
+    },
+    {
+      "id": "f",
+      "type": "Journal",
+      "text": "Sample",
+      "time": "09:30",
+      "date": "2024-02-29",
+      "status": "done",
+      "option": "Gratitude"
+    }
+  ]
+}

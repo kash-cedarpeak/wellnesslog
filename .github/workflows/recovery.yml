@@ -1,0 +1,30 @@
+name: Backup recovery
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 7 * * 4"
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install pinned Restic for this job
+        run: |
+          dir=$(mktemp -d "$RUNNER_TEMP/restic.XXXXXXXX")
+          cd "$dir"
+          curl --proto '=https' --proto-redir '=https' --retry 3 -fsSL \
+            https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2 -o restic.bz2
+          echo '0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7  restic.bz2' | sha256sum -c -
+          bzip2 -dc restic.bz2 > restic
+          chmod 755 restic
+          echo "$dir" >> "$GITHUB_PATH"
+      - name: Back up synthetic records and restore into a second database
+        run: scripts/test-recovery.sh
