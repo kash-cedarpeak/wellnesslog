@@ -61,7 +61,7 @@ Keep reproduction details private while the maintainer assesses impact and prepa
 
 ## Verifying the software
 
-Use the [release verification instructions](docs/releases.md#install-or-inspect-a-release) before installing. Confirm the public key fingerprint through an independent trusted channel. Verify the Cosign signature on the archive and checksum manifest, then check the files against that manifest. For containers, verify the signature on the [immutable image digest](docs/releases.md#private-container). Stop if any check fails.
+Use the [release verification instructions](docs/releases.md#install-or-inspect-a-release) before installing. Confirm the public key fingerprint through an independent trusted channel. Verify the Cosign signature on the archive and checksum manifest, then check the files against that manifest. For containers, verify the signature on the [immutable image digest](docs/releases.md#public-container). Stop if any check fails.
 
 The build, runtime and image software bills of materials (SBOMs) describe different sets of dependencies. Use the inventory for the artifact you are investigating. Private signing relies on the pinned key and omits public transparency log uploads.
 

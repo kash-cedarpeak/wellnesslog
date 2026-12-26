@@ -41,14 +41,7 @@ fi
 if [[ -n $image ]]; then
   [[ $image =~ ^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+@sha256:[0-9a-f]{64}$ ]]
   repo=$(git remote get-url origin | sed -E 's#^(https://github.com/|git@github.com:)##;s/\.git$//' | tr '[:upper:]' '[:lower:]')
-  [[ ${image%@*} == "ghcr.io/${repo}-self-hosted" && $repo =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]]
-  # Only the canonical self-hosted source may be public. The package stays private.
-  if [[ $repo != kash-cedarpeak/wellnesslog ]]; then
-    [[ $(GH_HOST=github.com gh api "repos/$repo" --jq .visibility) == private ]]
-  fi
-  endpoint="users/${repo%/*}/packages/container/${repo#*/}-self-hosted"
-  GH_HOST=github.com gh api "$endpoint" | jq -e --arg origin "$repo" \
-    '.visibility == "private" and .repository.full_name == $origin' >/dev/null
+  scripts/check-package.sh "$repo" "${image%@*}"
   docker pull --platform linux/amd64 "$image"
   [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$revision" ]]
   [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}') == "$tag" ]]

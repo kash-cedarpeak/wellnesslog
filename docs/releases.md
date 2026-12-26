@@ -6,11 +6,11 @@ WellnessLog ships first as a native Linux AMD64 archive. The GitHub Container Re
 
 Generate a dedicated encrypted signing key once with `cosign generate-key-pair` in a protected directory outside the checkout. Keep the private key and its passphrase out of GitHub, chat and logs. Back it up securely and give operators the public key over a separate trusted channel. Set `COSIGN_KEY` and `COSIGN_PUBLIC_KEY` to absolute local file paths. The signing script checks the public key against [the project verification key](release-signing.pub). Independently confirm its SHA-256 fingerprint. For a fork, pin your own key before signing. The script disables public signing services and log submission. Verification relies on that pinned public key without the protections of a public transparency log.
 
-The archive and image include two CycloneDX software bills of materials. `build.cdx.json` inventories npm and Go inputs, including build tools. `runtime.cdx.json` inventories the Go executable. The container workflow also inventories the image with its base OS and stores the result as a private Actions artifact. Inventory generation is separate from the vulnerability checks.
+The archive and image include two CycloneDX software bills of materials. `build.cdx.json` inventories npm and Go inputs, including build tools. `runtime.cdx.json` inventories the Go executable. The container workflow also inventories the image with its base OS and stores the result as an Actions artifact. Inventory generation is separate from the vulnerability checks.
 
 The first release in a new repository has no previous tag to verify. Only an empty tag and release history permits the synthetic upgrade fixture. After publication, use the latest signed release for every upgrade check.
 
-## Cut a private beta
+## Cut a beta release
 
 Run **Release candidate** manually on the reviewed main commit with an unused version. After the merge gate, browser smoke, binary scan, migration and signed upgrade checks succeed, the workflow builds a draft from the intervening commits and the candidate's three Trivy inventories. The default creates a seven-day Markdown artifact only. Select **create_draft** to save an unpublished draft under that version. Only that optional job gets contents write. Review the generated text, known exposures and the matching final signed inventories before publishing. Never distribute rehearsal artifacts as signed releases.
 
@@ -39,7 +39,9 @@ git tag -a "$tag" -m "WellnessLog $tag"
 git push origin "refs/tags/$tag"
 ```
 
-Confirm the destination is the private `wellnesslog-self-hosted` package linked to this repository. Leave the older backup package untouched. Use a fresh staging tag, authenticate locally, push the scanned image to staging, and capture its registry digest. Use the full `ghcr.io/kash-cedarpeak/wellnesslog-self-hosted@sha256:…` reference as `image_digest`. The signature covers this digest. Keep the signing key outside Actions.
+The official [GHCR package](https://github.com/kash-cedarpeak/wellnesslog/pkgs/container/wellnesslog-self-hosted) is public. **Every push is visible immediately**, including staging tags. Only publish reviewed builds that are safe to distribute. Run `scripts/check-package.sh kash-cedarpeak/wellnesslog ghcr.io/kash-cedarpeak/wellnesslog-self-hosted` before pushing. The check requires a public package linked to the public project. For other personal repositories it requires both the repository and its linked package to be private.
+
+Authenticate locally with package write access, push the scanned image under its unique staging tag and capture the registry digest. Use the full `ghcr.io/kash-cedarpeak/wellnesslog-self-hosted@sha256:…` reference as `image_digest`. Keep the signing key outside Actions.
 
 ```sh
 scripts/sign-release.sh "$tag" "$image_digest"
@@ -61,7 +63,7 @@ Use the candidate draft or create an unpublished draft for the reviewed tag. Att
 
 Run **Promote signed container** from main with the published version and the raw `sha256:…` digest. Leave **promote** unchecked for read-only verification. The workflow verifies the signed inventory, tag revision, executable identity and image digest, then scans and exercises the staged image. The separate write job runs only when **promote** is explicitly selected. It checks package visibility, signature and labels again, refuses an existing version, adds the version tag to that exact digest and reads it back. It never builds or signs a replacement. Coordinate with other publishers because an external registry writer could race a tag check. Deploy by verified digest.
 
-Actions package Write access applies to the repository. Review all workflows and historic dispatchable tags and reconsider this grant before making the repository public. Only approved maintainers should have write access. A public source repository does not change the private package visibility.
+Grant package Write access only to the publishing repository. Review changes to every workflow that can request package permissions. Keep signing local. Promotion adds the version tag to a previously published digest.
 
 ## Install or inspect a release
 
@@ -82,16 +84,22 @@ cat VERSION
 
 The first line of `VERSION` is the tag and the second is its source commit. Follow the [native install or upgrade procedure](self-hosting.md). The initial installer is only for a fresh server.
 
-## Private container
+## Public container
 
-Authenticate to GHCR with package read access. Keep registry credentials in a credential manager. The image is Linux AMD64, uses a non-root user, and contains neither PostgreSQL nor a web proxy. On a dedicated Linux host the server binds to loopback on port 8787. This example shares the host network so the existing host Caddy can reach it. It expects a TCP database URL reachable from that host. Set the same configuration as the native service, using a private environment file outside the repository.
+The [self-hosted container](https://github.com/kash-cedarpeak/wellnesslog/pkgs/container/wellnesslog-self-hosted) supports anonymous pulls starting with `v0.1.0-beta.6`. Use an explicit version tag for testing. Staging tags can be unsigned.
+
+```sh
+docker pull --platform linux/amd64 ghcr.io/kash-cedarpeak/wellnesslog-self-hosted:v0.1.0-beta.6
+```
+
+For installation, [verify the release manifest](#install-or-inspect-a-release) first. Its signed checksums authenticate the image digest file. Use the digest below for migration and startup. The image is Linux AMD64, uses a non-root user, and contains neither PostgreSQL nor a web proxy. On a dedicated Linux host the server binds to loopback on port 8787. This example shares the host network so the existing host Caddy can reach it. It expects a TCP database URL reachable from that host. Set the same configuration as the native service, using a private environment file outside the repository.
 
 ```sh
 tag=v0.1.0-beta.6
-# Use the signed checksums and exact digest from the private release.
+# Run from the verified release directory.
 image=$(cat "wellnesslog-$tag-image.txt")
 cosign verify --key "$COSIGN_PUBLIC_KEY" --insecure-ignore-tlog "$image"
-docker pull "$image"
+docker pull --platform linux/amd64 "$image"
 docker run --rm --network host --read-only --cap-drop ALL --env-file /etc/wellnesslog/container.env "$image" migrate
 docker run --rm --network host --read-only --cap-drop ALL --env-file /etc/wellnesslog/container.env "$image"
 ```

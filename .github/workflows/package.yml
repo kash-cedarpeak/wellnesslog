@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       promote:
-        description: Create the private version tag after verification
+        description: Publish the version tag on the public package after verification
         required: true
         type: boolean
         default: false
@@ -52,6 +52,7 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          scripts/check-package.sh "$GITHUB_REPOSITORY" "$IMAGE"
           test "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = false
           gh release download "$VERSION" -D "$RUNNER_TEMP/download"
           test "$(cat "$RUNNER_TEMP/download/wellnesslog-$VERSION-image.txt")" = "$IMAGE@$DIGEST"
@@ -93,9 +94,8 @@ jobs:
           REVISION: ${{ needs.verify.outputs.revision }}
         run: |
           set -euo pipefail
-          endpoint=users/kash-cedarpeak/packages/container/wellnesslog-self-hosted
-          test "$(gh api "$endpoint" --jq .visibility)" = private
+          scripts/check-package.sh "$GITHUB_REPOSITORY" "$IMAGE"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
           scripts/promote.sh "$IMAGE" "$DIGEST" "$VERSION" "$REVISION" docs/release-signing.pub | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$(gh api "$endpoint" --jq .visibility)" = private
+          scripts/check-package.sh "$GITHUB_REPOSITORY" "$IMAGE"
