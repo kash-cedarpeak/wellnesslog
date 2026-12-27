@@ -34,6 +34,7 @@ import (
 var files embed.FS
 
 type app struct {
+	oura          *ouraPilot
 	db            *pgxpool.Pool
 	origin        string
 	oauth         oauth2.Config
@@ -155,6 +156,8 @@ func main() {
 		},
 		verifier: provider.Verifier(&oidc.Config{ClientID: id}),
 	}
+	a.oura, e = configureOura(origin)
+	must(e)
 	a.allowedEmails, e = signupPolicy(os.LookupEnv)
 	must(e)
 	if path := os.Getenv("COUNTRY_DB"); path != "" {
@@ -339,6 +342,7 @@ func (a *app) handler() http.Handler {
 	a.counters = make(map[string]*counter)
 	slots := make(chan struct{}, 2)
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /auth/oura/callback", a.ouraCallback)
 	mux.HandleFunc("GET /auth/google", a.login)
 	mux.HandleFunc("GET /auth/callback", a.callback)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -438,7 +442,11 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	key := base64.RawURLEncoding.EncodeToString(digest(owner))
 	if r.URL.Path == "/api/me" && r.Method == "GET" {
 		if r.URL.Query().Get("profile") == "1" {
-			reply(w, map[string]string{"account": key, "name": name})
+			profile := obj{"account": key, "name": name}
+			if a.oura.enabled(key) {
+				profile["oura"] = true
+			}
+			reply(w, profile)
 		} else {
 			reply(w, key)
 		}
@@ -450,7 +458,17 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	var out any
 	switch r.Method + " " + r.URL.Path {
+	case "POST /api/oura/start", "POST /api/oura/preview":
+		if !a.oura.enabled(key) {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		a.oura.serve(w, r, c.Value)
+		return
 	case "POST /api/logout":
+		if a.oura.enabled(key) {
+			a.oura.clear(c.Value)
+		}
 		_, e = a.db.Exec(ctx, "DELETE FROM login_sessions WHERE token=$1", digest(c.Value))
 		cookie(w, "session", "", -1)
 	case "POST /api/save":

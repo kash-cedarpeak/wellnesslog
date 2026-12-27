@@ -14,6 +14,7 @@
   }
 
   import SleepEditor from "./SleepEditor.svelte"
+  import OuraPreview from "./OuraPreview.svelte"
   import { sleepDuration } from "./sleep.js"
   import RecoveryList from "./RecoveryList.svelte"
   import { recoveryLabel, recoveryName, recoveryOptions } from "./recovery.js"
@@ -135,6 +136,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   import { autosaver } from "./autosave.js";
   import {
     open,
+    canPreviewOura,
     displayName,
     list,
     save,
@@ -334,6 +336,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       .filter((r) => r.kind === "template")
       .sort((a, b) => a.body.title.localeCompare(b.body.title));
   }
+  let ouraEnabled = false, ouraReturn = "";
   async function start() {
     try {
       let rows = await open();
@@ -344,6 +347,12 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
 
       setBase(rows);
       await refresh();
+      ouraEnabled = canPreviewOura();
+      if (["#oura-preview", "#oura-cancelled"].includes(location.hash)) {
+        ouraReturn = location.hash.slice(1);
+        window.history.replaceState(null, "", location.pathname + location.search);
+        if (ouraEnabled) show = "oura";
+      }
     } catch (e) {
       error = e.message;
     } finally {
@@ -866,6 +875,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   <div class="row cardHead">
    <svelte:component this={symbols[c]}/>
    <h2>{labels[c]}</h2>
+   {#if c===sleepCategory && ouraEnabled}
+    <button class="ouraLink" on:click={() => { ouraReturn = ""; show = "oura"; }}>Connect Oura</button>
+   {/if}
   </div>
   {#if c===sleepCategory}
     <small>{rr.length ? sleepDuration(totalMin) + " asleep" : day>today ? "Log sleep when you wake up" : "How did you sleep?"}</small>
@@ -1288,6 +1300,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         Schedule
       </button>
     </Modal>
+  {:else if show === "oura"}
+    <OuraPreview mode={ouraReturn} {close} {flush}/>
   {:else if show === "sleep"}
     <SleepEditor draft={editWell} {today} {close} {submit} {busy} {error} remove={erase}/>
   {:else if show === "well"}
