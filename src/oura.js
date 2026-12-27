@@ -62,6 +62,7 @@ export async function finishOura(request, cancelled, reload) {
       return { message: ({
         permission: "Allow Daily access in Oura to connect and sync sleep.",
         expired: "The Oura connection request expired. Try again.",
+        erasing: "Deletion is still in progress. Check Oura Integration.",
         storage: "Could not save the Oura connection. Please try again.",
       })[result.problem] || "Oura could not confirm the connection. Please try again." };
     }

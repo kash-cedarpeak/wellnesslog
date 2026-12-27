@@ -20,7 +20,7 @@ An optional, single-account integration of the [Oura API](https://api.ouraring.c
 
 ## Enable ongoing sync
 
-The one-time test remains available without ongoing storage. To add sync, apply the current additive schema with the standard migration command. The tables are `oura_connections`, `oura_sleep` and `oura_metrics`. Existing connections default to their original sleep-only permissions. Update the backup script before enabling sync. Exclude all three tables’ data from backups so a restore cannot reactivate an old grant or resurrect deleted metrics. Recovery requires fresh consent. Only the moving seven-day window is fetched again.
+The one-time test remains available without ongoing storage. Apply the schema with the standard migration command and install the updated backup script and service settings. Existing sleep-only connections keep their original grant. The first protection pass includes all earlier imports even when Oura is offline. Set up [recovery keys](#recover-oura-history) before relying on backups.
 
 Generate an independent 32-byte random key once on the server under a restrictive umask. Keep it outside the database, repository and backup set. Do not reuse OAuth credentials as an encryption key. For systemd, provide it through a protected service drop-in. The following example assumes an existing root-only file containing exactly 32 binary bytes.
 
@@ -30,13 +30,13 @@ LoadCredential=oura-sync.key:/etc/wellnesslog/oura-sync.key
 Environment=OURA_SYNC_KEY_FILE=%d/oura-sync.key
 ```
 
-Reload systemd and restart the service after reviewing the settings. A missing key disables sync. Never replace a working key in place. Disconnect first, then rotate the key and authorize again. Before disabling the feature or changing the pilot account, disconnect and remove the old authorization at Oura.
+Reload systemd and restart the service after reviewing the settings. A missing sync key disables sync. Disconnect first, then rotate the sync key and reconnect. Before changing the pilot account, resolve any outstanding deletion and remove the old authorization at Oura. Never reuse an existing history for another person.
 
 ## Connect once
 
 Sync your ring in Oura. On Home, select **Sleep → Connect Oura**, allow Daily for sleep and choose the other categories to share. Approval returns directly to the Sleep card and starts the first import. **Connected to Oura** is a status label. Tap the duration for that day’s sleep details.
 
-Use the nine-dot **Apps → Oura Integration** menu to see the last sync and access by category. On a previous sleep-only connection, select **Add more Oura data** once to expand access without deleting existing sleep. Use **Update permissions** to change future imports. Always use the same Oura account. Disconnect before switching accounts. Previously imported data stays until disconnected.
+Use the nine-dot **Apps → Oura Integration** menu to see the last sync and access by category. On a previous sleep-only connection, select **Add more Oura data** once to expand access without deleting existing sleep. Use **Update permissions** to change future imports. Always use the same Oura account. Delete imported history before switching Oura accounts. Disconnecting and retaining history requires your explicit choice.
 
 The server saves encrypted OAuth tokens. It checks the latest seven UTC dates immediately and every 30 minutes with the app closed. **Sync now** uses the saved connection. Allow 30 seconds between checks. A scope can show **No records** after a successful read. **Incomplete** means an optional collection failed and its previous snapshot was kept. A failed sleep read keeps the previous import and stops that attempt.
 
@@ -59,7 +59,43 @@ The Sleep card and Log show the sum of confirmed periods for each Oura day. This
 
 Manual entries use source `manual`, including existing entries without a source field. They stay in the journal. Imported days use source `oura` and retain their period breakdown separately. The sources are never added together. Use **Apps → Oura Integration → Download Oura data** for a separate JSON copy and protect it like other health data. The normal journal export covers manual records.
 
-**Apps → Oura Integration → Disconnect Oura** requires confirmation and deletes the stored connection and imported days. It leaves manual sleep untouched. An invalidated refresh grant also clears the link and imported data. Revoke authorization in Oura to remove the provider-side grant.
+### Stop sync or erase imports
+
+[View the disconnected history screen](media/oura-retained.png)
+
+- **Disconnect Oura → Disconnect and keep history** removes the saved OAuth credentials. You agree to keep past history and its encrypted backups. Sleep and naps remain available in Home and Log. You can download or delete the history while disconnected. Reconnect the same Oura account to resume sync.
+- **Delete Oura data → Permanently delete Oura data** stops sync, removes credentials, deletes all imported records and retires their recovery key. Manual entries and data in the Oura app are unaffected. A later connection gets a new key and can import the recent window again with new consent. Older backups cannot restore the erased history.
+- A rejected refresh grant also initiates erasure. **Deletion pending** means local data has been cleared but key retirement still needs confirmation. The service retries each minute. Keep the service running and investigate failures immediately. Never treat a pending deletion as complete. Review the [Oura API agreement](https://cloud.ouraring.com/legal/api-agreement) and handle requests within its deadlines. Files downloaded by the user are outside server control.
+
+For a deletion request from someone who cannot sign in, verify the request and identify the exact opaque account key. Stop the web service to prevent races. Set `OURA_ERASE_ACCOUNT` privately for that command, use the production database and live recovery directory, and run `wellnesslog oura-erase` as the service user. It uses the same erasure path as the app. Clear the variable afterwards. If retirement fails, correct key access and retry immediately. Review any independent exports or active restore drills separately.
+
+## Recover Oura history
+
+The scheduled Restic snapshot includes `oura_archive`. Only authenticated, encrypted day records and opaque references are stored there. The raw connection, sleep and metric tables and login sessions stay out of the dump. A separate random key protects each account’s imports. A restored history has no tokens and cannot start syncing.
+
+### Configure the key directory
+
+The packaged service creates `/var/lib/wellnesslog-oura` with mode 0700. **A local directory alone will not survive losing that disk.** For recovery after a host loss, use an independently durable, private filesystem that supports atomic replacement and durable sync. Restrict it to the service account. Do not let the app start on an empty fallback path if a mount is unavailable. For example, mount the volume at `/srv/oura-keys` and configure a service drop-in.
+
+```ini
+[Unit]
+RequiresMountsFor=/srv/oura-keys
+ConditionPathIsMountPoint=/srv/oura-keys
+
+[Service]
+Environment=OURA_RECOVERY_KEY_DIR=/srv/oura-keys
+ReadWritePaths=/srv/oura-keys
+```
+
+Never include this directory in Restic, historical filesystem snapshots, soft-delete retention, versioned storage or copies that can resurrect retired keys. Its live state must survive database rollback. An erased key is replaced by a non-secret marker. Keep these markers. Missing or unreadable keys cause the restore to fail instead of silently skipping history. If a storage provider retains older versions of keys, these deletion guarantees do not hold. Protect the volume separately from both OAuth credentials and the journal backup.
+
+When upgrading, install the new backup script, migrate the database, and provision the key directory for the service user. With the web service stopped, use the intended `DATABASE_URL` and `OURA_RECOVERY_KEY_DIR` as that user and run `wellnesslog oura-protect` to backfill the history before the first backup. The server also prepares older unprotected history on startup. A backup job that reports incomplete coverage needs investigation even if the journal snapshot succeeded. Backups made before this feature have no encrypted Oura archive.
+
+### Restore a snapshot
+
+1. Restore the [journal snapshot](self-hosting.md#security-and-backups) into an empty isolated database. Keep the app stopped. Confirm key retirement requests are complete and use the **current** key directory. Do not roll it back with the database.
+2. Point `DATABASE_URL` at the isolated database. As the service user, run `wellnesslog oura-restore` with the live `OURA_RECOVERY_KEY_DIR`. The operation refuses a populated connection table and rolls back on a damaged record or missing key. Retired histories are discarded. Do not run `oura-protect` in place of restore.
+3. Verify the expected owners and dates without exposing measurements. Ensure all restored credentials are null. Bring up only the verified replacement, or destroy the isolated copy after a drill. A decrypted drill copy must never become an unmanaged secondary store. Reconnect through **Apps → Oura Integration** to resume imports.
 
 ## Run the one-time check
 

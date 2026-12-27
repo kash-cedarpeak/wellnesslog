@@ -6,6 +6,7 @@ import (
 	"crypto/cipher"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,9 +23,10 @@ import (
 // One pilot, one server process. Serialize imports and token rotation so a
 // disconnect cannot race a pending write or a single-use refresh token.
 type ouraSync struct {
-	db  *pgxpool.Pool
-	key cipher.AEAD
-	mu  sync.Mutex
+	db   *pgxpool.Pool
+	key  cipher.AEAD
+	keys recoveryKeys
+	mu   sync.Mutex
 }
 
 func newOuraSync(db *pgxpool.Pool) (*ouraSync, error) {
@@ -47,7 +49,11 @@ func newOuraSync(db *pgxpool.Pool) (*ouraSync, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ouraSync{db: db, key: key}, nil
+	keys, err := recoveryStore()
+	if err != nil {
+		log.Print("Oura recovery key store unavailable. Check backup protection.")
+	}
+	return &ouraSync{db: db, key: key, keys: keys}, nil
 }
 
 // Omitted scope means unchanged. A refresh can narrow, never widen, consent.
@@ -101,11 +107,14 @@ func (s *ouraSync) link(ctx context.Context, p *ouraPilot, t *oauth2.Token, scop
 	res, err := s.db.Exec(ctx, `INSERT INTO oura_connections(account,credentials,scopes,expanded)
  VALUES($1,$2,$3,$4) ON CONFLICT (account) DO UPDATE
  SET credentials=excluded.credentials,scopes=excluded.scopes,expanded=true,
- attempted=NULL,problem='',coverage='{}' WHERE excluded.expanded`, p.account, sealed, scopes, expanded)
+ attempted=NULL,problem='',coverage='{}' WHERE excluded.expanded AND NOT oura_connections.erasing`, p.account, sealed, scopes, expanded)
 	if err != nil {
 		return obj{"problem": "storage"}
 	}
 	if res.RowsAffected() != 1 {
+		if expanded {
+			return obj{"problem": "erasing"}
+		}
 		return obj{"problem": "linked"}
 	}
 	return obj{"linked": true, "syncProblem": s.update(ctx, p, true)}
@@ -116,6 +125,9 @@ func (s *ouraSync) run(ctx context.Context, p *ouraPilot) {
 	defer ticker.Stop()
 	for {
 		if s.mu.TryLock() {
+			if err := s.maintain(ctx, p.account); err != nil {
+				log.Print("Oura recovery or deletion pending. Check the recovery key store.")
+			}
 			s.update(ctx, p, false)
 			s.mu.Unlock()
 		}
@@ -141,7 +153,7 @@ func (s *ouraSync) update(parent context.Context, p *ouraPilot, manual bool) str
 	var scopes []string
 	var expanded bool
 	err := s.db.QueryRow(ctx, `UPDATE oura_connections SET attempted=now()
- WHERE account=$1 AND (attempted IS NULL OR attempted<=now()-$2*interval '1 second') RETURNING credentials,scopes,expanded`, p.account, interval).Scan(&sealed, &scopes, &expanded)
+ WHERE account=$1 AND credentials IS NOT NULL AND NOT erasing AND (attempted IS NULL OR attempted<=now()-$2*interval '1 second') RETURNING credentials,scopes,expanded`, p.account, interval).Scan(&sealed, &scopes, &expanded)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "wait"
 	}
@@ -168,7 +180,7 @@ func (s *ouraSync) update(parent context.Context, p *ouraPilot, manual bool) str
 		if err != nil {
 			var rejected *oauth2.RetrieveError
 			if errors.As(err, &rejected) && rejected.ErrorCode == "invalid_grant" {
-				if err := s.unlink(ctx, p); err != nil {
+				if err := s.erase(ctx, p.account); err != nil {
 					return fail("storage")
 				}
 				return "revoked"
@@ -270,12 +282,10 @@ func (s *ouraSync) replace(ctx context.Context, account, start, end string, peri
 	if _, err = tx.Exec(ctx, "UPDATE oura_connections SET synced=now(),problem='',coverage=$2 WHERE account=$1", account, coverage); err != nil {
 		return err
 	}
+	if err = s.protect(ctx, tx, account, start, end); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
-}
-
-func (s *ouraSync) unlink(ctx context.Context, p *ouraPilot) error {
-	_, err := s.db.Exec(ctx, "DELETE FROM oura_connections WHERE account=$1", p.account)
-	return err
 }
 
 func (p *ouraPilot) syncAPI(w http.ResponseWriter, r *http.Request, session string) {
@@ -292,7 +302,8 @@ func (p *ouraPilot) syncAPI(w http.ResponseWriter, r *http.Request, session stri
 			return
 		}
 		var raw json.RawMessage
-		err := s.db.QueryRow(ctx, `SELECT json_build_object('connected',true,'synced',c.synced,'problem',c.problem,
+		err := s.db.QueryRow(ctx, `SELECT json_build_object('connected',c.credentials IS NOT NULL,'retained',c.credentials IS NULL AND NOT c.erasing,
+   'erasing',c.erasing,'protected',c.recovery_id IS NOT NULL AND NOT c.erasing,'synced',c.synced,'problem',c.problem,
    'expanded',c.expanded,'scopes',c.scopes,'coverage',c.coverage,
    'metrics',CASE WHEN $4 THEN coalesce((SELECT json_agg(json_build_object('day',day,'scope',scope,'collection',collection,'samples',samples) ORDER BY day, collection)
    FROM oura_metrics WHERE account=c.account AND day BETWEEN $2 AND $3),'[]') END,
@@ -310,7 +321,13 @@ func (p *ouraPilot) syncAPI(w http.ResponseWriter, r *http.Request, session stri
 		reply(w, raw)
 		return
 	}
-	if !s.mu.TryLock() {
+	if r.URL.Path == "/api/oura/disconnect" || r.URL.Path == "/api/oura/pause" {
+		// An active import must not cause a deletion request to be dropped.
+		s.mu.Lock()
+		var stop context.CancelFunc
+		ctx, stop = context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer stop()
+	} else if !s.mu.TryLock() {
 		reply(w, obj{"problem": "busy"})
 		return
 	}
@@ -322,9 +339,20 @@ func (p *ouraPilot) syncAPI(w http.ResponseWriter, r *http.Request, session stri
 		reply(w, obj{"url": p.begin(session, "connect")})
 	case "/api/oura/sync":
 		reply(w, obj{"problem": s.update(ctx, p, true)})
+	case "/api/oura/pause":
+		p.cancelFlow()
+		if _, err := s.db.Exec(ctx, `UPDATE oura_connections SET credentials=NULL, scopes='{}',coverage='{}',problem='',attempted=NULL WHERE account=$1 AND NOT erasing`, p.account); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		reply(w, obj{"connected": false})
 	case "/api/oura/disconnect":
 		p.cancelFlow()
-		if err := s.unlink(ctx, p); err != nil {
+		if err := s.erase(ctx, p.account); err != nil {
+			if errors.Is(err, errRecovery) {
+				reply(w, obj{"problem": "erasing"})
+				return
+			}
 			w.WriteHeader(503)
 			return
 		}

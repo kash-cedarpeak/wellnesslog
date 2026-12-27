@@ -179,7 +179,15 @@ test("sync refreshes the card and disconnect requires a second deliberate click"
   await fireEvent.click(screen.getByText("Keep connection"));
   expect(request).toHaveBeenCalledOnce();
   await fireEvent.click(screen.getByText("Disconnect Oura"));
-  await fireEvent.click(screen.getByText("Disconnect and delete Oura data"));
+  await click("Disconnect and keep history");
+  expect(request).toHaveBeenLastCalledWith("oura/pause", {});
+  expect(reload).toHaveBeenCalledTimes(2);
+  expect(removed).not.toHaveBeenCalled();
+  await click("Delete Oura data");
+  await click("Cancel");
+  expect(request).toHaveBeenCalledTimes(2);
+  await click("Delete Oura data");
+  await click("Permanently delete Oura data");
   expect(request).toHaveBeenLastCalledWith("oura/disconnect", {});
   expect(removed).toHaveBeenCalledOnce();
   expect(connect).not.toHaveBeenCalled();
@@ -191,4 +199,28 @@ test.each([{ linked: true }, { problem: "linked" }])("a link return %o reloads d
   expect(await finishOura(request, false, reload)).toEqual({ linked: true });
   expect(reload).toHaveBeenCalledOnce();
   expect(request).toHaveBeenCalledExactlyOnceWith("oura/preview", {});
+});
+
+
+test("disconnected history can be downloaded or erased without reauthorization", async () => {
+  const {connect, removed} = manage({connected: false, retained: true});
+  expect(screen.queryByText("Sync now")).toBeNull();
+  request.mockResolvedValue({retained:true, days:[], metrics:[]});
+  await click("Download Oura data");
+  expect(download).toHaveBeenCalledOnce();
+  await click("Delete Oura data");
+  request.mockResolvedValue({problem:"erasing"});
+  await click("Permanently delete Oura data");
+  expect(screen.getByRole("status").textContent).toMatch(/still in progress/);
+  expect(removed).not.toHaveBeenCalled();
+  expect(connect).not.toHaveBeenCalled();
+});
+
+test("pending erasure permits retry without sync, export or reconnect", async () => {
+  const {removed} = manage({connected:false, erasing:true});
+  expect(screen.queryByText("Connect Oura")).toBeNull();
+  expect(screen.queryByText("Download Oura data")).toBeNull();
+  request.mockResolvedValue({connected:false});
+  await click("Retry deletion");
+  expect(removed).toHaveBeenCalledOnce();
 });

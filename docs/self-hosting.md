@@ -89,6 +89,8 @@ systemctl list-timers wellnesslog-backup.timer
 journalctl -u wellnesslog-backup.service --no-pager
 ```
 
+If you enable Oura, configure [independent recovery key storage](oura.md#recover-oura-history). The default local key directory survives a database restore but needs a separate durable volume for a whole-host loss. Never include historical key copies in a backup.
+
 The daily 03:20 server-time job writes a private temporary compressed pg_dump, checks the archive directory and sends it to encrypted restic storage. It excludes login session data. Monitor the job, verify retention with your storage provider, and periodically perform a full test restore. It never prunes automatically. An off-site repository and database backup alone cannot restore your OAuth secret or domain settings. Securely back those up separately.
 
 For a recovery drill, use a separate clean server with a wellnesslog role, a new wellnesslog_restore database owned by that role, private permissions and enough temporary storage. Set the restic environment securely. Select an explicit snapshot ID from restic snapshots.
@@ -100,6 +102,8 @@ pg_restore --list wellnesslog.dump
 runuser -u wellnesslog -- pg_restore --no-owner --no-acl --exit-on-error --single-transaction -d wellnesslog_restore <wellnesslog.dump
 runuser -u wellnesslog -- psql -d wellnesslog_restore <deploy/monitor.sql
 ```
+
+For snapshots containing Oura history, complete the [Oura restore](oura.md#restore-a-snapshot) against the isolated database before starting the server. Sync remains off until reconnection.
 
 Never restore over the primary database in place. Verify the isolated copy before switching the service connection.
 

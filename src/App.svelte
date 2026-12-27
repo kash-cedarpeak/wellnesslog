@@ -349,7 +349,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   let ouraLink = null, ouraGeneration = 0;
   $: storedSleep = ouraLink?.days?.find(n => n.day === day);
   $: savedNight = storedSleep ? sleepDay(storedSleep) : null;
-  $: ouraNight = ouraLink?.connected ? savedNight : ouraView?.nights.find(n => n.day === day);
+  $: ouraNight = ouraLink?.connected || ouraLink?.retained ? savedNight : ouraView?.nights.find(n => n.day === day);
   async function loadOura() {
     if (!canSyncOura()) return;
     const g = ++ouraGeneration;
@@ -418,7 +418,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   onMount(() => {
     start();
     const checkSync = setInterval(() => {
-      if (!document.hidden && ouraLink?.connected) loadOura();
+      if (!document.hidden && (ouraLink?.connected || ouraLink?.retained || ouraLink?.erasing)) loadOura();
     }, 5 * 60 * 1000);
     const timer = setInterval(() => {
       const nextDate = dateKey();
@@ -947,7 +947,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       <span class="ouraLink" role="status">Connecting…</span>
     {:else if ouraLink?.connected}
       <span class="ouraLink connected"><Check/>Connected to Oura</span>
-    {:else if ouraLink?.failed}
+    {:else if ouraLink?.retained}
+      <span class="ouraLink connected">Oura sync off</span>
+    {:else if ouraLink?.erasing || ouraLink?.failed}
       <button class="ouraLink" on:click={() => go(ouraPage)}>Check Oura</button>
     {:else if ouraLink}
       <button class="ouraLink" on:click={() => connectOura(true)}>Connect Oura</button>
@@ -958,14 +960,16 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   </div>
   {#if c===sleepCategory}
     {#if ouraMessage && show !== "oura"}<small role="alert">{ouraMessage}</small>{/if}
-    {#if ouraEnabled && ouraLink?.connected === false && !ouraBusy}
-      <small>Choose what to share in Oura. WellnessLog saves the selected data every 30 minutes. Allow Daily for sleep and naps.</small>
+    {#if ouraEnabled && ouraLink?.connected === false && !ouraLink.retained && !ouraLink.erasing && !ouraBusy}
+      <small>Choose what to share in Oura. WellnessLog syncs every 30 minutes and includes imports in encrypted backups. Allow Daily for sleep.</small>
     {/if}
     <small>
       {#if ouraBusy && !ouraNight}Syncing with Oura…
       {:else if rr.length}{sleepDuration(totalMin)} {ouraNight ? "logged manually" : "asleep"}
       {:else if ouraNight}Oura sleep{ouraNight.score == null ? "" : " · Score " + ouraNight.score}{ouraNight.naps ? " · " + ouraNight.naps + (ouraNight.naps === 1 ? " nap" : " naps") : ""}
       {:else if day>today}Log sleep when you wake up
+      {:else if ouraLink?.erasing}Oura deletion pending
+      {:else if ouraLink?.retained}No saved Oura sleep for this day
       {:else if ouraLink?.connected}{ouraLink.problem ? "Check sync in Apps → Oura Integration" : "No Oura sleep for this day"}
       {:else if ouraView && day >= ouraView.report.start && day <= ouraView.report.end}
         {ouraView.sleepReadable ? "No Oura sleep for this day" : "Oura sleep unavailable"}

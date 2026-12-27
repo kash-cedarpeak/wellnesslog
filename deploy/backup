@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
+# Include oura_archive. Plaintext imports, grants and sessions stay out.
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/wellnesslog.dump"; rmdir "$tmp"' EXIT
 pg_dump -Fc --no-owner --no-acl --exclude-table-data=login_sessions \
@@ -10,3 +11,15 @@ pg_dump -Fc --no-owner --no-acl --exclude-table-data=login_sessions \
 pg_restore -l "$tmp/wellnesslog.dump" >/dev/null
 cd "$tmp"
 restic --no-cache backup --tag wellnesslog --stdin --stdin-filename wellnesslog.dump <wellnesslog.dump
+
+# The journal must still reach Restic if Oura protection is misconfigured.
+# Surface incomplete coverage as a failed job instead of claiming success.
+covered=$(psql -XAtq -v ON_ERROR_STOP=1 -d wellnesslog <<'SQL'
+WITH days AS (SELECT account,day FROM oura_sleep UNION SELECT account,day FROM oura_metrics)
+SELECT NOT EXISTS (
+ SELECT FROM oura_connections c WHERE c.erasing OR
+ (SELECT count(*) FROM days WHERE account=c.account) <>
+ (SELECT count(*) FROM oura_archive WHERE key_id=c.recovery_id));
+SQL
+)
+[[ $covered == t ]] || { echo 'Check Oura backup coverage and pending erasures.' >&2; exit 1; }

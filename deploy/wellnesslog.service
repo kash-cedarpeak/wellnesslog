@@ -8,6 +8,9 @@ StartLimitIntervalSec=0
 [Service]
 User=wellnesslog
 Group=wellnesslog
+StateDirectory=wellnesslog-oura
+StateDirectoryMode=0700
+Environment=OURA_RECOVERY_KEY_DIR=/var/lib/wellnesslog-oura
 EnvironmentFile=/etc/wellnesslog/app.env
 Environment=GOMEMLIMIT=150MiB GOMAXPROCS=1
 ExecStart=/opt/wellnesslog/wellnesslog
