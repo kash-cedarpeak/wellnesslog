@@ -65,6 +65,8 @@ seed('activity',scheduled(templates[1],today))
 seed('activity',completeSession(scheduled({title:'Recovery',kind:'Recovery',option:'Normatec Legs',time:'18:00',minutes:70,exercises:[],
  recovery:[{option:'Normatec Legs',minutes:20},{option:'Normatec Hips',minutes:20},{option:'Venom Back',minutes:20},{option:'Cervical Neck Stretcher',minutes:10}]},shift(today,-1))))
 
+seed("wellness", {type:"Sleep",title:"Sleep",date:today,status:"done",minutes:450,
+  states:["Restful","Deep"],text:"Restful · Deep"})
 for (const [option, time] of [["Normatec Legs","18:00"],["Sauna","18:20"],["Steam Room","18:35"]]) {
   seed("activity", scheduled({...freshRecovery(option), time}, today))
 }

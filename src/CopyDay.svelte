@@ -7,7 +7,7 @@
  import {list} from './api'
  import {withSchedule} from "./schedule.js"
  export let profile,day,entries,templates,routines,close,submit,busy,error
- let target=shift(day,1),chosen=entries.map(r=>({...structuredClone(r.body),included:true})),selected='',warning='',checking=false
+ let target=shift(day,1),chosen=entries.filter(r=>r.body.type!=="Sleep").map(r=>({...structuredClone(r.body),included:true})),selected='',warning='',checking=false
  const choices=[...templates.map(t=>t.body),...routines,...[...mobility,...cardio].map(fresh),...recoveryOptions.map(freshRecovery),...['Meditation','Journal'].map(type=>({type,title:type,minutes:10,time:'19:00',text:'',option:variants[type]?.[0]}))]
  const name=b=>b.title||b.type
  function add(){chosen=[...chosen,{...structuredClone(choices[+selected]),included:true,extra:true}];selected=''}
@@ -35,7 +35,7 @@
 <Modal title={'Copy '+fmt(day)} {close}>
  <form class="stack" on:submit|preventDefault={commit}>
  <label>Copy to<input type="date" required bind:value={target}/></label>
- <p>Select the plans to add. Existing entries stay in place. Matching supplement windows are skipped. Notes, journal text and checkmarks stay on the original day.</p>
+ <p>Select the plans to add. Existing entries stay in place. Matching supplement windows are skipped. Sleep, notes, journal text and checkmarks stay on the original day.</p>
  <div class="copyList">
  {#each chosen as b,i}
   <div class="row">
@@ -45,7 +45,7 @@
  {/each}
  </div>
  <div class="row"><select aria-label="Additional activity" bind:value={selected}><option value="">Add another item…</option>
- {#each labels as label,c}<optgroup label={label}>{#each choices as b,i}{#if category(b)===c}<option value={i}>{name(b)} {b.exercises?.length?'· Template':''}</option>{/if}{/each}</optgroup>{/each}
+ {#each labels as label,c}{#if label!=="Sleep"}<optgroup label={label}>{#each choices as b,i}{#if category(b)===c}<option value={i}>{name(b)} {b.exercises?.length?'· Template':''}</option>{/if}{/each}</optgroup>{/if}{/each}
  </select><button type="button" disabled={selected===''} on:click={add}><Plus/>Add</button></div>
  {#if error||warning}<p role="alert">{error||warning}</p>{/if}
  <div class="saveFoot"><button type="button" class="outline" on:click={close}>Cancel</button><button class="bright" disabled={checking||busy||!chosen.some(b=>b.included)}>Copy selected</button></div>

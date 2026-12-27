@@ -182,7 +182,12 @@ html[data-theme=light] .toast{background:#cefc86;color:#172413}
 .bucket4{--tint:#472e1e;--tone:#ffbc89}
 .bucket6{--tint:#153c45;--tone:#86ecff}
 .sym6{color:#59bdcf}
-.fourGrid .bucket2,.sixChoices .choice:last-child{grid-column:1 / -1}
+.bucket7{--tint:#262f57;--tone:#b5c3ff}
+.sym7{color:#98aaff}
+[data-theme=light] .sym7{color:#4457b3}
+.bucket7 .pills button{max-width:100%;flex-wrap:wrap}
+.bucket7 .pills button span{white-space:normal}
+.sixChoices .choice:last-child:nth-child(odd){grid-column:1 / -1}
 .bucket6 .pills button{max-width:100%;flex-wrap:wrap}
 .bucket5{--tint:#422535;--tone:#ffb7d0}
 .bucket{padding:var(--s5) var(--s6);gap:var(--s2);background:linear-gradient(105deg,#111415b0,transparent 92%),url(/ripple.svg) right center/auto 100% no-repeat,var(--tint);border:1px solid #ffffff18}

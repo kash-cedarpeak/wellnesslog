@@ -66,6 +66,35 @@ func validPlan(b obj) bool {
 	return total <= 1440 && num(b["minutes"]) == float64(total)
 }
 
+// Sleep describes a completed observation. It never contributes training minutes.
+func validSleep(b obj) bool {
+	minutes := num(b["minutes"])
+	states, ok := b["states"].([]any)
+	if !ok || len(states) < 1 || len(states) > 3 || b["status"] != "done" ||
+		minutes < 1 || minutes > 1440 || minutes != float64(int(minutes)) {
+		return false
+	}
+	var seen [3]bool
+	for _, state := range states {
+		var group int
+		switch str(state) {
+		case "Restful", "Average", "Restless":
+			group = 0
+		case "Light", "Moderate", "Deep":
+			group = 1
+		case "Uninterrupted", "Interrupted":
+			group = 2
+		default:
+			return false
+		}
+		if seen[group] {
+			return false
+		}
+		seen[group] = true
+	}
+	return true
+}
+
 func summary(kind, id string, b obj) (string, obj, error) {
 	day := str(b["date"])
 	bad := func() (string, obj, error) { return "", nil, invalid }
@@ -85,6 +114,10 @@ func summary(kind, id string, b obj) (string, obj, error) {
 	}
 	if kind == "wellness" {
 		switch b["type"] {
+		case "Sleep":
+			if !validSleep(b) {
+				return bad()
+			}
 		case "Supplement", "Meditation", "Journal":
 		default:
 			return bad()

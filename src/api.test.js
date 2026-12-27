@@ -250,7 +250,7 @@ test("Templates group by Home activity and put all five daily slots before custo
   const snapshot = JSON.stringify({rows,routines})
   const plan = scheduleWithWindows(undefined,day)
   const lanes = templateLanes(rows,routines,plan.groups)
-  assert.deepEqual(lanes.map(lane=>lane.length),[1,1,1,6,1,1,1])
+  assert.deepEqual(lanes.map(lane=>lane.length),[1,1,1,6,1,1,1,0])
   assert.deepEqual(lanes[3].map(c=>c.body.title),["Morning","Breakfast","Lunch","Dinner","Evening","Supplement"])
   assert.deepEqual(lanes[3].slice(0,5).map(c=>c.slot),[0,1,2,3,4])
   assert.equal(lanes[3][1].body,plan.groups[1])
@@ -355,4 +355,26 @@ test("new Recovery activities and reusable sequences round-trip through backup a
   assert.deepEqual(restored.sessions, entries)
   assert.deepEqual(restored.templates, [template])
   assert.match(csv(db), /Thai Massage \(12 min\)/)
+})
+
+import { sleepDuration, sleepGroups, validSleep } from "./sleep.js"
+
+test("sleep is a separate observation, including in backups, never a workout", () => {
+  const day = dateKey()
+  const sleep = { id:"night", type:"Sleep", title:"Sleep", status:"done", date:day, minutes:450,
+    states:["Deep","Restless","Interrupted"], text:"Deep · Restless · Interrupted" }
+  assert.equal(labels[category(sleep)], "Sleep")
+  assert.equal(sleepDuration(sleep.minutes), "7h 30m")
+  assert.equal(sleepDuration(20), "20m")
+  assert.equal(sleepDuration(480), "8h")
+  const db = {...starter(day), wellness:[sleep]}
+  const copy = unpack(planImport(JSON.parse(JSON.stringify(db)), []))
+  assert.deepEqual(copy.wellness, [sleep])
+  assert.deepEqual(copy.sessions, db.sessions)
+  for (const state of sleepGroups.flatMap(g => g.choices))
+    assert.ok(validSleep({...sleep, states:[state]}))
+  for (const invalid of [{minutes:0},{minutes:1441},{minutes:30.1},{status:"planned"},
+    {states:[]},{states:["Light","Deep"]},{states:["REM"]},{states:["Restful","Restful"]}]) {
+    assert.throws(() => planImport({...db, wellness:[{...sleep,...invalid}]}, []))
+  }
 })

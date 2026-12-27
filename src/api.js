@@ -1,4 +1,5 @@
 import { dateKey, starter, validDb } from "./data.js";
+import { validSleep } from "./sleep.js";
 let account = "";
 let googleName = "";
 export function displayName(profile, name = googleName) {
@@ -80,6 +81,7 @@ export function planImport(db, old) {
   if (
     !validDb(db) ||
     !Array.isArray(db.wellness ?? []) ||
+    db.wellness?.some(b => b?.type === "Sleep" && !validSleep(b)) ||
     new Set(db.templates.map((t) => t.id)).size !== db.templates.length
   )
     throw Error("Choose a WellnessLog JSON backup.");
