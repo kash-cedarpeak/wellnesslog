@@ -926,11 +926,6 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         <h2>
           {day === today ? "Today" : fmt(day, { weekday: "long", day: "numeric", month: "short" })}
         </h2>
-        {#if day <= today}
-          <DailyReport {day} entries={entriesToday} {finished}
-            link={ouraLink?.selectedDay === day || ouraLink?.failed ? ouraLink : null}
-            open={()=>show="dailyReport"} active={show==="dailyReport"} {close}/>
-        {/if}
         <div class="row wrap tools">
           {#if day > today && entriesToday.length}
              {@const doneCount=entriesToday.filter(finished).length}
@@ -939,6 +934,11 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
           {#if dailyLog}<button class="green" on:click={()=>{tab=-1;go(6,day)}}>View daily log</button>{/if}
           <button title="Copy day" aria-label="Copy day" class="outline copyDay" on:click={()=>show="copy"}><Copy/></button>
         </div>
+        {#if day <= today}
+          <DailyReport {day} entries={entriesToday} {finished}
+            link={ouraLink?.selectedDay === day || ouraLink?.failed ? ouraLink : null}
+            open={()=>show="dailyReport"} active={show==="dailyReport"} {close}/>
+        {/if}
       </div>
 <div class="fourGrid">
  {#each order as c}

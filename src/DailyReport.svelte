@@ -181,7 +181,6 @@
     background: var(--panel);
     border: 1px solid var(--edge);
     border-radius: 15px;
-    order: 1;
     color: light-dark(#192019, #f6f6f8);
     padding: 8px 12px;
     gap: 6px;
@@ -245,38 +244,6 @@
   }
   .withMetrics .label {
     display: none;
-  }
-  @media (min-width: 1024px) {
-    .reportBar,
-    .reportBar.withMetrics {
-      display: flex;
-      width: auto;
-      order: 0;
-      gap: 0;
-      padding: 0 9px;
-      border-radius: 12px;
-      margin-right: auto;
-    }
-    .reportBar .stat {
-      flex-direction: row;
-      padding: 0 12px;
-      gap: 6px;
-    }
-    .reportBar .sr + .stat {
-      padding-left: 3px;
-    }
-    .reportBar .stat strong {
-      font-size: 0.94rem;
-    }
-    .reportBar .label {
-      display: block;
-      padding: 0 6px 0 14px;
-      border-left: 1px solid var(--edge);
-    }
-    .reportBar > :global(svg) {
-      color: var(--accent);
-      width: 16px;
-    }
   }
   .reportBar > :global(svg) {
     width: 19px;

@@ -42,7 +42,7 @@ The server saves encrypted OAuth tokens. It checks the latest seven UTC dates im
 
 ### Daily wellness report
 
-On Home, select today or an earlier date. Tap the full bar below the date on a phone or **View report** beside the date on a larger screen. The completion count uses the same WellnessLog entries as the activity cards. You can also open a report for logged activities without connecting a ring.
+On Home, select today or an earlier date. Tap or click anywhere on the full-width bar below the date to open the report. The completion count uses the same WellnessLog entries as the activity cards. You can also open a report for logged activities without connecting a ring.
 
 ![Today on a phone with synthetic data](media/today-phone.png)
 
