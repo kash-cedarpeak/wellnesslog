@@ -1,0 +1,24 @@
+[Unit]
+Description=Local OpenBao for WellnessLog
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=wellnesslog-bao
+StateDirectoryMode=0700
+LoadCredential=tls.key:/etc/wellnesslog-bao/tls.key
+ExecStart=/opt/wellnesslog-bao/bao server -config=/etc/wellnesslog-bao/server.hcl
+Restart=on-failure
+RestartSec=10s
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

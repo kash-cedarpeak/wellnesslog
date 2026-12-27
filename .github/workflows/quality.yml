@@ -21,7 +21,9 @@ jobs:
       - name: Check local links, policy and security contact
         run: node scripts/check-docs.mjs
       - name: Check shell scripts
-        run: shellcheck -S error build.sh scripts/*.sh deploy/backup deploy/install.sh deploy/signup.sh deploy/check.sh
+        run: shellcheck -S error build.sh scripts/*.sh deploy/backup deploy/install.sh deploy/signup.sh deploy/check.sh deploy/openbao/install-local.sh
+      - name: Check optional OpenBao loader
+        run: python3 -IB scripts/test-openbao.py
       - name: Test release package ownership and visibility
         run: scripts/test-package.sh
       - name: Check legacy and keyless release trust
