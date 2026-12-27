@@ -10,6 +10,16 @@ CREATE TABLE IF NOT EXISTS oura_connections (
  account text PRIMARY KEY, credentials bytea NOT NULL,
  attempted timestamptz, synced timestamptz, problem text NOT NULL DEFAULT ''
 );
+-- Existing connections keep their original sleep-only consent.
+ALTER TABLE oura_connections ADD COLUMN IF NOT EXISTS expanded boolean NOT NULL DEFAULT false;
+ALTER TABLE oura_connections ADD COLUMN IF NOT EXISTS scopes text[] NOT NULL DEFAULT ARRAY['daily'];
+ALTER TABLE oura_connections ADD COLUMN IF NOT EXISTS coverage jsonb NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS oura_metrics (
+ account text NOT NULL REFERENCES oura_connections(account) ON DELETE CASCADE,
+ day text NOT NULL, scope text NOT NULL, collection text NOT NULL,
+ samples jsonb NOT NULL CHECK (jsonb_typeof(samples)='array'),
+ PRIMARY KEY (account,day,collection)
+);
 CREATE TABLE IF NOT EXISTS oura_sleep (
  account text NOT NULL REFERENCES oura_connections(account) ON DELETE CASCADE,
  day text NOT NULL, source text NOT NULL DEFAULT 'oura' CHECK (source='oura'),

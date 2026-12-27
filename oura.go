@@ -28,7 +28,7 @@ type ouraPilot struct {
 }
 
 type ouraFlow struct {
-	saveSleep                      bool
+	mode                           string
 	session                        []byte
 	state, verifier, code, granted string
 	expires                        time.Time
@@ -99,20 +99,20 @@ func (p *ouraPilot) expire(f *ouraFlow, ttl time.Duration) {
 }
 
 func (p *ouraPilot) start(session string) string {
-	return p.begin(session, false)
+	return p.begin(session, "preview")
 }
 
-func (p *ouraPilot) begin(session string, saveSleep bool) string {
+func (p *ouraPilot) begin(session, mode string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.pending != nil {
 		p.pending.timer.Stop()
 	}
-	f := &ouraFlow{session: digest(session), state: random(), verifier: oauth2.GenerateVerifier(), saveSleep: saveSleep}
+	f := &ouraFlow{session: digest(session), state: random(), verifier: oauth2.GenerateVerifier(), mode: mode}
 	p.pending = f
 	p.expire(f, 10*time.Minute)
 	config := p.config
-	if saveSleep {
+	if mode == "sleep" {
 		config.Scopes = []string{"daily"}
 	}
 	return config.AuthCodeURL(f.state, oauth2.S256ChallengeOption(f.verifier))
@@ -178,7 +178,7 @@ func (p *ouraPilot) serve(w http.ResponseWriter, r *http.Request, session string
 	}
 	f := p.take(session)
 	if p.syncer != nil {
-		if f != nil && f.saveSleep {
+		if f != nil && f.mode != "preview" {
 			defer p.syncer.mu.Unlock()
 		} else {
 			p.syncer.mu.Unlock()
@@ -203,12 +203,18 @@ func (p *ouraPilot) serve(w http.ResponseWriter, r *http.Request, session string
 		// absence each data endpoint still enforces the actual grant.
 		granted = f.granted
 	}
-	if f.saveSleep {
-		if p.syncer == nil || token.RefreshToken == "" || !dailyGrant(granted) {
+	if f.mode != "preview" {
+		expanded := f.mode == "connect"
+		allowed := []string{"daily"}
+		if expanded {
+			allowed = ouraScopes()
+		}
+		scopes := syncScopes(granted, allowed)
+		if p.syncer == nil || token.RefreshToken == "" || scopes == nil {
 			reply(w, obj{"problem": "permission"})
 			return
 		}
-		reply(w, p.syncer.link(ctx, p, token))
+		reply(w, p.syncer.link(ctx, p, token, scopes, expanded))
 		return
 	}
 	// The eight-scope preview remains one-time and never retains tokens.

@@ -30,6 +30,9 @@ INSERT INTO entries(owner,kind,id,day,version,body,summary) VALUES
  ('two','wellness','same','2026-01-01',1,'{"type":"Journal","text":"Second sample"}','{}');
 INSERT INTO changes(owner,kind,id,version,undo) VALUES ('one','wellness','same',2,'{"text":"Earlier sample"}');
 INSERT INTO login_sessions(token,owner,expires) VALUES ('test','one',now()+interval '1 hour');
+INSERT INTO oura_connections(account,credentials) VALUES ('one','test');
+INSERT INTO oura_sleep(account,day,periods) VALUES ('one','2026-01-01','[]');
+INSERT INTO oura_metrics(account,day,scope,collection,samples) VALUES ('one','2026-01-01','daily','daily_activity','[]');
 -- Simulate an upgrade from an installation with the old forms enabled.
 CREATE TABLE beta_requests(subject text, email text);
 CREATE TABLE contact_messages(email text, topic text, body text);
@@ -45,6 +48,8 @@ sql restored <<'SQL'
 DO $$ BEGIN
   IF EXISTS (SELECT FROM login_sessions) OR EXISTS (SELECT FROM beta_requests)
     OR EXISTS (SELECT FROM contact_messages)
+    OR EXISTS (SELECT FROM oura_connections) OR EXISTS (SELECT FROM oura_sleep)
+    OR EXISTS (SELECT FROM oura_metrics)
   THEN RAISE EXCEPTION 'Private operational data was restored'; END IF;
 END $$;
 SQL

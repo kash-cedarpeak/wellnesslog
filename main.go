@@ -470,7 +470,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	var out any
 	switch r.Method + " " + r.URL.Path {
-	case "POST /api/oura/start", "POST /api/oura/preview", "POST /api/oura/link",
+	case "POST /api/oura/start", "POST /api/oura/preview", "POST /api/oura/link", "POST /api/oura/connect",
 		"GET /api/oura/sleep", "POST /api/oura/sync", "POST /api/oura/disconnect":
 		if !a.oura.enabled(key) {
 			w.WriteHeader(http.StatusNotFound)

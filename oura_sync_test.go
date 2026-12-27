@@ -29,7 +29,8 @@ func TestOuraSyncGate(t *testing.T) {
 	if s, err := newOuraSync(nil); err == nil || s != nil {
 		t.Fatal("accepted short key")
 	}
-	if dailyGrant("extapi:daily extapi:workout") || dailyGrant("notdaily") || !dailyGrant("extapi:daily") {
+	daily := []string{"daily"}
+	if syncScopes("extapi:daily extapi:workout", daily) != nil || syncScopes("notdaily", daily) != nil || syncScopes("extapi:daily", daily) == nil {
 		t.Fatal("wrong permission set")
 	}
 	if validSleep(obj{"source": "oura", "minutes": 10.0, "status": "done", "states": []any{"Restful"}}) {
@@ -190,9 +191,158 @@ func TestOuraSleepSync(t *testing.T) {
 	if _, err = s.open(p, ciphertext); err == nil {
 		t.Fatal("tampered credentials")
 	}
+	// Exercise an in-place upgrade from a sleep-only connection. A cancelled
+	// or insufficient grant must not replace the working connection.
+	const all = "/api/oura/connect"
+	p.account = pilotKey("other")
+	api("POST", all, 404)
+	api("GET", read+"&metrics=1", 404)
+	p.account = account
+	grant := "extapi:heartrate"
+	mode = "full"
+	p.client.Transport = ouraTransport{fakeOura(func(r *http.Request) (int, string) {
+		if r.URL.Path == "/oauth/token" {
+			return 200, fmt.Sprintf(`{"token_type":"Bearer","access_token":"fixture-all","refresh_token":"fixture-rotate","expires_in":3600,"scope":%q}`, grant)
+		}
+		route := strings.TrimPrefix(r.URL.Path, "/v2/usercollection/")
+		if r.Header.Get("Authorization") != "Bearer fixture-all" {
+			t.Error("wrong credential")
+		}
+		if mode == "limited" && route != "sleep" && route != "daily_sleep" && route != "daily_activity" && route != "daily_readiness" {
+			t.Error("ungranted collection", route)
+		}
+		row := obj{"day": day, "id": "fixture-id", "comment": "fixture-text", "custom_name": "fixture-name", "label": "fixture-label", "text": "fixture-text", "tags": []string{"fixture-freeform"}}
+		switch route {
+		case "sleep":
+			row["type"] = "long_sleep"
+			row["total_sleep_duration"] = 24000
+		case "daily_sleep", "daily_readiness":
+			row["score"] = 81
+		case "daily_activity":
+			row["steps"] = 7500
+		case "heartrate":
+			if r.URL.Query().Get("start_datetime") == "" || r.URL.Query().Has("latest") {
+				t.Error("missing heart rate range")
+			}
+			row["timestamp"] = day + "T10:00:00Z"
+			row["bpm"] = 62
+			row["source"] = "awake"
+		case "workout":
+			if mode == "failed" {
+				return 429, ""
+			}
+			if mode == "empty" {
+				return 200, `{"data":[]}`
+			}
+			row["activity"] = "running"
+			row["distance"] = 5000
+		case "tag":
+			row["timestamp"] = day + "T11:00:00Z"
+		case "enhanced_tag":
+			row["start_day"] = day
+			row["tag_type_code"] = "tag_walking"
+		case "session":
+			row["type"] = "meditation"
+			row["start_datetime"] = day + "T10:00:00Z"
+			row["end_datetime"] = day + "T10:10:00Z"
+		case "daily_spo2":
+			row["spo2_percentage"] = obj{"average": 97.3}
+		case "daily_stress":
+			row["stress_high"] = 600
+		case "daily_cardiovascular_age":
+			row["vascular_age"] = 45
+		case "vO2_max":
+			row["vo2_max"] = 42
+		default:
+			t.Error("unexpected request", route)
+		}
+		raw, _ := json.Marshal(obj{"data": []obj{row}})
+		return 200, string(raw)
+	})}
+	authorize := func() string {
+		t.Helper()
+		if err := json.Unmarshal([]byte(api("POST", all, 200)), &auth); err != nil {
+			t.Fatal(err)
+		}
+		u, err := url.Parse(auth.URL)
+		if err != nil || u.Query().Get("scope") != strings.Join(ouraScopes(), " ") {
+			t.Fatal("wrong permissions")
+		}
+		api("GET", "/auth/oura/callback?code=simulated&state="+url.QueryEscape(u.Query().Get("state")), 303)
+		return api("POST", "/api/oura/preview", 200)
+	}
+	if !strings.Contains(authorize(), "permission") {
+		t.Fatal("accepted grant without Daily")
+	}
+	assertDay(1, 24000)
+	prior := time.Now().UTC().AddDate(0, 0, -14).Format(time.DateOnly)
+	if _, err = a.db.Exec(ctx, "INSERT INTO oura_sleep(account,day,periods) VALUES($1,$2,'[]')", account, prior); err != nil {
+		t.Fatal(err)
+	}
+	grant = "extapi:" + strings.Join(ouraScopes(), " extapi:")
+	if !strings.Contains(authorize(), `"linked":true`) {
+		t.Fatal("upgrade failed")
+	}
+	if strings.Contains(api("GET", read, 200), "running") {
+		t.Fatal("home included optional measurements")
+	}
+	validate := func(n int, workout string) {
+		t.Helper()
+		var data struct {
+			Scopes   []string
+			Coverage map[string]string
+			Metrics  []struct {
+				Collection string
+				Samples    []ouraDay
+			}
+		}
+		raw := api("GET", read+"&metrics=1", 200)
+		if json.Unmarshal([]byte(raw), &data) != nil || len(data.Metrics) != n || len(data.Scopes) != 8 || len(data.Coverage) != 8 || data.Coverage["workout"] != workout {
+			t.Fatal("incorrect coverage or count", data.Coverage, len(data.Metrics))
+		}
+		for _, m := range data.Metrics {
+			if len(m.Samples) != 1 {
+				t.Fatal("duplicate import")
+			}
+		}
+		for _, want := range []string{"tag_walking", "meditation", "97.3", "7500", "awake", "stress_high", "vascular_age", "vo2_max"} {
+			if !strings.Contains(raw, want) {
+				t.Fatal("missing metric", want)
+			}
+		}
+		if (workout != "empty") != strings.Contains(raw, "running") {
+			t.Fatal("wrong workout snapshot")
+		}
+	}
+	validate(11, "ok")
+	for _, tc := range []struct {
+		mode, want, status string
+		n                  int
+	}{{"repeat", "", "ok", 11}, {"failed", "metrics", "incomplete", 11}, {"empty", "", "empty", 10}} {
+		mode = tc.mode
+		if _, err = a.db.Exec(ctx, "UPDATE oura_connections SET attempted=NULL WHERE account=$1", account); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.update(ctx, p, false); got != tc.want {
+			t.Fatal("sync result", got)
+		}
+		validate(tc.n, tc.status)
+		assertDay(1, 24000)
+	}
+	mode = "limited"
+	grant = "extapi:daily"
+	if !strings.Contains(authorize(), `"linked":true`) {
+		t.Fatal("narrower grant failed")
+	}
+	if !strings.Contains(api("GET", "/api/oura/sleep?from="+prior+"&to="+prior, 200), prior) {
+		t.Fatal("previous sleep disappeared during upgrade")
+	}
 	api("POST", "/api/oura/disconnect", 200)
 	api("POST", "/api/oura/disconnect", 200)
 	var left int
+	if err := a.db.QueryRow(ctx, "SELECT count(*) FROM oura_metrics WHERE account=$1", p.account).Scan(&left); err != nil || left != 0 {
+		t.Fatal("metrics remained")
+	}
 	if err := a.db.QueryRow(ctx, "SELECT count(*) FROM oura_sleep WHERE account=$1", p.account).Scan(&left); err != nil || left != 0 {
 		t.Fatal("sleep remained")
 	}
