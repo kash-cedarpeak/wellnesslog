@@ -14,6 +14,16 @@ CREATE TABLE IF NOT EXISTS oura_connections (
 ALTER TABLE oura_connections ADD COLUMN IF NOT EXISTS expanded boolean NOT NULL DEFAULT false;
 ALTER TABLE oura_connections ADD COLUMN IF NOT EXISTS scopes text[] NOT NULL DEFAULT ARRAY['daily'];
 ALTER TABLE oura_connections ADD COLUMN IF NOT EXISTS coverage jsonb NOT NULL DEFAULT '{}';
+-- A disconnected history has no OAuth material. Only sealed day records go
+-- into backups. Their keys and erasure state are independent of PostgreSQL.
+ALTER TABLE oura_connections ALTER COLUMN credentials DROP NOT NULL;
+ALTER TABLE oura_connections ADD COLUMN IF NOT EXISTS recovery_id text;
+ALTER TABLE oura_connections ADD COLUMN IF NOT EXISTS erasing boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS oura_recovery_id ON oura_connections(recovery_id);
+CREATE TABLE IF NOT EXISTS oura_archive (
+ key_id text NOT NULL, slot bytea NOT NULL, sealed bytea NOT NULL,
+ PRIMARY KEY (key_id,slot)
+);
 CREATE TABLE IF NOT EXISTS oura_metrics (
  account text NOT NULL REFERENCES oura_connections(account) ON DELETE CASCADE,
  day text NOT NULL, scope text NOT NULL, collection text NOT NULL,

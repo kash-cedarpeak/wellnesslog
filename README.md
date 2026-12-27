@@ -61,6 +61,8 @@ Self-hosted installations need neither Resend nor Google Secret Manager. Use a l
 
 The optional [Oura integration](docs/oura.md) supports opt-in sync across eight permissions for one account. Manage access under **Apps → Oura Integration**. Without a sync key, only the one-time preview is available. Both are disabled by default.
 
+Server backups include encrypted Oura history separately from the journal. [Configure independent recovery keys](docs/oura.md#recover-oura-history) to survive a host loss. Disconnecting can keep history. Permanent deletion retires its key across snapshots.
+
 You can export a JSON backup and restore it to an empty account. CSV is available for analysis. Server administrators can access the database, so choose a host you trust.
 
 ## How small is the server?

@@ -132,6 +132,42 @@ func main() {
 	must(e)
 	defer db.Close()
 	must(db.Ping(ctx))
+	if len(os.Args) == 2 && os.Args[1] == "oura-erase" {
+		keys, err := recoveryStore()
+		must(err)
+		account := os.Getenv("OURA_ERASE_ACCOUNT")
+		id, err := base64.RawURLEncoding.DecodeString(account)
+		if err != nil || len(id) != 32 || base64.RawURLEncoding.EncodeToString(id) != account {
+			log.Fatal("Set OURA_ERASE_ACCOUNT to the verified account identifier")
+		}
+		var found bool
+		must(db.QueryRow(ctx, "SELECT EXISTS(SELECT FROM oura_connections WHERE account=$1)", account).Scan(&found))
+		if !found {
+			log.Fatal("No matching Oura history found")
+		}
+		s := ouraSync{db: db, keys: keys}
+		if err = s.erase(ctx, account); err != nil {
+			log.Fatal("Oura deletion incomplete. Check key retirement and retry.")
+		}
+		log.Print("Oura history erased and key retirement confirmed.")
+		return
+	}
+	if len(os.Args) > 1 && (os.Args[1] == "oura-restore" || os.Args[1] == "oura-protect") {
+		keys, err := recoveryStore()
+		must(err)
+		if os.Args[1] == "oura-protect" {
+			if keys == nil || protectHistory(ctx, db, keys) != nil {
+				log.Fatal("Could not protect Oura history. Check the live key directory and database.")
+			}
+			log.Print("Oura history prepared for backup.")
+		} else {
+			if err = restoreOura(ctx, db, keys); err != nil {
+				log.Fatal("Oura restore failed. Check the isolated database and current recovery keys.")
+			}
+			log.Print("Oura recovery complete. Restored histories remain disconnected.")
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
 		schema, _ := files.ReadFile("schema.sql")
 		_, e = db.Exec(ctx, string(schema))
@@ -173,6 +209,12 @@ func main() {
 			log.Print("Oura sync disabled: check the sync key")
 		}
 		if a.oura.syncer != nil {
+			var pending bool
+			must(db.QueryRow(ctx, `SELECT EXISTS(SELECT FROM oura_archive a WHERE NOT EXISTS
+     (SELECT FROM oura_connections c WHERE c.recovery_id=a.key_id))`).Scan(&pending))
+			if pending {
+				log.Fatal("Restore Oura history offline with oura-restore before starting sync.")
+			}
 			go a.oura.syncer.run(ctx, a.oura)
 		}
 	}
@@ -471,7 +513,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	var out any
 	switch r.Method + " " + r.URL.Path {
 	case "POST /api/oura/start", "POST /api/oura/preview", "POST /api/oura/link", "POST /api/oura/connect",
-		"GET /api/oura/sleep", "POST /api/oura/sync", "POST /api/oura/disconnect":
+		"GET /api/oura/sleep", "POST /api/oura/sync", "POST /api/oura/pause", "POST /api/oura/disconnect":
 		if !a.oura.enabled(key) {
 			w.WriteHeader(http.StatusNotFound)
 			return

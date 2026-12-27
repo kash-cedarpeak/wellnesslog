@@ -50,6 +50,11 @@ func TestOuraSleepSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("OURA_SYNC_KEY_FILE", file)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OURA_RECOVERY_KEY_DIR", dir)
 	s, err := newOuraSync(a.db)
 	if err != nil {
 		t.Fatal(err)
@@ -80,6 +85,8 @@ func TestOuraSleepSync(t *testing.T) {
 	account := p.account
 	p.account = pilotKey("other")
 	api("POST", link, 404)
+	api("POST", "/api/oura/pause", 404)
+	api("POST", "/api/oura/disconnect", 404)
 	api("GET", read, 404)
 	p.account = account
 	if !strings.Contains(api("GET", read, 200), `"connected":false`) {
@@ -336,6 +343,52 @@ func TestOuraSleepSync(t *testing.T) {
 	}
 	if !strings.Contains(api("GET", "/api/oura/sleep?from="+prior+"&to="+prior, 200), prior) {
 		t.Fatal("previous sleep disappeared during upgrade")
+	}
+	api("POST", "/api/oura/pause", 200)
+	var paused struct {
+		Retained, Connected bool
+		Days                []json.RawMessage
+	}
+	if json.Unmarshal([]byte(api("GET", read+"&metrics=1", 200)), &paused) != nil || !paused.Retained || paused.Connected || len(paused.Days) != 1 {
+		t.Fatal("paused history missing")
+	}
+	var oldKey string
+	if err := a.db.QueryRow(ctx, "SELECT recovery_id FROM oura_connections WHERE account=$1 AND credentials IS NULL", account).Scan(&oldKey); err != nil {
+		t.Fatal("credentials retained")
+	}
+	if _, err = a.db.Exec(ctx, "UPDATE oura_connections SET attempted=NULL WHERE account=$1", account); err != nil {
+		t.Fatal(err)
+	}
+	if reason := s.update(ctx, p, false); reason != "wait" {
+		t.Fatal("sync after pause")
+	}
+	if !strings.Contains(authorize(), `"linked":true`) {
+		t.Fatal("reconnect")
+	}
+	assertDay(1, 24000)
+	s.keys = nil
+	if !strings.Contains(api("POST", "/api/oura/disconnect", 200), "erasing") {
+		t.Fatal("erasure reported success without key removal")
+	}
+	if !strings.Contains(authorize(), "erasing") {
+		t.Fatal("relinked while deleting")
+	}
+	if raw := api("GET", read+"&metrics=1", 200); strings.Contains(raw, "24000") || !strings.Contains(raw, "erasing") {
+		t.Fatal("pending deletion")
+	}
+	s.keys = recoveryDirectory(dir)
+	if err := s.maintain(ctx, account); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.keys.get(ctx, oldKey); err != errErased {
+		t.Fatal("retired backup key survived")
+	}
+	if !strings.Contains(authorize(), `"linked":true`) {
+		t.Fatal("fresh consent failed")
+	}
+	var different bool
+	if err := a.db.QueryRow(ctx, "SELECT recovery_id<>$2 FROM oura_connections WHERE account=$1", account, oldKey).Scan(&different); err != nil || !different {
+		t.Fatal("key reused")
 	}
 	api("POST", "/api/oura/disconnect", 200)
 	api("POST", "/api/oura/disconnect", 200)
