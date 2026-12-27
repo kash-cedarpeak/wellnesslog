@@ -11,13 +11,24 @@ if [[ $source_repo == ghcr.io/kash-cedarpeak/wellnesslog-staging ]]; then
   [[ $target == ghcr.io/kash-cedarpeak/wellnesslog-self-hosted ]]
   [[ -n ${STAGING_DOCKER_CONFIG:-} && $STAGING_DOCKER_CONFIG != "${DOCKER_CONFIG:-}" ]]
   publisher_config="${DOCKER_CONFIG:?Missing publisher credentials}/config.json"
+elif [[ $source_repo =~ ^127[.]0[.]0[.]1:[0-9]+/candidate$ ]]; then
+  [[ $key == keyless && $target == ghcr.io/kash-cedarpeak/wellnesslog-self-hosted ]]
+  [[ ${GITHUB_REPOSITORY_ID:-} == 1512194026 && ${GITHUB_REF:-} == refs/heads/main ]]
+  publisher_config="${DOCKER_CONFIG:?Missing publisher credentials}/config.json"
 else
   [[ $source_repo =~ ^127\.0\.0\.1:[0-9]+/test/staging$ && $target == "${source_repo%/*}/server" ]]
 fi
 [[ $sha =~ ^sha256:[0-9a-f]{64}$ && $commit =~ ^[0-9a-f]{40}$ ]]
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+if [[ "$key" == keyless ]]; then
+  source "$(dirname "$0")/release-identity.sh"
+  release_identity "$version" "$commit" /dev/null
+  [[ "$TRUST_FILE" == release-identity.txt ]]
+else
+  VERIFY_ARGS=(--insecure-ignore-tlog --key "$key")
+fi
 verify() {
-  cosign verify --insecure-ignore-tlog --key "$key" "$1@$sha" >/dev/null
+  cosign verify "${VERIFY_ARGS[@]}" "$1@$sha" >/dev/null
 }
 # Both packages use ghcr.io. A loopback registry keeps the two credentials
 # separate and holds only the exact verified objects for this invocation.

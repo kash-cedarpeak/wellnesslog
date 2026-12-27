@@ -20,7 +20,9 @@ if [[ $prior == initial ]]; then
   echo "Initial release. Verified the migration fixture and restore with the candidate." >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
   exit 0
 fi
-cosign verify-blob --key "$dir/trusted.pub" --insecure-ignore-tlog --bundle "$base.sigstore.json" "$base"
+source scripts/release-identity.sh
+release_identity "$prior" "$(git rev-parse "refs/tags/$prior^{commit}")" "$dir/trusted.pub"
+cosign verify-blob "${VERIFY_ARGS[@]}" --bundle "$base.sigstore.json" "$base"
 test "$(tar -xOzf "$base" VERSION)" = "$(printf '%s\n%s' "$prior" "$(git rev-parse "refs/tags/$prior^{commit}")")"
 for target in previous current; do
   file=$base

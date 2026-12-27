@@ -1,0 +1,41 @@
+name: Sign public release candidate
+description: Sign an independently tested candidate with short-lived workflow credentials
+inputs:
+  mode:
+    description: Rehearse in isolation or publish after review
+    required: true
+  version:
+    description: Version tested by this run
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: linux-amd64
+        path: release-output
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-notes
+        path: ${{ runner.temp }}/notes
+    - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+      with:
+        go-version-file: go.mod
+        cache: false
+    - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        cosign-release: v3.1.5
+    - name: Prepare verification tools
+      shell: bash
+      run: |
+        scripts/security-tools.sh audit
+        scripts/security-tools.sh promotion
+        go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+    - name: Verify the image, sign the exact bytes and check the resulting bundles
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        MODE: ${{ inputs.mode }}
+        GH_TOKEN: ${{ github.token }}
+        BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
+      run: scripts/keyless-release.sh

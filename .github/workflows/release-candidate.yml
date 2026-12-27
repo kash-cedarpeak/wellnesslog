@@ -1,4 +1,5 @@
 name: Release candidate
+run-name: Release ${{ inputs.version }} · ${{ inputs.signing }}
 on:
   workflow_dispatch:
     inputs:
@@ -7,6 +8,11 @@ on:
         type: string
         required: true
 
+      signing:
+        description: Rehearse signs publicly with no publication. Publish also releases to GitHub and GHCR.
+        type: choice
+        options: ['none', 'rehearse', 'publish']
+        default: 'none'
       create_draft:
         description: Save an unpublished GitHub release draft after all checks
         type: boolean
@@ -38,9 +44,21 @@ jobs:
       - name: Confirm the exact main revision passed CI and the version is unused
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.signing }}
+          DRAFT: ${{ inputs.create_draft }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]]
+          mode="$MODE"
+          if [[ "$mode" != none ]]; then
+            [[ "$GITHUB_REPOSITORY_ID" == 1512194026 && "$GITHUB_ACTOR_ID" == 268689582 ]]
+            [[ "$DRAFT" == false ]]
+            if [[ "$mode" == rehearse ]]; then
+              [[ "$VERSION" =~ ^v0[.]0[.]0-rehearsal[.][0-9]+$ ]]
+            else
+              [[ "$mode" == publish && "$VERSION" != *-rehearsal.* && "$VERSION" != v0.1.0-beta.[678] ]]
+            fi
+          fi
           refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION")
           jq -e --arg tag "refs/tags/$VERSION" 'all(.[]; .ref != $tag)' <<< "$refs"
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main" \
@@ -139,3 +157,58 @@ jobs:
           flags=(--draft --target "$GITHUB_SHA" --title "${VERSION#v}" --notes-file notes.md)
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$VERSION" -R "$GITHUB_REPOSITORY" "${flags[@]}"
+
+  rehearse:
+    needs: notes
+    if: >-
+      github.repository_id == '1512194026' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '268689582' && github.triggering_actor == github.actor &&
+      inputs.signing == 'rehearse' && !inputs.create_draft
+    environment: container-release
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/sign-candidate
+        with:
+          mode: rehearse
+          version: ${{ inputs.version }}
+
+  publish:
+    needs: notes
+    if: >-
+      github.repository_id == '1512194026' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '268689582' && github.triggering_actor == github.actor &&
+      inputs.signing == 'publish' && !inputs.create_draft
+    environment: container-release
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/sign-candidate
+        with:
+          mode: publish
+          version: ${{ inputs.version }}
+
+  verify-publication:
+    needs: publish
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/release-verify.yml
+    with:
+      version: ${{ inputs.version }}
