@@ -40,6 +40,22 @@ Use the nine-dot **Apps → Oura Integration** menu to see the last sync and acc
 
 The server saves encrypted OAuth tokens. It checks the latest seven UTC dates immediately and every 30 minutes with the app closed. **Sync now** uses the saved connection. Allow 30 seconds between checks. A scope can show **No records** after a successful read. **Incomplete** means an optional collection failed and its previous snapshot was kept. A failed sleep read keeps the previous import and stops that attempt.
 
+### Daily wellness report
+
+On Home, select today or an earlier date. Tap or click anywhere on the full-width bar below the date to open the report. The completion count uses the same WellnessLog entries as the activity cards. You can also open a report for logged activities without connecting a ring.
+
+![Today on a phone with synthetic data](media/today-phone.png)
+
+[Desktop summary](media/today-desktop.png) · [Example report and heart rate trend](media/today-report.png)
+
+Steps and readiness use the date assigned by Oura. Average heart rate uses the available readings on the selected local day. A dash means the measurement is unavailable. The chart shows averages by hour, with gaps for missing hours. Tap, drag or use the arrow keys to inspect an hour and see the number of readings.
+
+Shaded areas indicate approximate activity windows. WellnessLog uses the start time and duration already in your log. Only readings from the start up to, but excluding, the end contribute to the activity average. An activity without a start time stays in the list. Planned activities appear separately. If an activity extends past midnight, its overlay stops at the edge of the selected day.
+
+When one logged activity and one detected workout or session have matching types and overlap by at least half of the longer duration, they share a timeline entry. Ambiguous matches stay separate. Oura detections never increase your completion count. Sleep and naps from the ring stay separate from manual sleep.
+
+The report uses the same saved measurements and permissions as Oura Integration. Opening it does not call Oura, create another stored copy or change your journal. A retained history stays available with sync off. Deleting Oura history removes the source of the imported report details.
+
 ### Saved data
 
 | Permission | Stored for each day when available |
