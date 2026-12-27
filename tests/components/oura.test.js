@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { request } from "../../src/api.js";
 import OuraPreview from "../../src/OuraPreview.svelte";
+import { ouraSummary } from "../../src/oura.js";
 
 vi.mock("../../src/api.js", () => ({ request: vi.fn() }));
 afterEach(() => {
@@ -78,3 +79,53 @@ test("expired authorization offers a deliberate retry", async () => {
   expect(screen.getByText("Continue to Oura")).toBeTruthy();
   expect(request).toHaveBeenCalledOnce();
 });
+
+test("reopening the checked preview shows the selected day without repeating OAuth", async () => {
+  const day = "2026-05-16";
+  const rows = [
+    { day, values: { total_sleep_duration: 27000 } },
+    { day, values: { total_sleep_duration: 900 } },
+    { day: "2026-05-15", values: { total_sleep_duration: 23400 } },
+  ];
+  const saved = ouraSummary({
+    start: "2026-05-10", end: day,
+    checks: [{ scope: "daily", results: [
+      { route: "sleep", status: "ok", count: 3, days: rows },
+      { route: "daily_sleep", status: "ok", count: 1, days: [{day, values: { score: 86 }}] },
+      { route: "daily_readiness", status: "forbidden", count: 0 },
+    ] }],
+  });
+  expect(saved.connected).toBe(true);
+  expect(saved.passed).toBe(0);
+  expect(saved.nights.map((n) => n.score)).toEqual([86, undefined]);
+  const close = vi.fn(), onReport = vi.fn();
+  render(OuraPreview, { saved, close, onReport, selected: "2026-05-15", flush: vi.fn() });
+  expect(screen.getByText("6h 30m").closest("details").open).toBe(true);
+  expect(screen.getByText("7h 30m").closest("details").open).toBe(false);
+  await fireEvent.click(screen.getByText("Clear preview"));
+  expect(onReport).toHaveBeenCalledExactlyOnceWith(null);
+  expect(close).toHaveBeenCalledOnce();
+  expect(request).not.toHaveBeenCalled();
+});
+
+test.each(["forbidden", "unauthorized", "unavailable", "empty"])(
+  "%s sleep never creates a pill, and only an empty success confirms access",
+  async (status) => {
+    const result = {
+      start: "2026-05-10", end: "2026-05-16",
+      checks: [
+        { scope: "daily", results: [{ route: "sleep", status, count: 0 }] },
+        { scope: "session", results: null },
+      ],
+    };
+    request.mockResolvedValue(result);
+    const onReport = vi.fn();
+    render(OuraPreview, { mode: "oura-preview", close: vi.fn(), flush: vi.fn(), onReport });
+    expect(await screen.findByText(/of 2 scopes readable/)).toBeTruthy();
+    if (status === "empty") {
+      expect(onReport).toHaveBeenCalledWith(expect.objectContaining({ nights: [], connected: true }));
+    } else {
+      expect(onReport).toHaveBeenCalledWith(null);
+    }
+  },
+);

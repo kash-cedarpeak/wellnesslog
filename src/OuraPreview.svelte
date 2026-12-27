@@ -2,9 +2,10 @@
   import { onMount } from "svelte";
   import Modal from "./Modal.svelte";
   import { request } from "./api.js";
-  import { sleepDuration } from "./sleep.js";
+  import { duration, readable, ouraSummary } from "./oura.js";
 
   export let close, flush, mode = "";
+  export let saved = null, selected = "", onReport = () => {};
   const scopes = {
     daily: "Daily", heartrate: "Heart rate", workout: "Workouts",
     tag: "Tags", session: "Sessions", spo2: "Blood oxygen",
@@ -22,9 +23,7 @@
     forbidden: "Access denied", limited: "Rate limited", unsupported: "Request unsupported",
     unavailable: "Unavailable", partial: "Incomplete",
   };
-  const readable = (r) => ["ok", "empty"].includes(r.status);
   const status = (r) => statuses[r.status] ?? (r.count === 1 ? "1 record" : r.count + " records");
-  const duration = (seconds) => seconds == null ? "—" : sleepDuration(Math.round(seconds / 60)) || "0m";
   function latest(r) {
     const row = r.days?.reduce((best, d) => !best || d.day > best.day ? d : best, null);
     if (!row || !readable(r)) return "";
@@ -40,7 +39,7 @@
     return n == null ? "" : row.day + " · " + Math.round(n * 10) / 10 + unit;
   }
 
-  let busy = mode === "oura-preview", report, nights = [], passed = 0, closed = false;
+  let busy = mode === "oura-preview", view = saved, closed = false;
   let error = mode === "oura-cancelled" ? "Oura access was cancelled or expired. You can try again." : "";
   async function connect() {
     if (busy) return;
@@ -70,16 +69,8 @@
         error = result.problem === "expired" ? "Your preview expired. Connect again to start a new one." : "Oura could not confirm this connection. Please try again.";
         return;
       }
-      const byRoute = Object.fromEntries(result.checks.flatMap(c => c.results ?? []).map(r => [r.route, r]));
-      const longest = new Map();
-      for (const { day, values } of byRoute.sleep?.days ?? []) {
-        if (values.total_sleep_duration > (longest.get(day)?.total_sleep_duration ?? 0)) longest.set(day, values);
-      }
-      nights = [...longest].sort(([a], [b]) => b.localeCompare(a)).map(([day, v]) => ({
-        day, v, score: byRoute.daily_sleep?.days?.find(d => d.day === day)?.values.score,
-      }));
-      passed = result.checks.filter(c => c.results?.length && c.results.every(readable)).length;
-      report = result;
+      view = ouraSummary(result);
+      onReport(view.connected ? view : null);
     } catch {
       error = "Could not load the Oura preview. Please reconnect.";
     } finally {
@@ -87,24 +78,28 @@
     }
   }
   onMount(() => {
-    if (mode === "oura-preview") preview();
+    if (!saved && mode === "oura-preview") preview();
     return () => { closed = true; };
   });
 </script>
 
 <Modal title="Oura preview" {close}>
-  {#if report}
+  {#if view}
+    {@const {report, nights, passed} = view}
     <div>
       <small>{report.start} – {report.end} · UTC</small>
       <h3>{passed} of {report.checks.length} scopes readable</h3>
-      <p>Empty results count as readable. Closing discards this preview. Your journal stays unchanged.</p>
+      <p>Empty results count as readable. Your journal stays unchanged.</p>
+      {#if view.connected}
+        <small>Reopen this report from Sleep until you clear it or reload the page. This is a one-time check.</small>
+      {/if}
     </div>
     {#if nights.length}
       <section>
         <h3>Sleep</h3>
         <small>Longest sleep period on each Oura day. Expand for stage estimates.</small>
         {#each nights as {day,v,score}}
-          <details>
+          <details open={day === selected}>
             <summary>{day} · <strong>{duration(v.total_sleep_duration)}</strong>{score == null ? "" : " · Score " + score}</summary>
             <div class="stages">
               <span>Deep {duration(v.deep_sleep_duration)}</span>
@@ -142,7 +137,12 @@
         </details>
       {/each}
     </section>
+    {#if error}<p role="alert">{error}</p>{/if}
     <button class="bright" on:click={close}>Close preview</button>
+    <button class="outline" disabled={busy} on:click={connect}>{busy ? "Connecting…" : "Reconnect to Oura"}</button>
+    {#if view.connected}
+      <button on:click={() => { onReport(null); close(); }}>Clear preview</button>
+    {/if}
   {:else if busy}
     <p role="status">{mode === "oura-preview" ? "Checking access to your Oura data…" : "Connecting to Oura…"}</p>
   {:else}
@@ -150,7 +150,7 @@
     <h3>Preview the last seven days</h3>
     <p>Sync your ring in the Oura app first. On the next screen, choose which data to share with WellnessLog.</p>
     <p>Daily includes sleep, activity and readiness. You can also share heart rate, workouts, tags, sessions, blood oxygen, stress and heart health.</p>
-    <p>This one-time check reads data through the server. It saves no entries or access tokens and won’t sync in the background. Close the preview to discard it.</p>
+    <p>This one-time check saves no entries or access tokens and won’t sync in the background. The report and sleep pills stay in this tab until you clear the preview or reload.</p>
     <button class="bright" on:click={connect}>Continue to Oura</button>
   {/if}
 </Modal>

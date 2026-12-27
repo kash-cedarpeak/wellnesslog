@@ -15,6 +15,7 @@
 
   import SleepEditor from "./SleepEditor.svelte"
   import OuraPreview from "./OuraPreview.svelte"
+  import { duration as ouraDuration } from "./oura.js"
   import { sleepDuration } from "./sleep.js"
   import RecoveryList from "./RecoveryList.svelte"
   import { recoveryLabel, recoveryName, recoveryOptions } from "./recovery.js"
@@ -337,6 +338,13 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       .sort((a, b) => a.body.title.localeCompare(b.body.title));
   }
   let ouraEnabled = false, ouraReturn = "";
+  let ouraView = null, ouraDay = "";
+  $: ouraNight = ouraView?.nights.find(n => n.day === day);
+  function openOura(selected = "") {
+    ouraReturn = "";
+    ouraDay = selected;
+    show = "oura";
+  }
   async function start() {
     try {
       let rows = await open();
@@ -876,11 +884,20 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
    <svelte:component this={symbols[c]}/>
    <h2>{labels[c]}</h2>
    {#if c===sleepCategory && ouraEnabled}
-    <button class="ouraLink" on:click={() => { ouraReturn = ""; show = "oura"; }}>Connect Oura</button>
+    <button class="ouraLink" on:click={() => openOura()}>
+      {#if ouraView}<Check/>Connected to Oura{:else}Connect Oura{/if}
+    </button>
    {/if}
   </div>
   {#if c===sleepCategory}
-    <small>{rr.length ? sleepDuration(totalMin) + " asleep" : day>today ? "Log sleep when you wake up" : "How did you sleep?"}</small>
+    <small>
+      {#if rr.length}{sleepDuration(totalMin)} {ouraNight ? "logged manually" : "asleep"}
+      {:else if ouraNight}Oura sleep{ouraNight.score == null ? "" : " · Score " + ouraNight.score}
+      {:else if day>today}Log sleep when you wake up
+      {:else if ouraView && day >= ouraView.report.start && day <= ouraView.report.end}
+        {ouraView.sleepReadable ? "No Oura sleep for this day" : "Oura sleep unavailable"}
+      {:else}How did you sleep?{/if}
+    </small>
   {:else if c===recoveryCategory && rr.length}
     {@const done=rr.filter(finished)}
     <small>{done.length} of {rr.length} complete · {done.reduce((m,r)=>m+r.body.minutes,0)} / {totalMin} min</small>
@@ -888,6 +905,11 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   <small>{c===2&&!rr.length&&day<=today?'A space for your thoughts':!rr.length?'Nothing scheduled' :c===3?checks.filter(i=>i.done).length+' of '+checks.length+' taken':c===2?rr.length+(rr.length===1?' entry':' entries'):totalMin+' min · '+rr.filter(finished).length+' of '+rr.length+' complete'}</small>
   {/if}
   <div class="pills">
+   {#if c===sleepCategory && ouraNight}
+    <button class="ouraSleep" on:click={() => openOura(day)}>
+      Oura · {ouraDuration(ouraNight.v.total_sleep_duration)}<ChevronRight/>
+    </button>
+   {/if}
    {#each rr as r,i}
     {@const b=r.body}
     <button class:completed={finished(r)} on:click={()=>c===sleepCategory ? logSleep(r) : expanded=r.id} title={'Open '+(b.title||b.type)+(b.time?' · '+b.time:'')}>
@@ -1301,7 +1323,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       </button>
     </Modal>
   {:else if show === "oura"}
-    <OuraPreview mode={ouraReturn} {close} {flush}/>
+    <OuraPreview mode={ouraReturn} {close} {flush} saved={ouraView} selected={ouraDay}
+      onReport={(view) => ouraView = view}/>
   {:else if show === "sleep"}
     <SleepEditor draft={editWell} {today} {close} {submit} {busy} {error} remove={erase}/>
   {:else if show === "well"}

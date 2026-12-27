@@ -6,6 +6,8 @@ An optional, single-account test of the [Oura API](https://api.ouraring.com/v2/d
 | --- | --- |
 | ![Sleep card before enabling the preview](media/sleep-before.png) | ![Sleep card with Connect Oura](media/sleep-after.png) |
 
+![Sleep card after a successful preview, with a checkmark and an Oura duration pill](media/oura-card.png)
+
 [View a synthetic example of the report](media/oura-preview.png)
 
 ## Configure a private test
@@ -33,8 +35,14 @@ Sync the ring in the Oura app, open **Connect Oura**, and authorize the desired 
 
 **No records** means a successful request returned no records in range. **Not granted** means the provider omitted the permission from an explicit grant list. If Oura omits the list, each API response determines access. A denied or unavailable endpoint, a rate limit or truncated pagination prevents that scope from counting as fully readable. Expand the scope to inspect individual checks. For troubleshooting, share only scope names and statuses. Keep values, credentials and callback URLs private.
 
+## Return to the report
+
+After at least one endpoint succeeds, **Connected to Oura** means this tab has a successful preview. The report counts a scope as readable only when all its checks succeed. Use the checkmark to reopen the report without another data request. Choose **Reconnect to Oura** for fresh data.
+
+When the selected date has a duration, the Oura pill opens that night's stage estimates. A date without a duration has no Oura pill. Manual entries remain editable and separate. Their total, activity log and exports exclude preview data.
+
 ## Data and disconnection
 
 The [authorization code flow](https://cloud.ouraring.com/docs/authentication) uses PKCE and session-bound state. Starting again replaces the previous attempt. State expires after ten minutes. A returned code is held in memory for at most 90 seconds and consumed once. Reloading or restarting can require a new connection.
 
-The server requests selected fields where supported. It processes the responses in memory and sends only selected measurements, dates, counts and statuses to the browser. The preview does not save tokens or Oura data to the database, change manual entries or run a background sync. Close the dialog to discard the view. Closing does not revoke authorization at Oura. Remove access in your Oura account's connected apps to revoke the grant. To disable the feature, remove all three server settings together and restart.
+The server requests selected fields where supported. It processes the responses in memory and sends only selected measurements, dates, counts and statuses to the browser. The preview does not save tokens or Oura data to the database, change manual entries or run a background sync. Closing the dialog keeps a successful preview in page memory. Choose **Clear preview**, reload, sign out or close the tab to discard it. Clearing the preview leaves your Oura authorization unchanged. Remove access in your Oura account's connected apps to revoke the grant. To disable the feature, remove all three server settings together and restart.
