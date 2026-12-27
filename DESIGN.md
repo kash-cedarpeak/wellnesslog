@@ -4,7 +4,7 @@ A person between sets has seconds to log a weight. The same person planning on S
 
 ## Navigation and state
 
-The [six-card interface](README.md) is shared by the demo and the self-hosted app. See the [product guide](PRODUCT.md) for daily workflows.
+The [seven-card interface](README.md) is shared by the demo and the self-hosted app. See the [product guide](PRODUCT.md) for daily workflows.
 
 | Surface | Primary question | Interaction rule |
 | --- | --- | --- |
@@ -16,11 +16,12 @@ The [six-card interface](README.md) is shared by the demo and the self-hosted ap
 
 ## Card behavior
 
-Use the same restrained line artwork on all six cards. A pill opens one planned item. Show the name and status in text so color is never the only clue.
+Use the same restrained line artwork on all seven cards. A pill opens one planned item. Show the name and status in text so color is never the only clue.
 
 - **Strength and Cardio** — Keep separate sessions distinct. Show weight once per lifting set and time for timed exercises. Changing a target belongs in Edit.
 - **Supplements** — Keep the five windows on one card. Distinguish a partially checked list from a completed window.
-- **Mobility** — Keep yoga, Pilates, stretching and recovery together. Show provider or equipment choices in the details.
+- **Mobility** — Keep Pilates, yoga and stretching together. Show location choices in the details.
+- **Recovery** — Open the activity picker directly from the card. Schedule consecutive activities in one save. Keep earlier grouped entries together, including their completion status.
 - **Meditation and Journal** — Use direct actions without an extra plus. Let someone write without first naming an entry or choosing a timestamp.
 
 ## Visual and interaction standards

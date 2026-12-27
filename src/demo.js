@@ -1,5 +1,6 @@
 import {starter,uid,scheduled,dateKey,shift,completeSession} from './data'
 import {groups} from './supp'
+import {freshRecovery} from './six'
 const today=dateKey()
 const {sessions,templates,...person}=starter(today)
 const store=new Map(),changes=[]
@@ -61,5 +62,9 @@ for(const title of ['Yoga Session','Pilates Class','Stretch Session']){
 }
 seed('activity',scheduled({...templates[2],title:'Lower body'},today))
 seed('activity',scheduled(templates[1],today))
-seed('activity',scheduled({title:'Recovery',kind:'Recovery',option:'Normatec Legs',time:'18:00',minutes:70,exercises:[],
- recovery:[{option:'Normatec Legs',minutes:20},{option:'Normatec Hips',minutes:20},{option:'Venom Back',minutes:20},{option:'Cervical Neck Stretcher',minutes:10}]},today))
+seed('activity',completeSession(scheduled({title:'Recovery',kind:'Recovery',option:'Normatec Legs',time:'18:00',minutes:70,exercises:[],
+ recovery:[{option:'Normatec Legs',minutes:20},{option:'Normatec Hips',minutes:20},{option:'Venom Back',minutes:20},{option:'Cervical Neck Stretcher',minutes:10}]},shift(today,-1))))
+
+for (const [option, time] of [["Normatec Legs","18:00"],["Sauna","18:20"],["Steam Room","18:35"]]) {
+  seed("activity", scheduled({...freshRecovery(option), time}, today))
+}

@@ -341,3 +341,49 @@ func TestRecoveryPlan(t *testing.T) {
 		body[key] = old
 	}
 }
+
+func TestIndependentRecoveryActivities(t *testing.T) {
+	a, owner, _ := fixture(t)
+	ctx := context.Background()
+	const day = "2026-12-20"
+	options := []string{"Sauna", "Steam Room", "Thai Massage"}
+	var steps []any
+	var changes []mutation
+	for i, option := range options {
+		steps = append(steps, obj{"option": option, "minutes": float64(10)})
+		body := obj{
+			"id": option, "title": option, "kind": "Recovery", "option": option,
+			"time": fmt.Sprintf("18:%02d", i*10), "minutes": float64(10),
+			"date": day, "status": "planned", "exercises": []any{},
+		}
+		changes = append(changes, mutation{ID: option, Kind: "activity", Body: body})
+	}
+	template := obj{"id": "routine", "title": "Recovery", "kind": "Recovery", "minutes": float64(30), "exercises": []any{}, "recovery": steps}
+	changes = append(changes, mutation{ID: "routine", Kind: "template", Body: template})
+	if _, err := a.save(ctx, owner, changes); err != nil {
+		t.Fatal(err)
+	}
+	one := changes[1]
+	one.Version = 1
+	one.Body["status"] = "done"
+	if _, err := a.save(ctx, owner, []mutation{one}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := a.stats(ctx, owner, day)
+	var result struct {
+		Total int
+		Days  []struct {
+			ByKind map[string]struct{ Count, Minutes int }
+		}
+	}
+	if err != nil || json.Unmarshal(data, &result) != nil || len(result.Days) != 1 {
+		t.Fatal(string(data), err)
+	}
+	if got := result.Days[0].ByKind["Recovery"]; result.Total != 1 || got.Count != 1 || got.Minutes != 10 {
+		t.Fatal(string(data))
+	}
+	steps[0].(obj)["option"] = "unknown"
+	if validPlan(template) {
+		t.Fatal("accepted an unknown recovery option in a sequence")
+	}
+}

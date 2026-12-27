@@ -1,14 +1,14 @@
 <script>
- import {recoveryLabel} from './recovery.js'
+ import {recoveryLabel,recoveryOptions} from './recovery.js'
  import Modal from './Modal.svelte'
  import {Plus,Trash2} from '@lucide/svelte'
  import {fmt,uid,shift} from './data'
- import {category,duplicate,labels,mobility,cardio,fresh,variants} from './six'
+ import {category,duplicate,labels,mobility,cardio,fresh,freshRecovery,scheduleActivities,variants} from './six'
  import {list} from './api'
  import {withSchedule} from "./schedule.js"
  export let profile,day,entries,templates,routines,close,submit,busy,error
  let target=shift(day,1),chosen=entries.map(r=>({...structuredClone(r.body),included:true})),selected='',warning='',checking=false
- const choices=[...templates.map(t=>t.body),...routines,...[...mobility,...cardio].map(fresh),...['Meditation','Journal'].map(type=>({type,title:type,minutes:10,time:'19:00',text:'',option:variants[type]?.[0]}))]
+ const choices=[...templates.map(t=>t.body),...routines,...[...mobility,...cardio].map(fresh),...recoveryOptions.map(freshRecovery),...['Meditation','Journal'].map(type=>({type,title:type,minutes:10,time:'19:00',text:'',option:variants[type]?.[0]}))]
  const name=b=>b.title||b.type
  function add(){chosen=[...chosen,{...structuredClone(choices[+selected]),included:true,extra:true}];selected=''}
  async function commit(){
@@ -23,7 +23,9 @@
        let body=duplicate(source,target)
        if(body.type==='Supplement')existing.push(body)
        if(body.type && !body.text?.trim())body.text=body.title||body.type
-       rows.push({kind:body.type?'wellness':'activity',id:body.id,body})
+       // An added template is a new plan. Copy existing grouped history as recorded.
+       for (const entry of extra ? scheduleActivities(body) : [body])
+         rows.push({kind:entry.type?'wellness':'activity',id:entry.id,body:entry})
      }
      if(!rows.length){warning='No new items to copy. Matching supplement windows are already scheduled.';return}
      await submit(rows)

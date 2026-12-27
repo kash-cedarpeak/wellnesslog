@@ -1,5 +1,5 @@
 <script>
-  import {clockAt, deviceLabel, duration} from "./recovery.js"
+  import {clockAt, recoveryName, duration} from "./recovery.js"
   export let rows, start
 </script>
 
@@ -7,7 +7,7 @@
   {#each rows as row,i}
     <li>
       {#if start}<span>{clockAt(start, duration(rows.slice(0,i)))}</span>{/if}
-      {deviceLabel(row.option)}
+      {recoveryName(row.option)}
       <strong>{row.minutes} min</strong>
     </li>
   {/each}

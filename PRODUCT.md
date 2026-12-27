@@ -11,13 +11,18 @@ Choose a date in the week strip. Use **Plan activity** for a new session or the 
 | Strength | Exercises, completed sets, weight, reps and form notes |
 | Supplements | A one-time list or a recurring schedule with up to five daily windows |
 | Cardio | Tennis, walks, runs, cycling and stair climbing |
-| Mobility | Yoga, Pilates, stretching and recovery sessions |
+| Mobility | Pilates, yoga and stretching |
+| Recovery | Normatec Legs, Normatec Hips, Venom Back, Cervical Neck Stretch, Sauna, Steam Room and Thai Massage |
 | Meditation | Start from the Home + button, choose a method and record duration and a short reflection |
 | Journal | Multiple timestamped entries with autosave and a choice of Thoughts, Gratitude or Quote |
 
-Strength, Cardio and Mobility activities can have a local start time. Leave it blank for an unscheduled time. Templates, repeats and copies preserve it.
+Strength, Cardio, Mobility and Recovery activities can have a local start time. Leave it blank for an unscheduled time. Templates, repeats and copies preserve it.
 
-In **Mobility → Recovery**, choose the first device and duration, then use **Add session** for each additional step. Each step starts when the previous one ends. For example, 20 minutes each of Normatec Legs, Normatec Hips and Venom Back followed by 10 minutes of Cervical Neck Stretch gives one 70-minute activity. Completion counts once in Progress on the planned date. Existing single-device entries remain editable.
+Choose **Recovery → +** on Home or **+ → Recovery** in the general planner. Pick an activity and set its minutes. Use **Add another activity** to plan several at once. With a start time, each activity begins when the previous one ends. A start after midnight goes on the next date. Each activity has its own completion, duration and notes.
+
+[View the Recovery picker](docs/media/recovery-picker.png) · [See a three-activity plan](docs/media/recovery-plan.png)
+
+Recovery templates can include several activities. Scheduling one creates individual entries. Earlier records appear under Recovery on past days, in Log and in Progress. A previously grouped session stays together and counts once on its original date, including when edited. No data migration is required.
 
 Home shows the plan. Log shows a dated feed with category filters. Progress compares completed training across 1, 4, 8 or 12 weeks. Choose a completed day on Home and open its daily log to review the details.
 

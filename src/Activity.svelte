@@ -1,6 +1,6 @@
 <script>
   import RecoveryList from "./RecoveryList.svelte"
-  import {deviceLabel} from "./recovery.js"
+  import {recoveryName} from "./recovery.js"
   import {variants} from "./six";
   import {
     Pencil,
@@ -32,6 +32,11 @@
           ? "active"
           : "planned";
     write();
+  }
+  function changeOption(value) {
+    if (a.kind === "Recovery" && a.title === recoveryName(a.option)) a.title = recoveryName(value)
+    a.option = value
+    write()
   }
   function write() {
     row.body = a;
@@ -101,7 +106,7 @@
   </div>
   {#if a.kind === "Recovery" && a.recovery}
     <RecoveryList rows={a.recovery} start={a.time}/>
-  {:else if variants[a.kind]}<label class="provider">{a.kind==='Recovery'?'Device':'Location'}<select disabled={preview} value={a.option||variants[a.kind][0]} on:change={e=>{a.option=e.currentTarget.value;write()}}>{#each variants[a.kind] as v}<option value={v}>{deviceLabel(v)}</option>{/each}</select></label>{/if}
+  {:else if variants[a.kind]}<label class="provider">{a.kind==='Recovery'?'Recovery activity':'Location'}<select disabled={preview} value={a.option||variants[a.kind][0]} on:change={e=>changeOption(e.currentTarget.value)}>{#each variants[a.kind] as v}<option value={v}>{recoveryName(v)}</option>{/each}</select></label>{/if}
   {#each a.exercises as ex, i}
     {@const player = exercisePlayer(ex.name, profile.custom.find(e => e.name === ex.name))}
     <div class="exerciseLog">

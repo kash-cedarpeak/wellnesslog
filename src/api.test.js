@@ -250,12 +250,13 @@ test("Templates group by Home activity and put all five daily slots before custo
   const snapshot = JSON.stringify({rows,routines})
   const plan = scheduleWithWindows(undefined,day)
   const lanes = templateLanes(rows,routines,plan.groups)
-  assert.deepEqual(lanes.map(lane=>lane.length),[1,2,1,6,1,1])
+  assert.deepEqual(lanes.map(lane=>lane.length),[1,1,1,6,1,1,1])
   assert.deepEqual(lanes[3].map(c=>c.body.title),["Morning","Breakfast","Lunch","Dinner","Evening","Supplement"])
   assert.deepEqual(lanes[3].slice(0,5).map(c=>c.slot),[0,1,2,3,4])
   assert.equal(lanes[3][1].body,plan.groups[1])
   assert.equal(lanes[3][5].body,routines[1])
-  assert.equal(lanes[1][0].row,rows[2])
+  assert.equal(lanes[1][0].row,rows[3])
+  assert.equal(lanes[6][0].row,rows[2])
   assert.equal(JSON.stringify({rows,routines}),snapshot)
   assert.equal(plan.repeat,"Paused")
   assert.equal(withSchedule([],plan,day,day).length,0)
@@ -318,3 +319,40 @@ test("the corrected lutein label still matches previously saved schedules and in
     assert.equal(row.items[0].name, name);
   }
 });
+
+import { category, freshRecovery, labels, mobility, scheduleActivities } from "./six.js"
+import { recoveryOptions, recoveryLabel } from "./recovery.js"
+
+test("Recovery history moves out of Mobility without changing a single record or total", () => {
+  const week = dates("2025-01-08")
+  const single = {kind:"Recovery", title:"Recovery", option:"Normatec Legs", minutes:20}
+  const grouped = {...single, recovery:[{option:single.option, minutes:20}, {option:"Venom Back", minutes:10}], minutes:30}
+  const before = structuredClone([single, grouped])
+  for (const body of [single, grouped]) assert.equal(labels[category(body)], "Recovery")
+  assert.deepEqual(mobility, ["Pilates", "Yoga", "Stretch Session"])
+  for (const kind of [...mobility, "Stretch Zone", "Mobility"]) assert.equal(labels[category({kind})], "Mobility")
+  assert.equal(recoveryLabel(grouped), "2 sessions")
+  assert.deepEqual([single, grouped], before)
+  const days = [{day:week[0], byKind:{Recovery:{count:2, minutes:50}, Yoga:{count:1, minutes:60}}}]
+  for (const [metric, recovery, total] of [["count", 2, 3], ["minutes", 50, 110]]) {
+    assert.equal(chartBuckets(days, week, 1, metric, category(grouped))[0].value, recovery)
+    assert.equal(chartBuckets(days, week, 1, metric)[0].value, total)
+  }
+})
+
+test("new Recovery activities and reusable sequences round-trip through backup and CSV", () => {
+  const day = dateKey()
+  const recovery = recoveryOptions.map(option => ({option, minutes: 12}))
+  const template = {...freshRecovery("Normatec Legs"), title:"My routine", recovery, minutes:84, notes:"First only"}
+  const entries = scheduleActivities(scheduled(template, day))
+  assert.equal(new Set(entries.map(b => b.id)).size, 7)
+  assert.equal(entries[0].notes, "First only")
+  assert.equal(entries[1].notes, "")
+  assert.ok(entries.every(b => !b.time && !b.recovery && b.minutes === 12))
+  assert.deepEqual(entries.slice(-3).map(b => b.title), ["Sauna","Steam Room","Thai Massage"])
+  const db = {...starter(day), sessions:entries, templates:[template]}
+  const restored = unpack(planImport(JSON.parse(JSON.stringify(db)), []))
+  assert.deepEqual(restored.sessions, entries)
+  assert.deepEqual(restored.templates, [template])
+  assert.match(csv(db), /Thai Massage \(12 min\)/)
+})
