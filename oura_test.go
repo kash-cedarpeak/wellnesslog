@@ -132,7 +132,7 @@ func TestOuraAccountAndPreview(t *testing.T) {
 			if !ok || id != "client" || secret != "secret" || r.Method != "POST" || r.FormValue("code") != "sensitive" || oauth2.S256ChallengeFromVerifier(r.FormValue("code_verifier")) != q.Get("code_challenge") {
 				t.Error("token request")
 			}
-			return 200, `{"access_token":"test-access","token_type":"bearer","refresh_token":"test-refresh","expires_in":3600}`
+			return 200, `{"access_token":"test-access","token_type":"bearer","refresh_token":"test-refresh","expires_in":3600,"scope":"extapi:daily extapi:heartrate extapi:workout extapi:tag extapi:session extapi:spo2Daily extapi:stress extapi:heart_health"}`
 		}
 		if r.Header.Get("Authorization") != "Bearer test-access" || r.Method != "GET" || !strings.HasPrefix(r.URL.Path, "/v2/usercollection/") || r.URL.Query().Get("fields") == "" {
 			t.Error("collection request")
@@ -175,6 +175,34 @@ func TestOuraAccountAndPreview(t *testing.T) {
 	call("POST", "/api/logout", session, key, a.origin, 200)
 	if a.oura.pending != nil {
 		t.Fatal("pending after logout")
+	}
+}
+
+func TestOuraReturnedScopeNames(t *testing.T) {
+	p := newOuraPilot("https://example.org", pilotKey("one"), "client", "secret")
+	now := time.Date(2026, 5, 16, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ name, grant, allowed string }{
+		{"prefixed", "extapi:daily extapi:heartrate extapi:workout extapi:tag extapi:session extapi:spo2 extapi:stress extapi:heart_health", "daily heartrate workout tag session spo2 stress heart_health"},
+		{"partial", "extapi:daily,heartrate extapi:spo2Daily extapi:daily", "daily heartrate spo2"},
+		{"unprefixed alias", "spo2Daily", "spo2"},
+		{"exact matches only", "other:daily extapi:extapi:daily extapi:workoutExtra extapi:personal extapi:email", ""},
+		{"omitted", "", "daily heartrate workout tag session spo2 stress heart_health"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p.client.Transport = fakeOura(func(r *http.Request) (int, string) {
+				return 200, `{"data":[]}`
+			})
+			checks := p.preview(t.Context(), "token", tc.grant, now)["checks"].([]ouraCheck)
+			var queried []string
+			for _, c := range checks {
+				if len(c.Results) > 0 {
+					queried = append(queried, c.Scope)
+				}
+			}
+			if got := strings.Join(queried, " "); got != tc.allowed {
+				t.Fatalf("queried %q, want %q", got, tc.allowed)
+			}
+		})
 	}
 }
 

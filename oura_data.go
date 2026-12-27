@@ -63,10 +63,24 @@ type ouraDay struct {
 	Values map[string]float64 `json:"values,omitempty"`
 }
 
+// Oura can return namespaced grants even when the authorization request
+// uses bare names. Normalize only known response spellings, never the request.
+func ouraGrantedScopes(grant string) []string {
+	scopes := strings.Fields(strings.ReplaceAll(grant, ",", " "))
+	for i, name := range scopes {
+		name = strings.TrimPrefix(name, "extapi:")
+		if name == "spo2Daily" {
+			name = "spo2"
+		}
+		scopes[i] = name
+	}
+	return scopes
+}
+
 func (p *ouraPilot) preview(ctx context.Context, token, grant string, now time.Time) obj {
 	start := now.AddDate(0, 0, -6).Format(time.DateOnly)
 	end := now.Format(time.DateOnly)
-	scopes := strings.Fields(strings.ReplaceAll(grant, ",", " "))
+	scopes := ouraGrantedScopes(grant)
 	checks := make([]ouraCheck, len(ouraChecks))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 3)
