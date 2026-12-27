@@ -6,6 +6,10 @@ This is an independent build for a **fresh, dedicated Debian 12 or 13 AMD64 VPS*
 
 The packaged executable embeds the Svelte UI and schema. Exercise guides link to publisher pages. Browsers load exercise thumbnails directly from `https://i.ytimg.com/vi/` before playback. This shares IP addresses, browser information and requested video IDs with YouTube. Keep this path in the image policy if you supply extra security headers. YouTube and Vimeo players load only on request. No Node, Go compiler, container engine, or Netlify account is needed at runtime. The hostname you pass to the installer determines the site address. Replace `log.example.org` with your own hostname throughout.
 
+## Choose a secret store
+
+The default installer keeps the Google OAuth secret in a protected local file. For a local or existing OpenBao server, follow the [OpenBao guide](openbao.md) before installation and use `--openbao`. Neither path requires a mail delivery service or Google Secret Manager.
+
 ## Build a release
 
 On a Linux build machine with Node.js 24, npm, Go 1.27.5, tar and sha256sum, run these commands from the repository root. The build runs tests and produces a Linux AMD64 executable. Database tests require a disposable PostgreSQL database specified by `TEST_DATABASE_URL`. Leave it unset to skip those tests.

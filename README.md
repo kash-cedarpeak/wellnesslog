@@ -57,6 +57,8 @@ For a persistent personal log, the root project bundles a Svelte interface into 
 2. Follow the [build and installation guide](docs/self-hosting.md). The installer configures system services and expects a clean server.
 3. Verify sign-in and configure [encrypted backups](docs/self-hosting.md#security-and-backups) before relying on the server for personal records.
 
+Self-hosted installations need neither Resend nor Google Secret Manager. Use a local credentials file or the optional [OpenBao bundle](docs/openbao.md) with your own server or a loopback-only companion. Google OAuth still provides sign-in.
+
 The optional [Oura integration](docs/oura.md) supports opt-in sync across eight permissions for one account. Manage access under **Apps → Oura Integration**. Without a sync key, only the one-time preview is available. Both are disabled by default.
 
 You can export a JSON backup and restore it to an empty account. CSV is available for analysis. Server administrators can access the database, so choose a host you trust.

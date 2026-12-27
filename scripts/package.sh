@@ -12,8 +12,9 @@ name="wellnesslog-$tag-linux-amd64.tar.gz"
 [[ ! -e "$out/$name" ]] || { echo "Archive already exists: $out/$name" >&2; exit 1; }
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
-files=(LICENSE NOTICES.txt README.md SECURITY.md docs/{self-hosting,architecture,releases,licensing}.md
+files=(LICENSE NOTICES.txt README.md SECURITY.md docs/{self-hosting,architecture,releases,licensing,openbao,oura}.md
   docs/release-signing.pub public/{dm-sans,manrope}-license.txt
+  deploy/openbao/{install-local.sh,read.hcl,server.hcl,start.py,wellnesslog-bao.service,wellnesslog.conf}
   deploy/{backup,backup.env.example,Caddyfile,check.sh,install.sh,signup.sh,monitor.sql,postgres.conf,wellnesslog.service,wellnesslog-backup.service,wellnesslog-backup.timer})
 git archive --format=tar HEAD -- "${files[@]}" | tar -xf - -C "$stage"
 install -m 0755 wellnesslog "$stage/wellnesslog"

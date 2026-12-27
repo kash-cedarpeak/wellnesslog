@@ -14,11 +14,31 @@ domain=${1:-}
 source ./signup.sh
 signup=$(choose_signup)
 read -rp 'Google web client ID: ' client
-read -rsp 'Google web client secret: ' secret
-echo
-[[ $client =~ ^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$ && $secret =~ ^[A-Za-z0-9_-]+$ ]] || { echo 'Check your Google web client credentials'; exit 1; }
+[[ $client =~ ^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$ ]] || { echo 'Check the Google client ID.'; exit 1; }
+mode=${2:-}
+case "$mode" in
+  --openbao)
+    for file in /etc/wellnesslog/openbao.{json,token}; do
+      [[ -f $file && ! -L $file && $(stat -c '%u:%a' "$file") == 0:600 ]] || { echo 'Prepare root-only OpenBao credentials first. See docs/openbao.md.'; exit 1; }
+    done
+    ;;
+  "")
+    read -rsp 'Google web client secret: ' secret
+    echo
+    [[ $secret =~ ^[A-Za-z0-9_-]+$ ]] || { echo 'Check the Google client secret.'; exit 1; }
+    ;;
+  *) echo 'Only --openbao is supported as the second argument.'; exit 1 ;;
+esac
 apt-get update
+if [[ $mode == --openbao ]]; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 ca-certificates
+  CREDENTIALS_DIRECTORY=/etc/wellnesslog /usr/bin/python3 -I -B openbao/start.py --check
+fi
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql caddy restic ca-certificates curl
+if [[ $mode == --openbao ]]; then
+  install -D -m 0644 openbao/start.py /opt/wellnesslog/openbao-start.py
+  install -D -m 0644 openbao/wellnesslog.conf /etc/systemd/system/wellnesslog.service.d/openbao.conf
+fi
 useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin wellnesslog
 install -d -m 0755 /opt/wellnesslog
 install -d -m 0750 -g wellnesslog /etc/wellnesslog
@@ -31,7 +51,8 @@ runuser -u postgres -- createuser --no-superuser --no-createdb --no-createrole w
 runuser -u postgres -- createdb -O wellnesslog wellnesslog
 dsn='postgres://wellnesslog@localhost/wellnesslog?host=/var/run/postgresql&sslmode=disable'
 (umask 077
-printf 'ORIGIN=https://%s\nDATABASE_URL=%s\nGOOGLE_CLIENT_ID=%s\nGOOGLE_CLIENT_SECRET=%s\n' "$domain" "$dsn" "$client" "$secret" >/etc/wellnesslog/app.env
+printf 'ORIGIN=https://%s\nDATABASE_URL=%s\nGOOGLE_CLIENT_ID=%s\n' "$domain" "$dsn" "$client" >/etc/wellnesslog/app.env
+if [[ $mode != --openbao ]]; then printf 'GOOGLE_CLIENT_SECRET=%s\n' "$secret" >>/etc/wellnesslog/app.env; fi
 printf '%s\n' "$signup" >>/etc/wellnesslog/app.env)
 unset secret
 runuser -u wellnesslog -- env DATABASE_URL="$dsn" /opt/wellnesslog/wellnesslog migrate
