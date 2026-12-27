@@ -3,6 +3,8 @@ import { validSleep } from "./sleep.js";
 let account = "";
 let oura = false;
 export const canPreviewOura = () => oura;
+let syncSleep = false;
+export const canSyncOura = () => syncSleep;
 let googleName = "";
 export function displayName(profile, name = googleName) {
   const saved = profile?.name?.trim();
@@ -43,6 +45,7 @@ export async function open() {
   const session = await request("me");
   account = session?.account ?? session;
   oura = session?.oura === true;
+  syncSleep = oura && session?.ouraSync === true;
   googleName = session?.name || "";
   if (!account) return null;
   let rows = await list("base");

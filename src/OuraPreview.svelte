@@ -1,11 +1,14 @@
 <script>
   import { onMount } from "svelte";
+  import OuraNight from "./OuraNight.svelte";
+  import OuraSync from "./OuraSync.svelte";
   import Modal from "./Modal.svelte";
   import { request } from "./api.js";
   import { duration, readable, ouraSummary } from "./oura.js";
 
   export let close, flush, mode = "";
   export let saved = null, selected = "", onReport = () => {};
+  export let link = null, night = null, reload = async () => {}, removed = () => {};
   const scopes = {
     daily: "Daily", heartrate: "Heart rate", workout: "Workouts",
     tag: "Tags", session: "Sessions", spo2: "Blood oxygen",
@@ -41,7 +44,7 @@
 
   let busy = mode === "oura-preview", view = saved, closed = false;
   let error = mode === "oura-cancelled" ? "Oura access was cancelled or expired. You can try again." : "";
-  async function connect() {
+  async function connect(sync = false) {
     if (busy) return;
     busy = true;
     error = "";
@@ -51,7 +54,8 @@
         return;
       }
       if (closed) return;
-      const { url } = await request("oura/start", {});
+      const { url, problem } = await request(sync ? "oura/link" : "oura/start", {});
+      if (problem === "busy") { error = "Sync is busy. Try again shortly."; return; }
       if (!url.startsWith("https://developer.ouraring.com/authorize?")) throw Error();
       if (!closed) location.assign(url);
     } catch {
@@ -64,7 +68,15 @@
   async function preview() {
     try {
       const result = await request("oura/preview", {});
+      if (result.linked || result.problem === "linked") {
+        await reload();
+        return;
+      }
       if (closed) return;
+      if (result.problem === "permission") {
+        error = "To enable sleep sync, authorize Daily alone. No connection was saved.";
+        return;
+      }
       if (result.problem) {
         error = result.problem === "expired" ? "Your preview expired. Connect again to start a new one." : "Oura could not confirm this connection. Please try again.";
         return;
@@ -83,7 +95,10 @@
   });
 </script>
 
-<Modal title="Oura preview" {close}>
+<Modal title={link ? "Oura" : "Oura preview"} {close}>
+  {#if link && !busy}
+    <OuraSync {link} {night} {connect} {reload} {removed} expanded={!!selected} {busy}/>
+  {/if}
   {#if view}
     {@const {report, nights, passed} = view}
     <div>
@@ -97,18 +112,9 @@
     {#if nights.length}
       <section>
         <h3>Sleep</h3>
-        <small>Longest sleep period on each Oura day. Expand for stage estimates.</small>
-        {#each nights as {day,v,score}}
-          <details open={day === selected}>
-            <summary>{day} · <strong>{duration(v.total_sleep_duration)}</strong>{score == null ? "" : " · Score " + score}</summary>
-            <div class="stages">
-              <span>Deep {duration(v.deep_sleep_duration)}</span>
-              <span>REM {duration(v.rem_sleep_duration)}</span>
-              <span>Light {duration(v.light_sleep_duration)}</span>
-              <span>Awake {duration(v.awake_time)}</span>
-              {#if v.efficiency != null}<span>Efficiency {v.efficiency}%</span>{/if}
-            </div>
-          </details>
+        <small>Daily totals include confirmed naps. Expand for details.</small>
+        {#each nights as item}
+          <OuraNight night={item} expanded={item.day === selected}/>
         {/each}
       </section>
     {/if}
@@ -139,7 +145,7 @@
     </section>
     {#if error}<p role="alert">{error}</p>{/if}
     <button class="bright" on:click={close}>Close preview</button>
-    <button class="outline" disabled={busy} on:click={connect}>{busy ? "Connecting…" : "Reconnect to Oura"}</button>
+    <button class="outline" disabled={busy} on:click={() => connect()}>{busy ? "Connecting…" : "Reconnect to Oura"}</button>
     {#if view.connected}
       <button on:click={() => { onReport(null); close(); }}>Clear preview</button>
     {/if}
@@ -147,11 +153,11 @@
     <p role="status">{mode === "oura-preview" ? "Checking access to your Oura data…" : "Connecting to Oura…"}</p>
   {:else}
     {#if error}<p role="alert">{error}</p>{/if}
-    <h3>Preview the last seven days</h3>
+    <h3>{link ? "One-time access test" : "Preview the last seven days"}</h3>
     <p>Sync your ring in the Oura app first. On the next screen, choose which data to share with WellnessLog.</p>
     <p>Daily includes sleep, activity and readiness. You can also share heart rate, workouts, tags, sessions, blood oxygen, stress and heart health.</p>
-    <p>This one-time check saves no entries or access tokens and won’t sync in the background. The report and sleep pills stay in this tab until you clear the preview or reload.</p>
-    <button class="bright" on:click={connect}>Continue to Oura</button>
+    <p>This separate test saves no records or tokens. Its report stays in this tab until cleared or reloaded.</p>
+    <button class="bright" on:click={() => connect()}>{link ? "Test all eight scopes once" : "Continue to Oura"}</button>
   {/if}
 </Modal>
 
@@ -161,7 +167,6 @@
   summary { cursor: pointer; font-variant-numeric: tabular-nums; }
   summary span { margin-left: .45rem; font-size: .87rem; color: var(--sub); }
   .warn, [role="alert"] { color: var(--danger, #ed896c); }
-  .stages { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
-  .stages, .source, .source small { margin-top: .55rem; font-size: .92rem; }
+  .source, .source small { margin-top: .55rem; font-size: .92rem; }
   .source small { display: block; }
 </style>

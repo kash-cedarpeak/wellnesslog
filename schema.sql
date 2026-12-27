@@ -3,6 +3,19 @@ CREATE TABLE IF NOT EXISTS login_sessions (
 );
 CREATE INDEX IF NOT EXISTS login_expiry ON login_sessions(expires);
 ALTER TABLE login_sessions ADD COLUMN IF NOT EXISTS display_name text;
+
+-- Oura is optional. Account is the pilot's opaque account key. Credentials
+-- are sealed with a separate server key and never appear in journal exports.
+CREATE TABLE IF NOT EXISTS oura_connections (
+ account text PRIMARY KEY, credentials bytea NOT NULL,
+ attempted timestamptz, synced timestamptz, problem text NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS oura_sleep (
+ account text NOT NULL REFERENCES oura_connections(account) ON DELETE CASCADE,
+ day text NOT NULL, source text NOT NULL DEFAULT 'oura' CHECK (source='oura'),
+ periods jsonb NOT NULL, score smallint,
+ PRIMARY KEY (account,day)
+);
 CREATE TABLE IF NOT EXISTS entries (
  owner text NOT NULL, kind text NOT NULL, id text NOT NULL, day text NOT NULL,
  version bigint NOT NULL, updated timestamptz NOT NULL default now(),

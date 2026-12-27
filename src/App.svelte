@@ -15,7 +15,8 @@
 
   import SleepEditor from "./SleepEditor.svelte"
   import OuraPreview from "./OuraPreview.svelte"
-  import { duration as ouraDuration } from "./oura.js"
+  import { duration as ouraDuration, sleepDay } from "./oura.js"
+  import OuraNight from "./OuraNight.svelte"
   import { sleepDuration } from "./sleep.js"
   import RecoveryList from "./RecoveryList.svelte"
   import { recoveryLabel, recoveryName, recoveryOptions } from "./recovery.js"
@@ -138,6 +139,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   import {
     open,
     canPreviewOura,
+    canSyncOura,
     displayName,
     list,
     save,
@@ -339,7 +341,27 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   }
   let ouraEnabled = false, ouraReturn = "";
   let ouraView = null, ouraDay = "";
-  $: ouraNight = ouraView?.nights.find(n => n.day === day);
+  let ouraLink = null, ouraGeneration = 0;
+  $: storedSleep = ouraLink?.days?.find(n => n.day === day);
+  $: savedNight = storedSleep ? sleepDay(storedSleep) : null;
+  $: ouraNight = ouraLink?.connected ? savedNight : ouraView?.nights.find(n => n.day === day);
+  async function loadOura() {
+    if (!canSyncOura()) return;
+    const g = ++ouraGeneration;
+    const week = dates(day);
+    try {
+      const data = await request("oura/sleep?from=" + week[0] + "&to=" + week[6]);
+      if (g === ouraGeneration) ouraLink = data;
+    } catch {
+      if (g === ouraGeneration) ouraLink = { failed: true };
+    }
+  }
+  function removeOura() {
+    ouraGeneration++;
+    ouraLink = { connected: false };
+    ouraView = null;
+    close();
+  }
   function openOura(selected = "") {
     ouraReturn = "";
     ouraDay = selected;
@@ -369,6 +391,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   }
   onMount(() => {
     start();
+    const checkSync = setInterval(() => {
+      if (!document.hidden && ouraLink?.connected) loadOura();
+    }, 5 * 60 * 1000);
     const timer = setInterval(() => {
       const nextDate = dateKey();
       if (today !== nextDate) {
@@ -386,6 +411,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     };
     const hide = () => {
       if (document.hidden) flush();
+      else loadOura();
     };
     const restore = (e) => {
       if (e.persisted) location.reload();
@@ -395,6 +421,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     document.addEventListener("visibilitychange", hide);
     return () => {
       clearInterval(timer);
+      clearInterval(checkSync);
       window.removeEventListener("beforeunload", leave);
       window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", hide);
@@ -457,6 +484,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     try {
       const params = { offset, q: query };
       const tasks = [];
+      if ([0, 6].includes(page) && canSyncOura()) tasks.push(loadOura());
       if ([0, 1].includes(page)) {
         const days = dates(browsingWeek||day);
         tasks.push(
@@ -885,15 +913,16 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
    <h2>{labels[c]}</h2>
    {#if c===sleepCategory && ouraEnabled}
     <button class="ouraLink" on:click={() => openOura()}>
-      {#if ouraView}<Check/>Connected to Oura{:else}Connect Oura{/if}
+      {#if ouraLink?.connected}<Check/>Connected to Oura{:else if ouraView}<Check/>Oura preview{:else if ouraLink?.failed}Check Oura{:else}Connect Oura{/if}
     </button>
    {/if}
   </div>
   {#if c===sleepCategory}
     <small>
       {#if rr.length}{sleepDuration(totalMin)} {ouraNight ? "logged manually" : "asleep"}
-      {:else if ouraNight}Oura sleep{ouraNight.score == null ? "" : " · Score " + ouraNight.score}
+      {:else if ouraNight}Oura sleep{ouraNight.score == null ? "" : " · Score " + ouraNight.score}{ouraNight.naps ? " · " + ouraNight.naps + (ouraNight.naps === 1 ? " nap" : " naps") : ""}
       {:else if day>today}Log sleep when you wake up
+      {:else if ouraLink?.connected}{ouraLink.problem ? "Check Oura sync" : "No Oura sleep for this day"}
       {:else if ouraView && day >= ouraView.report.start && day <= ouraView.report.end}
         {ouraView.sleepReadable ? "No Oura sleep for this day" : "Oura sleep unavailable"}
       {:else}How did you sleep?{/if}
@@ -1035,11 +1064,15 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       <b>{records.filter(finished).length} of {records.length} completed</b>
       <span>{records.filter(r=>finished(r)&&![2,3,sleepCategory].includes(category(r.body))).reduce((n,r)=>n+r.body.minutes,0)} active min</span>
       {#if records.some(r=>r.body.type==="Sleep")}
-        <span>{sleepDuration(records.filter(r=>r.body.type==="Sleep").reduce((n,r)=>n+r.body.minutes,0))} asleep</span>
+        <span>{sleepDuration(records.filter(r=>r.body.type==="Sleep").reduce((n,r)=>n+r.body.minutes,0))} {savedNight ? "manual sleep" : "asleep"}</span>
       {/if}
+      {#if savedNight}<span>{ouraDuration(savedNight.v.total_sleep_duration)} Oura sleep</span>{/if}
       <span>{taken} {taken===1?"dose":"doses"} taken</span>
      </div>
      <div class="feedFilters">{#each [-1,...order] as c}<button class:active={tab===c} on:click={()=>tab=c}>{c===-1?'All':labels[c]}</button>{/each}</div>
+     {#if savedNight && (tab===-1 || tab===sleepCategory)}
+       <section class="panel"><strong>Oura sleep</strong><OuraNight night={savedNight}/></section>
+     {/if}
      <div class="stream">
      {#each records.filter(r=>tab===-1||category(r.body)===tab) as r (r.id)}
        {@const b=r.body}
@@ -1070,7 +1103,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
          {:else if excerpt||(!b.items&&b.text)}<p>{excerpt||b.text}</p>{:else if !b.exercises?.length&&!b.items}<p>No notes for this session.</p>{/if}
         </div>
        </details>
-     {:else}<p class="gapabove">No entries for this date and category.</p>{/each}
+     {:else}{#if !savedNight || (tab!==-1 && tab!==sleepCategory)}<p class="gapabove">No entries for this date and category.</p>{/if}{/each}
      </div>
     {:else if page === 5}
       <div class="metricGrid four">
@@ -1324,7 +1357,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     </Modal>
   {:else if show === "oura"}
     <OuraPreview mode={ouraReturn} {close} {flush} saved={ouraView} selected={ouraDay}
-      onReport={(view) => ouraView = view}/>
+      onReport={(view) => ouraView = view} link={ouraLink} night={savedNight} reload={loadOura} removed={removeOura}/>
   {:else if show === "sleep"}
     <SleepEditor draft={editWell} {today} {close} {submit} {busy} {error} remove={erase}/>
   {:else if show === "well"}

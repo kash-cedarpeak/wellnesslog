@@ -141,7 +141,7 @@ func TestOuraAccountAndPreview(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "/heartrate") && r.URL.Query().Get("latest") != "true" {
 			t.Error("heart rate query")
 		}
-		return 200, fmt.Sprintf(`{"data":[{"day":%[1]q,"start_day":%[1]q,"timestamp":"%[1]sT01:00:00Z","bpm":68,"total_sleep_duration":26400,"spo2_percentage":{"average":98.2},"comment":"sensitive","id":"identifier","tag":"private-tag","other_metric":1234}]}`, day)
+		return 200, fmt.Sprintf(`{"data":[{"day":%[1]q,"start_day":%[1]q,"timestamp":"%[1]sT01:00:00Z","bpm":68,"type":"long_sleep","total_sleep_duration":26400,"spo2_percentage":{"average":98.2},"comment":"sensitive","id":"identifier","tag":"private-tag","other_metric":1234}]}`, day)
 	})}
 	raw := call("POST", preview, session, key, a.origin, 200).Body.String()
 	for _, bad := range []string{"sensitive", "identifier", "private-tag", "other_metric", "test-access", "test-refresh", "secret"} {

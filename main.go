@@ -167,6 +167,15 @@ func main() {
 	} else {
 		log.Print("Country filtering inactive: COUNTRY_DB unset")
 	}
+	if a.oura != nil {
+		a.oura.syncer, e = newOuraSync(a.db)
+		if e != nil {
+			log.Print("Oura sync disabled: check the sync key")
+		}
+		if a.oura.syncer != nil {
+			go a.oura.syncer.run(ctx, a.oura)
+		}
+	}
 	s := http.Server{Addr: "127.0.0.1:8787", Handler: a.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32768}
 	go func() {
 		if e := s.ListenAndServe(); !errors.Is(e, http.ErrServerClosed) {
@@ -445,6 +454,9 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			profile := obj{"account": key, "name": name}
 			if a.oura.enabled(key) {
 				profile["oura"] = true
+				if a.oura.syncer != nil {
+					profile["ouraSync"] = true
+				}
 			}
 			reply(w, profile)
 		} else {
@@ -458,7 +470,8 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	}
 	var out any
 	switch r.Method + " " + r.URL.Path {
-	case "POST /api/oura/start", "POST /api/oura/preview":
+	case "POST /api/oura/start", "POST /api/oura/preview", "POST /api/oura/link",
+		"GET /api/oura/sleep", "POST /api/oura/sync", "POST /api/oura/disconnect":
 		if !a.oura.enabled(key) {
 			w.WriteHeader(http.StatusNotFound)
 			return

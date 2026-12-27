@@ -18,13 +18,15 @@ type ouraCollection struct {
 	route, fields string
 }
 
+var ouraSleepScores = ouraCollection{"daily_sleep", "day,score"}
+var ouraSleepPeriods = ouraCollection{"sleep", "day,id,type,total_sleep_duration,deep_sleep_duration,rem_sleep_duration,light_sleep_duration,awake_time,efficiency"}
+
 var ouraChecks = []struct {
 	scope       string
 	collections []ouraCollection
 }{
 	{"daily", []ouraCollection{
-		{"daily_sleep", "day,score"},
-		{"sleep", "day,total_sleep_duration,deep_sleep_duration,rem_sleep_duration,light_sleep_duration,awake_time,efficiency"},
+		ouraSleepScores, ouraSleepPeriods,
 		{"daily_activity", "day,steps"},
 		{"daily_readiness", "day,score"},
 	}},
@@ -60,6 +62,7 @@ type ouraResult struct {
 // A narrow projection, including only numbers needed by the read-only UI.
 type ouraDay struct {
 	Day    string             `json:"day"`
+	Period string             `json:"period,omitempty"`
 	Values map[string]float64 `json:"values,omitempty"`
 }
 
@@ -106,6 +109,7 @@ func (p *ouraPilot) preview(ctx context.Context, token, grant string, now time.T
 
 func (p *ouraPilot) collection(ctx context.Context, token string, c ouraCollection, start, end string) ouraResult {
 	result := ouraResult{Route: c.route, Status: "unavailable"}
+	seen := make(map[string]bool)
 	// Oura uses a date interval for daily documents, and a distinct latest
 	// sample query for heart rate. Do not collect seven days of raw heartbeats.
 	last, _ := time.Parse(time.DateOnly, end)
@@ -148,6 +152,23 @@ func (p *ouraPilot) collection(ctx context.Context, token string, c ouraCollecti
 			return result
 		}
 		for _, row := range chunk.Data {
+			if c.route == "sleep" {
+				switch str(row["type"]) {
+				case "deleted", "rest":
+					continue
+				case "sleep", "late_nap", "long_sleep":
+				default:
+					return result
+				}
+				id := str(row["id"])
+				if id == "" {
+					return result
+				}
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+			}
 			d := str(row["day"])
 			if c.route == "enhanced_tag" {
 				d = str(row["start_day"])
@@ -166,19 +187,24 @@ func (p *ouraPilot) collection(ctx context.Context, token string, c ouraCollecti
 				continue
 			}
 			summary := ouraDay{Day: d, Values: map[string]float64{}}
+			if c.route == "sleep" {
+				summary.Period = str(row["type"])
+				if seconds := num(row["total_sleep_duration"]); seconds <= 0 || seconds > 86400 {
+					return result
+				}
+			}
 			for _, field := range strings.Split(c.fields, ",")[1:] {
 				value := row[field]
 				if field == "spo2_percentage" {
 					pct, _ := value.(obj)
 					value = pct["average"]
 				}
-				if n, ok := value.(float64); ok {
+				if n, ok := value.(float64); ok && field != "id" && field != "type" {
 					summary.Values[field] = n
 				}
 			}
 			result.Count++
-			// The sleep view uses the longest sleep period per wake-up day.
-			// Other lists display counts and most recent measurements only.
+			// Each confirmed period keeps its Oura day. Never send IDs or tag text.
 			if len(summary.Values) > 0 {
 				result.Days = append(result.Days, summary)
 			}

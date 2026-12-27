@@ -20,7 +20,7 @@
 
   function save() {
     const body = {
-      id: draft.id, type: "Sleep", title: "Sleep", date, minutes,
+      id: draft.id, type: "Sleep", title: "Sleep", source: "manual", date, minutes,
       states, status: "done", text: states.join(" · "),
     };
     if (!date || date > today) {
