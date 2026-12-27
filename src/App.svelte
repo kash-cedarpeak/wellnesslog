@@ -13,6 +13,8 @@
     } catch (e) { error = e.message }
   }
 
+  import SleepEditor from "./SleepEditor.svelte"
+  import { sleepDuration } from "./sleep.js"
   import RecoveryList from "./RecoveryList.svelte"
   import { recoveryLabel, recoveryName, recoveryOptions } from "./recovery.js"
   import Period from "./Period.svelte"
@@ -32,11 +34,17 @@
   import CopyDay from "./CopyDay.svelte"
   import TemplateLane from "./TemplateLane.svelte"
   import Daily from "./Daily.svelte"
-  import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,journalOption,journalLog,templateLanes} from "./six"
-  const order=[0,4,1,recoveryCategory,5,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf]
-  const hints=['Weights and bodyweight','Pilates, yoga and stretch','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App','Compression, heat, steam and massage']
+  import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,sleepCategory,journalOption,journalLog,templateLanes} from "./six"
+  const order=[0,4,1,recoveryCategory,5,sleepCategory,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf,BedDouble]
+  const hints=['Weights and bodyweight','Pilates, yoga and stretch','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App','Compression, heat, steam and massage','Hours slept and how it felt']
   let browsingWeek="",directPick=false
+  function logSleep(row) {
+    error = ""
+    editWell = row || {kind:"wellness", id:uid(), version:0, body:{date:day}}
+    show = "sleep"
+  }
   function planInCard(c){
+    if(c===sleepCategory) return logSleep()
     if(c===2 || c===5) return beginWell(c===2 ? "Journal" : "Meditation")
     if(c===0){create(false,fresh('Strength'));return}
     chooseCategory(c)
@@ -88,6 +96,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     Check,
     Moon,
     Leaf,
+    BedDouble,
     Heart,
     Wind,
     Pill,
@@ -852,13 +861,15 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
  {#each order as c}
  {@const rr=entriesToday.filter(r=>category(r.body)===c)}
  {@const totalMin=rr.reduce((m,r)=>m+(r.body.minutes||0),0)}
- {@const action = c===2 ? (day<=today ? 'Add journal entry' : 'Plan journal entry') : c===5 ? 'Add meditation' : 'Plan '+labels[c]}
+ {@const action = c===sleepCategory ? 'Log sleep' : c===2 ? (day<=today ? 'Add journal entry' : 'Plan journal entry') : c===5 ? 'Add meditation' : 'Plan '+labels[c]}
  <section class={'bucket bucket'+c}>
   <div class="row cardHead">
    <svelte:component this={symbols[c]}/>
    <h2>{labels[c]}</h2>
   </div>
-  {#if c===recoveryCategory && rr.length}
+  {#if c===sleepCategory}
+    <small>{rr.length ? sleepDuration(totalMin) + " asleep" : day>today ? "Log sleep when you wake up" : "How did you sleep?"}</small>
+  {:else if c===recoveryCategory && rr.length}
     {@const done=rr.filter(finished)}
     <small>{done.length} of {rr.length} complete · {done.reduce((m,r)=>m+r.body.minutes,0)} / {totalMin} min</small>
   {:else}
@@ -867,16 +878,22 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   <div class="pills">
    {#each rr as r,i}
     {@const b=r.body}
-    <button class:completed={finished(r)} on:click={()=>expanded=r.id} title={'Open '+(b.title||b.type)+(b.time?' · '+b.time:'')}>
+    <button class:completed={finished(r)} on:click={()=>c===sleepCategory ? logSleep(r) : expanded=r.id} title={'Open '+(b.title||b.type)+(b.time?' · '+b.time:'')}>
      {#if finished(r)}<Check/>{/if}
+     {#if c===sleepCategory}
+       {b.states.join(" · ")}{#if rr.length>1}<span>{sleepDuration(b.minutes)}</span>{/if}
+     {:else}
      {c===2&&finished(r)?journalOption(b)+(b.time?" · "+b.time:"")+(rr.filter(t=>t.body.time===b.time).length>1?" · "+(i+1):""):c===recoveryCategory?recoveryLabel(b):c===4?b.kind:c===1?(b.kind==="Stretch Session"?"Stretch":b.kind):shortName(b)}
      {#if c===recoveryCategory}
        <span>{b.minutes} min{b.time ? " · " + b.time : ""}</span>
      {:else if !b.type && b.time}<span>{b.time}</span>{/if}
+     {/if}
      {#if c===3&&b.items&&!finished(r)}<span>{b.items.filter(i=>i.done).length}/{b.items.length}</span>{:else if c!==3}<ChevronRight/>{/if}
     </button>
    {/each}
-   <button class="cardPlus" title={action} aria-label={action} on:click={()=>planInCard(c)}><Plus/></button>
+   {#if c!==sleepCategory || day<=today}
+     <button class="cardPlus" title={action} aria-label={action} on:click={()=>planInCard(c)}><Plus/></button>
+   {/if}
   </div>
  </section>
  {/each}
@@ -982,7 +999,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {:else if page===6}
      <div class="feedSummary">
       <b>{records.filter(finished).length} of {records.length} completed</b>
-      <span>{records.filter(r=>finished(r)&&![2,3].includes(category(r.body))).reduce((n,r)=>n+r.body.minutes,0)} active min</span>
+      <span>{records.filter(r=>finished(r)&&![2,3,sleepCategory].includes(category(r.body))).reduce((n,r)=>n+r.body.minutes,0)} active min</span>
+      {#if records.some(r=>r.body.type==="Sleep")}
+        <span>{sleepDuration(records.filter(r=>r.body.type==="Sleep").reduce((n,r)=>n+r.body.minutes,0))} asleep</span>
+      {/if}
       <span>{taken} {taken===1?"dose":"doses"} taken</span>
      </div>
      <div class="feedFilters">{#each [-1,...order] as c}<button class:active={tab===c} on:click={()=>tab=c}>{c===-1?'All':labels[c]}</button>{/each}</div>
@@ -998,6 +1018,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
          <span class="feedInfo"><strong>{journal?.title || b.title || b.type}</strong>
           {#if journal}
             <small>{journal.label}</small>
+          {:else if c===sleepCategory}
+            <small>{sleepDuration(b.minutes)} · {b.states.join(" · ")}</small>
           {:else}
             <small>{labels[c]}{b.option && (c!==recoveryCategory || recoveryLabel(b)!==b.title)?' · '+recoveryLabel(b):''}{c===3?' · '+(b.items||[]).filter(i=>i.done).length+' of '+(b.items||[]).length+' taken':' · '+b.minutes+' min'}{b.exercises?.length?' · '+b.exercises.filter(e=>e.sets.every(t=>t.done)).length+'/'+b.exercises.length+' exercises':''}</small>
           {/if}
@@ -1009,7 +1031,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
          {#if b.recovery}<RecoveryList rows={b.recovery} start={b.time}/>{/if}
          {#each b.items||[] as i}<p>{i.done?'✓':'○'} {i.name} · {i.amount||'Amount unspecified'}</p>{/each}
          {#each b.exercises||[] as ex}<p><b>{ex.name}</b> · {ex.sets.map(t=>(t.done?'✓ ':'○ ')+t.qty+' '+ex.mode+(t.weight?' × '+t.weight+' '+profile.unit:'')).join(' / ')}</p>{#if ex.note}<p>{ex.note}</p>{/if}{/each}
-         {#if excerpt||(!b.items&&b.text)}<p>{excerpt||b.text}</p>{:else if !b.exercises?.length&&!b.items}<p>No notes for this session.</p>{/if}
+         {#if c===sleepCategory}
+           <button class="outline" on:click={()=>logSleep(r)}><Pencil/>Edit sleep</button>
+         {:else if excerpt||(!b.items&&b.text)}<p>{excerpt||b.text}</p>{:else if !b.exercises?.length&&!b.items}<p>No notes for this session.</p>{/if}
         </div>
        </details>
      {:else}<p class="gapabove">No entries for this date and category.</p>{/each}
@@ -1212,8 +1236,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {:else if show==='choose'}
    <Modal title={pickTemplate?'New template':'Plan activity'} {close}>
    <div class="sixChoices">
-    {#each order as c}
-    <button class="choice" on:click={()=>chooseCategory(c,pickTemplate)}>
+    {#each order.filter(c=>c!==sleepCategory || (!pickTemplate && day<=today)) as c}
+    <button class="choice" on:click={()=>c===sleepCategory?logSleep():chooseCategory(c,pickTemplate)}>
       <svelte:component this={symbols[c]}/><span>{labels[c]}<small>{hints[c]}</small></span>
     </button>
     {/each}
@@ -1264,6 +1288,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         Schedule
       </button>
     </Modal>
+  {:else if show === "sleep"}
+    <SleepEditor draft={editWell} {today} {close} {submit} {busy} {error} remove={erase}/>
   {:else if show === "well"}
     <WellEditor afterJournal={async date=>{day=date;page=0;await refresh()}} draft={editWell} {close} {submit} {busy} {error} {base} />
   {:else if show === "custom"}

@@ -6,9 +6,9 @@
 
 [Explore the features](https://wellnesslog.fit/) · [Try the demo](#try-the-demo) · [Self-host](#self-host) · [Architecture and footprint](docs/architecture.md)
 
-[![WellnessLog Home showing a week of plans and seven cards for Strength, Cardio, Mobility, Recovery, Meditation, Supplements and Journal](docs/media/home.png)](docs/media/home.png)
+[![WellnessLog Home showing a week of plans and eight cards for Strength, Cardio, Mobility, Recovery, Meditation, Sleep, Supplements and Journal](docs/media/home.png)](docs/media/home.png)
 
-These screenshots use sample records. The same seven-card interface runs on your own server with Google sign-in and PostgreSQL. Each new account starts with reusable templates and an empty log.
+These screenshots use sample records. The same eight-card interface runs on your own server with Google sign-in and PostgreSQL. Each new account starts with reusable templates and an empty log.
 
 ## A day in WellnessLog
 

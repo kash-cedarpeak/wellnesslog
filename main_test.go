@@ -387,3 +387,37 @@ func TestIndependentRecoveryActivities(t *testing.T) {
 		t.Fatal("accepted an unknown recovery option in a sequence")
 	}
 }
+
+func TestSleepLog(t *testing.T) {
+	a, owner, _ := fixture(t)
+	ctx := context.Background()
+	const day = "2026-12-20"
+	body := obj{"id": "night", "type": "Sleep", "title": "Sleep", "date": day, "status": "done", "minutes": float64(450), "states": []any{"Restless", "Deep", "Interrupted"}, "text": "Restless · Deep · Interrupted"}
+	record := mutation{ID: "night", Kind: "wellness", Body: body}
+	if _, err := a.save(ctx, owner, []mutation{record}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := a.list(ctx, owner, url.Values{"kind": {"wellness"}, "from": {day}, "to": {day}})
+	var rows []struct{ Body obj }
+	if err != nil || json.Unmarshal(data, &rows) != nil || len(rows) != 1 || !validSleep(rows[0].Body) || num(rows[0].Body["minutes"]) != 450 {
+		t.Fatal(string(data), err)
+	}
+	stats, err := a.stats(ctx, owner, day)
+	var result struct {
+		Total, Streak int
+		Days          []obj
+	}
+	if err != nil || json.Unmarshal(stats, &result) != nil || result.Total != 0 || result.Streak != 0 || len(result.Days) != 0 {
+		t.Fatal(string(stats), err)
+	}
+	for _, bad := range []obj{{"states": []any{}}, {"states": []any{"Light", "Deep"}}, {"states": []any{"REM"}}, {"states": []any{"Restful", "Restless"}}, {"states": []any{"Interrupted", "Interrupted"}}, {"minutes": float64(0)}, {"minutes": float64(1441)}, {"minutes": float64(7.5)}, {"status": "planned"}} {
+		for key, value := range bad {
+			before := body[key]
+			body[key] = value
+			if _, _, err := summary("wellness", "night", body); err != invalid {
+				t.Errorf("accepted invalid %s %v", key, value)
+			}
+			body[key] = before
+		}
+	}
+}

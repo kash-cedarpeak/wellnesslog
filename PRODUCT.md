@@ -14,6 +14,7 @@ Choose a date in the week strip. Use **Plan activity** for a new session or the 
 | Mobility | Pilates, yoga and stretching |
 | Recovery | Normatec Legs, Normatec Hips, Venom Back, Cervical Neck Stretch, Sauna, Steam Room and Thai Massage |
 | Meditation | Start from the Home + button, choose a method and record duration and a short reflection |
+| Sleep | Hours slept and how the sleep felt, recorded on the date you woke up |
 | Journal | Multiple timestamped entries with autosave and a choice of Thoughts, Gratitude or Quote |
 
 Strength, Cardio, Mobility and Recovery activities can have a local start time. Leave it blank for an unscheduled time. Templates, repeats and copies preserve it.
@@ -23,6 +24,12 @@ Choose **Recovery → +** on Home or **+ → Recovery** in the general planner. 
 [View the Recovery picker](docs/media/recovery-picker.png) · [See a three-activity plan](docs/media/recovery-plan.png)
 
 Recovery templates can include several activities. Scheduling one creates individual entries. Earlier records appear under Recovery on past days, in Log and in Progress. A previously grouped session stays together and counts once on its original date, including when edited. No data migration is required.
+
+Choose **Sleep → +** on the day you woke up. Enter hours slept, such as 7.5 for 7h 30m. Pick at least one description. For example, choose **Deep** for depth and **Interrupted** if you remember waking during the night. Select an answer again to clear it. Open a saved entry to edit or delete it. Sleep entries appear in Log and JSON backups. They stay out of workout minutes, training goals, templates and Copy Day.
+
+[View the sleep log](docs/media/sleep-log.png)
+
+The descriptions draw on the [Consensus Sleep Diary](https://pmc.ncbi.nlm.nih.gov/articles/PMC3250369/) and a [morning survey of sleep depth and quality](https://pmc.ncbi.nlm.nih.gov/articles/PMC8636379/). They describe your experience. A manual entry cannot measure [clinical sleep stages](https://www.nhlbi.nih.gov/health/sleep/stages-of-sleep).
 
 Home shows the plan. Log shows a dated feed with category filters. Progress compares completed training across 1, 4, 8 or 12 weeks. Choose a completed day on Home and open its daily log to review the details.
 
