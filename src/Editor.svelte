@@ -1,6 +1,6 @@
 <script>
- import {category,cardio,mobility,variants,labels,fresh} from "./six";
-  import {clockAt, devices, deviceLabel, duration, maxSessions, nextSession, sessionsFor, validPlan} from "./recovery.js"
+ import {category,cardio,mobility,variants,labels,fresh,scheduleActivities} from "./six";
+  import {clockAt, recoveryOptions, recoveryMinutes, recoveryName, duration, maxSessions, nextSession, sessionsFor, validPlan} from "./recovery.js"
   import { GripVertical, ArrowUp, ArrowDown, X, Plus } from "@lucide/svelte";
   import {
     categories,
@@ -25,6 +25,7 @@
     problem = "";
   let sessions = sessionsFor(item)
   $: total = duration(sessions)
+  $: separate = item.kind === "Recovery" && !template && !draft.version && sessions.length > 1
   const c=category(item)
   const allowed=c===4?cardio:c===1?mobility:['Strength']
   $: scoped=templates.filter(t=>category(t.body)===c)
@@ -45,7 +46,18 @@
     delete item.recovery
     sessions = sessionsFor(item)
   }
+  function changeRecovery(index, option) {
+    const row = sessions[index]
+    if (index === 0 && item.title === recoveryName(row.option)) item.title = recoveryName(option)
+    if (!draft.version && row.minutes === recoveryMinutes[row.option]) row.minutes = recoveryMinutes[option]
+    sessions[index] = {...row, option}
+  }
+  function removeRecovery(index) {
+    if (!index && item.title === recoveryName(sessions[0].option)) item.title = recoveryName(sessions[1].option)
+    sessions = sessions.filter((_, i) => i !== index)
+  }
   async function commit() {
+    problem = ""
     if (
       !item.title.trim() ||
       item.exercises.some((e) => !e.sets.length || e.sets.some((t) => !t.qty))
@@ -66,15 +78,14 @@
     }
     let rows = [];
     for (let n = 0; n <= repeat; n++) {
-      let body = n ? scheduled(item, shift(item.date, n * 7)) : item;
-      if (!template && !draft.version && auto && body.date < dateKey())
-        body = completeSession(body);
-      rows.push({
-        kind: draft.kind,
-        id: body.id,
-        version: n ? 0 : draft.version,
-        body,
-      });
+      const plan = n ? scheduled(item, shift(item.date, n * 7)) : item
+      // Existing entries keep one ID and one completion, even after edits.
+      const activities = template || draft.version ? [plan] : scheduleActivities(plan)
+      for (let body of activities) {
+        if (!template && !draft.version && auto && body.date < dateKey())
+          body = completeSession(body)
+        rows.push({kind: draft.kind, id: body.id, version: n ? 0 : draft.version, body})
+      }
     }
     await submit(rows);
   }
@@ -101,13 +112,14 @@
       </label>
     {/if}
     <label>
-      Title<input required maxlength="120" bind:value={item.title} />
+      {separate ? "First activity title" : "Title"}<input required maxlength="120" bind:value={item.title} />
     </label>
     <div class="fields">
       {#if !template}<label>
           Date<input type="date" required bind:value={item.date} />
         </label>{/if}
       <label>Start time <input type="time" bind:value={item.time} aria-label="Start time (optional)" /></label>
+      {#if item.kind !== "Recovery"}
       <label>
         Activity<select
           bind:value={item.kind}
@@ -116,7 +128,6 @@
           {#each allowed as k}<option>{k}</option>{/each}
         </select>
       </label>
-      {#if item.kind !== "Recovery"}
       {#if variants[item.kind]}
         <label>Location<select bind:value={item.option}>{#each variants[item.kind] as v}<option>{v}</option>{/each}</select></label>
       {/if}
@@ -134,25 +145,34 @@
     {#if item.kind === "Recovery"}
       <section class="recovery">
         <div class="row spread wrap">
-          <h3>Recovery sessions</h3>
+          <h3>{draft.version && item.recovery && !template ? "Recovery sessions" : "Recovery activities"}</h3>
           <strong aria-live="polite">{total} min{item.time && total <= 1440 ? " · Ends " + clockAt(item.time,total) : ""}</strong>
         </div>
+        {#if sessions.length > 1}
+          {#if !template && draft.version}
+            <small>These sessions count as one activity on the original start date.</small>
+          {:else}
+            <small>Each activity is logged separately. With a start time, activities run back to back.</small>
+          {/if}
+        {/if}
         {#each sessions as session, i}
           <div class="segment">
-            <label>{item.time ? clockAt(item.time,duration(sessions.slice(0,i))) : "Session " + (i+1)}
-              <select aria-label={"Recovery type " + (i+1)} bind:value={session.option}>
-                {#each devices as device}<option value={device}>{deviceLabel(device)}</option>{/each}
+            <label>{item.time ? clockAt(item.time,duration(sessions.slice(0,i))) : "Activity " + (i+1)}
+              <select aria-label={"Recovery type " + (i+1)} value={session.option} on:change={e=>changeRecovery(i,e.currentTarget.value)}>
+                {#each recoveryOptions as option}<option value={option}>{recoveryName(option)}</option>{/each}
               </select>
             </label>
             <label>Minutes
               <input aria-label={"Session " + (i+1) + " minutes"} type="number" min="1" max="1440" required bind:value={session.minutes}/>
             </label>
             {#if sessions.length > 1}
-              <button type="button" class="icon" aria-label={"Remove session " + (i+1)} on:click={()=>sessions=sessions.filter((_,index)=>index!==i)}><X/></button>
+              <button type="button" class="icon" aria-label={"Remove session " + (i+1)} on:click={()=>removeRecovery(i)}><X/></button>
             {/if}
           </div>
         {/each}
-        <button type="button" class="green" disabled={sessions.length>=maxSessions} on:click={()=>sessions=[...sessions,nextSession(sessions)]}><Plus/> Add session</button>
+        {#if template || !draft.version || item.recovery}
+        <button type="button" class="green" disabled={sessions.length>=maxSessions} on:click={()=>sessions=[...sessions,nextSession(sessions)]}><Plus/> {draft.version && !template ? "Add session" : "Add another activity"}</button>
+        {/if}
       </section>
     {/if}
     {#if !template && !draft.version}<div class="row wrap">
@@ -272,7 +292,7 @@
       </div>
     {/each}
     <label>
-      Notes<textarea maxlength="4000" bind:value={item.notes}></textarea>
+      {separate || (template && item.kind === "Recovery" && sessions.length > 1) ? "Notes for the first activity" : "Notes"}<textarea maxlength="4000" bind:value={item.notes}></textarea>
     </label>
     <div class="saveFoot">
       {#if problem || error}<p role="alert">{problem || error}</p>{/if}<button
@@ -282,7 +302,7 @@
       >
         Cancel
       </button><button class="bright" disabled={busy}>
-        Save {template ? "template" : "activity"}
+        Save {template ? "template" : separate ? "activities" : "activity"}
       </button>
     </div>
   </form>

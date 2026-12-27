@@ -6,9 +6,9 @@
 
 [Explore the features](https://wellnesslog.fit/) · [Try the demo](#try-the-demo) · [Self-host](#self-host) · [Architecture and footprint](docs/architecture.md)
 
-[![WellnessLog Home showing a week of plans and six cards for Strength, Supplements, Cardio, Mobility, Meditation, and Journal](docs/media/home.png)](docs/media/home.png)
+[![WellnessLog Home showing a week of plans and seven cards for Strength, Cardio, Mobility, Recovery, Meditation, Supplements and Journal](docs/media/home.png)](docs/media/home.png)
 
-These screenshots use sample records. The same six-card interface runs on your own server with Google sign-in and PostgreSQL. Each new account starts with reusable templates and an empty log.
+These screenshots use sample records. The same seven-card interface runs on your own server with Google sign-in and PostgreSQL. Each new account starts with reusable templates and an empty log.
 
 ## A day in WellnessLog
 
@@ -32,7 +32,7 @@ These screenshots use sample records. The same six-card interface runs on your o
 | --- | --- |
 | [![Journal editor with a timestamped autosave](docs/media/journal.png)](docs/media/journal.png) | [![Completed day with meditation, a journal entry, and tennis](docs/media/log.png)](docs/media/log.png) |
 
-**See training over time.** Each bar splits completed sessions or active minutes into Strength, Cardio and Mobility. Tap a label to isolate that activity, then tap it again to show all three. Open a week to compare days, or a day to see its log. Personal records show your heaviest completed lifts.
+**See training over time.** Each bar splits completed sessions or active minutes into Strength, Cardio, Mobility and Recovery. Tap a label to isolate that activity, then tap it again to show all four. Open a week to compare days, or a day to see its log. Personal records show your heaviest completed lifts.
 
 [![Progress with week navigation, a training chart, and personal records](docs/media/progress.png)](docs/media/progress.png)
 

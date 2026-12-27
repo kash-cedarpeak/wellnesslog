@@ -33,7 +33,7 @@ func str(x any) string   { v, _ := x.(string); return v }
 func num(x any) float64  { v, _ := x.(float64); return v }
 func date(s string) bool { _, e := time.Parse("2006-01-02", s); return e == nil }
 
-// Planned times are local wall times. A sequence still contributes one activity.
+// Planned times are local wall times. Grouped templates and historical sequences retain their original shape.
 func validPlan(b obj) bool {
 	if raw, present := b["time"]; present && raw != "" {
 		s := str(raw)
@@ -53,7 +53,7 @@ func validPlan(b obj) bool {
 	for _, row := range rows {
 		session, _ := row.(obj)
 		switch str(session["option"]) {
-		case "Normatec Legs", "Normatec Hips", "Venom Back", "Cervical Neck Stretcher":
+		case "Normatec Legs", "Normatec Hips", "Venom Back", "Cervical Neck Stretcher", "Sauna", "Steam Room", "Thai Massage":
 		default:
 			return false
 		}

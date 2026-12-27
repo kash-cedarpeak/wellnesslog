@@ -14,7 +14,7 @@
   }
 
   import RecoveryList from "./RecoveryList.svelte"
-  import { recoveryLabel } from "./recovery.js"
+  import { recoveryLabel, recoveryName, recoveryOptions } from "./recovery.js"
   import Period from "./Period.svelte"
   import { chartBuckets, training } from "./progress.js"
   let range=8,allRecords=false,selectedTraining=null
@@ -32,9 +32,9 @@
   import CopyDay from "./CopyDay.svelte"
   import TemplateLane from "./TemplateLane.svelte"
   import Daily from "./Daily.svelte"
-  import {labels,cardio,mobility,category,variants,kindOf,fresh,journalOption,journalLog,templateLanes} from "./six"
-  const order=[0,3,4,1,5,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon]
-  const hints=['Weights and bodyweight','Yoga, Pilates, stretch and recovery','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App']
+  import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,journalOption,journalLog,templateLanes} from "./six"
+  const order=[0,4,1,recoveryCategory,5,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf]
+  const hints=['Weights and bodyweight','Pilates, yoga and stretch','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App','Compression, heat, steam and massage']
   let browsingWeek="",directPick=false
   function planInCard(c){
     if(c===2 || c===5) return beginWell(c===2 ? "Journal" : "Meditation")
@@ -87,6 +87,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     Trash2,
     Check,
     Moon,
+    Leaf,
     Heart,
     Wind,
     Pill,
@@ -595,7 +596,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       body.kind=def?kindOf(def):"Strength"
       body.title=ex.name
       body.option=variants[body.kind]?.[0]||""
-      if(body.kind==='Recovery')body.option=ex.name.includes('Posture')?'Cervical Neck Stretcher':variants.Recovery.includes(ex.name)?ex.name:body.option
+      if (body.kind === "Recovery") {
+        const option = ex.name === "Posture Pump® 1400-D" ? "Cervical Neck Stretcher" : ex.name
+        if (recoveryOptions.includes(option)) body = freshRecovery(option)
+      }
     }
     if (!template) body = scheduled(body, day);
     edit({
@@ -854,14 +858,21 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
    <svelte:component this={symbols[c]}/>
    <h2>{labels[c]}</h2>
   </div>
+  {#if c===recoveryCategory && rr.length}
+    {@const done=rr.filter(finished)}
+    <small>{done.length} of {rr.length} complete · {done.reduce((m,r)=>m+r.body.minutes,0)} / {totalMin} min</small>
+  {:else}
   <small>{c===2&&!rr.length&&day<=today?'A space for your thoughts':!rr.length?'Nothing scheduled' :c===3?checks.filter(i=>i.done).length+' of '+checks.length+' taken':c===2?rr.length+(rr.length===1?' entry':' entries'):totalMin+' min · '+rr.filter(finished).length+' of '+rr.length+' complete'}</small>
+  {/if}
   <div class="pills">
    {#each rr as r,i}
     {@const b=r.body}
     <button class:completed={finished(r)} on:click={()=>expanded=r.id} title={'Open '+(b.title||b.type)+(b.time?' · '+b.time:'')}>
      {#if finished(r)}<Check/>{/if}
-     {c===2&&finished(r)?journalOption(b)+(b.time?" · "+b.time:"")+(rr.filter(t=>t.body.time===b.time).length>1?" · "+(i+1):""):c===4?b.kind:c===1?(b.kind==="Stretch Session"?"Stretch":b.kind):shortName(b)}
-     {#if !b.type && b.time}<span>{b.time}</span>{/if}
+     {c===2&&finished(r)?journalOption(b)+(b.time?" · "+b.time:"")+(rr.filter(t=>t.body.time===b.time).length>1?" · "+(i+1):""):c===recoveryCategory?recoveryLabel(b):c===4?b.kind:c===1?(b.kind==="Stretch Session"?"Stretch":b.kind):shortName(b)}
+     {#if c===recoveryCategory}
+       <span>{b.minutes} min{b.time ? " · " + b.time : ""}</span>
+     {:else if !b.type && b.time}<span>{b.time}</span>{/if}
      {#if c===3&&b.items&&!finished(r)}<span>{b.items.filter(i=>i.done).length}/{b.items.length}</span>{:else if c!==3}<ChevronRight/>{/if}
     </button>
    {/each}
@@ -929,7 +940,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         add={(ex) => create(false, null, ex)}
       />
     {:else if page === 3}
-      {#each [3,0,4,1,5,2] as c}
+      {#each [3,0,4,1,recoveryCategory,5,2] as c}
         <TemplateLane name={labels[c]} icon={symbols[c]} category={c} cards={lanes[c]}
           plan={profile.daily} {openDaily} {previewTemplate}
           add={()=>chooseCategory(c,true)}
@@ -988,7 +999,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
           {#if journal}
             <small>{journal.label}</small>
           {:else}
-            <small>{labels[c]}{b.option?' · '+recoveryLabel(b):''}{c===3?' · '+(b.items||[]).filter(i=>i.done).length+' of '+(b.items||[]).length+' taken':' · '+b.minutes+' min'}{b.exercises?.length?' · '+b.exercises.filter(e=>e.sets.every(t=>t.done)).length+'/'+b.exercises.length+' exercises':''}</small>
+            <small>{labels[c]}{b.option && (c!==recoveryCategory || recoveryLabel(b)!==b.title)?' · '+recoveryLabel(b):''}{c===3?' · '+(b.items||[]).filter(i=>i.done).length+' of '+(b.items||[]).length+' taken':' · '+b.minutes+' min'}{b.exercises?.length?' · '+b.exercises.filter(e=>e.sets.every(t=>t.done)).length+'/'+b.exercises.length+' exercises':''}</small>
           {/if}
           {#if excerpt}<span class="excerptLine">{excerpt}</span>{/if}
          </span>
@@ -1216,9 +1227,13 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       <button class="choice" on:click={()=>beginWell('Supplement',null,pickTemplate)}><Plus/>Separate supplement list</button>
     {:else if which===5||which===2}
       <button class="choice" on:click={()=>beginWell(which===5?'Meditation':'Journal',null,pickTemplate)}><Plus/>{which===5?'Meditation':'Journal entry'}</button>
+    {:else if which===recoveryCategory}
+      {#each recoveryOptions as option}
+        <button class="choice" on:click={()=>{close();create(pickTemplate,freshRecovery(option))}}><Plus/>{recoveryName(option)}</button>
+      {/each}
     {:else}
       {#each (which===4?cardio:which===1?mobility:['Strength']) as kind}
-       <button class="choice" on:click={()=>{close();create(pickTemplate,fresh(kind))}}><Plus/>{kind==='Strength'?'New strength session':kind}</button>
+       <button class="choice" on:click={()=>{close();create(pickTemplate,fresh(kind))}}><Plus/>{kind==='Strength'?'New strength session':kind==='Stretch Session'?'Stretch':kind}</button>
       {/each}
     {/if}
     {#if !pickTemplate}

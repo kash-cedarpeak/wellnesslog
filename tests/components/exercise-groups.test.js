@@ -1,19 +1,9 @@
-import { beforeAll, expect, test, vi } from "vitest";
+import "./dialog.js";
+import { expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import Editor from "../../src/Editor.svelte";
 import { catalog, exerciseGroups, makeEx } from "../../src/data.js";
 import { fitsSession, kindOf } from "../../src/six.js";
-
-// jsdom doesn't implement the browser's dialog methods.
-beforeAll(() => {
-  const dialog = HTMLDialogElement.prototype;
-  dialog.showModal ??= function () {
-    this.open = true;
-  };
-  dialog.close ??= function () {
-    this.open = false;
-  };
-});
 
 const exercise = (name) => catalog.find((entry) => entry.name === name);
 const rollers = [

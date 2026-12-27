@@ -407,6 +407,10 @@ export const catalog = [
   ["World’s Greatest Stretch", "Warm-up", "Bodyweight", null, "sec"],
   ["Normatec Legs", "Recovery", "Leg compression boots", null, "min"],
   ["Normatec Hips", "Recovery", "Hip attachment", null, "min"],
+  ["Venom Back", "Recovery", "Heat and vibration wrap", null, "min", "Log the time you used the back wrap. Add your heat and vibration settings in Notes."],
+  ["Sauna", "Recovery", "Sauna", null, "min", "Record your time in the sauna. Log separate rounds as individual activities."],
+  ["Steam Room", "Recovery", "Steam room", null, "min", "Record the minutes spent in the steam room, excluding breaks."],
+  ["Thai Massage", "Recovery", "None", null, "min", "Record the duration of your massage. Use Notes for areas of focus."],
   [
     "Posture Pump® 1400-D",
     "Recovery",

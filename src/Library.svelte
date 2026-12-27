@@ -1,9 +1,9 @@
 <script>
-  import { Plus, Check, Layers, Dumbbell, Bike, Footprints, Wind, PersonStanding, BicepsFlexed } from "@lucide/svelte";
+  import { Plus, Check, Layers, Dumbbell, Bike, Footprints, Wind, Leaf, PersonStanding, BicepsFlexed } from "@lucide/svelte";
   import ExercisePlay from "./ExercisePlay.svelte";
   import { exercisePlayer } from "./sources.js";
   import { catalog, exerciseGroups, makeEx } from "./data";
-  import { category, fitsSession, kindOf } from "./six";
+  import { category, fitsSession, kindOf, recoveryCategory } from "./six";
   export let allowed="",profile,
     video,
     add,
@@ -27,6 +27,7 @@
     const group = category({kind:kindOf(e)})
     if (group === 4) return Footprints
     if (group === 1) return Wind
+    if (group === recoveryCategory) return Leaf
     return gear(e) === "Cable" || gear(e) === "Machine" ? BicepsFlexed : Dumbbell
   }
   function toggleGear(k){

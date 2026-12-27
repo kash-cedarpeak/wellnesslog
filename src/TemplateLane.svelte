@@ -47,7 +47,7 @@
       {name} {#if cards.length}<small>{cards.length}</small>{/if}
     </h2>
     {#if !cards.length}
-      <button class="green" onclick={add}><Plus size={17}/> New template</button>
+      <button class="green" aria-label={"New "+name+" template"} onclick={add}><Plus size={17}/> New template</button>
     {:else}
       {#if supplements}
         <button class="timing" aria-label={"Daily supplements schedule · "+plan.repeat} onclick={()=>openDaily()} title={"Daily supplements · From "+fmt(plan.start)}>

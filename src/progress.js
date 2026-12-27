@@ -1,8 +1,8 @@
 import { shift } from "./data.js";
-import { category } from "./six.js";
+import { category, recoveryCategory } from "./six.js";
 
 // Same categories and colors as the training cards on Home.
-export const training = [0, 4, 1];
+export const training = [0, 4, 1, recoveryCategory];
 
 export function chartBuckets(days, week, range, metric, selected = null) {
   const daily = range === 1;
