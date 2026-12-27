@@ -1,6 +1,8 @@
 import { dateKey, starter, validDb } from "./data.js";
 import { validSleep } from "./sleep.js";
 let account = "";
+let oura = false;
+export const canPreviewOura = () => oura;
 let googleName = "";
 export function displayName(profile, name = googleName) {
   const saved = profile?.name?.trim();
@@ -40,6 +42,7 @@ export const save = (rows) => request("save", rows);
 export async function open() {
   const session = await request("me");
   account = session?.account ?? session;
+  oura = session?.oura === true;
   googleName = session?.name || "";
   if (!account) return null;
   let rows = await list("base");

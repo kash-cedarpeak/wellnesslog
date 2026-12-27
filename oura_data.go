@@ -1,0 +1,186 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Static routes and field lists keep both credential use and data collection
+// inside the preview. Never return provider JSON, IDs, tag text or comments.
+type ouraCollection struct {
+	route, fields string
+}
+
+var ouraChecks = []struct {
+	scope       string
+	collections []ouraCollection
+}{
+	{"daily", []ouraCollection{
+		{"daily_sleep", "day,score"},
+		{"sleep", "day,total_sleep_duration,deep_sleep_duration,rem_sleep_duration,light_sleep_duration,awake_time,efficiency"},
+		{"daily_activity", "day,steps"},
+		{"daily_readiness", "day,score"},
+	}},
+	{"heartrate", []ouraCollection{{"heartrate", "timestamp,bpm"}}},
+	{"workout", []ouraCollection{{"workout", "day"}}},
+	{"tag", []ouraCollection{{"enhanced_tag", "start_day"}, {"tag", "day"}}},
+	{"session", []ouraCollection{{"session", "day"}}},
+	{"spo2", []ouraCollection{{"daily_spo2", "day,spo2_percentage"}}},
+	{"stress", []ouraCollection{{"daily_stress", "day,stress_high,recovery_high"}}},
+	{"heart_health", []ouraCollection{{"daily_cardiovascular_age", "day,vascular_age"}, {"vO2_max", "day,vo2_max"}}},
+}
+
+func ouraScopes() []string {
+	names := make([]string, len(ouraChecks))
+	for i, c := range ouraChecks {
+		names[i] = c.scope
+	}
+	return names
+}
+
+type ouraCheck struct {
+	Scope   string       `json:"scope"`
+	Results []ouraResult `json:"results"`
+}
+
+type ouraResult struct {
+	Route  string    `json:"route"`
+	Status string    `json:"status"`
+	Count  int       `json:"count"`
+	Days   []ouraDay `json:"days,omitempty"`
+}
+
+// A narrow projection, including only numbers needed by the read-only UI.
+type ouraDay struct {
+	Day    string             `json:"day"`
+	Values map[string]float64 `json:"values,omitempty"`
+}
+
+func (p *ouraPilot) preview(ctx context.Context, token, grant string, now time.Time) obj {
+	start := now.AddDate(0, 0, -6).Format(time.DateOnly)
+	end := now.Format(time.DateOnly)
+	scopes := strings.Fields(strings.ReplaceAll(grant, ",", " "))
+	checks := make([]ouraCheck, len(ouraChecks))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 3)
+	for i, check := range ouraChecks {
+		checks[i].Scope = check.scope
+		if grant != "" && !slices.Contains(scopes, check.scope) {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			for _, collection := range check.collections {
+				result := p.collection(ctx, token, collection, start, end)
+				checks[i].Results = append(checks[i].Results, result)
+			}
+		}()
+	}
+	wg.Wait()
+	return obj{"start": start, "end": end, "checks": checks}
+}
+
+func (p *ouraPilot) collection(ctx context.Context, token string, c ouraCollection, start, end string) ouraResult {
+	result := ouraResult{Route: c.route, Status: "unavailable"}
+	// Oura uses a date interval for daily documents, and a distinct latest
+	// sample query for heart rate. Do not collect seven days of raw heartbeats.
+	last, _ := time.Parse(time.DateOnly, end)
+	q := url.Values{"fields": {c.fields}, "start_date": {start}, "end_date": {last.AddDate(0, 0, 1).Format(time.DateOnly)}}
+	if c.route == "heartrate" {
+		q = url.Values{"fields": {c.fields}, "latest": {"true"}}
+	}
+	for page := 0; page < 5; page++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ouraAPI+"/v2/usercollection/"+c.route+"?"+q.Encode(), nil)
+		if err != nil {
+			return result
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := p.client.Do(req)
+		if err != nil {
+			return result
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			switch resp.StatusCode {
+			case http.StatusUnauthorized:
+				result.Status = "unauthorized"
+			case http.StatusForbidden:
+				result.Status = "forbidden"
+			case http.StatusTooManyRequests:
+				result.Status = "limited"
+			case http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusBadRequest:
+				result.Status = "unsupported"
+			}
+			return result
+		}
+		var chunk struct {
+			Data []obj  `json:"data"`
+			Next string `json:"next_token"`
+		}
+		const maxBytes = 1 << 20
+		payload, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+		resp.Body.Close()
+		if err != nil || len(payload) > maxBytes || json.Unmarshal(payload, &chunk) != nil || chunk.Data == nil {
+			return result
+		}
+		for _, row := range chunk.Data {
+			d := str(row["day"])
+			if c.route == "enhanced_tag" {
+				d = str(row["start_day"])
+			}
+			if c.route == "heartrate" {
+				when, err := time.Parse(time.RFC3339, str(row["timestamp"]))
+				if err != nil {
+					return result
+				}
+				d = when.UTC().Format(time.DateOnly)
+			}
+			if !date(d) {
+				return result
+			}
+			if d < start || d > end {
+				continue
+			}
+			summary := ouraDay{Day: d, Values: map[string]float64{}}
+			for _, field := range strings.Split(c.fields, ",")[1:] {
+				value := row[field]
+				if field == "spo2_percentage" {
+					pct, _ := value.(obj)
+					value = pct["average"]
+				}
+				if n, ok := value.(float64); ok {
+					summary.Values[field] = n
+				}
+			}
+			result.Count++
+			// The sleep view uses the longest sleep period per wake-up day.
+			// Other lists display counts and most recent measurements only.
+			if len(summary.Values) > 0 {
+				result.Days = append(result.Days, summary)
+			}
+		}
+		if chunk.Next == "" {
+			result.Status = "ok"
+			if result.Count == 0 {
+				result.Status = "empty"
+			}
+			return result
+		}
+		if q.Get("next_token") == chunk.Next || len(chunk.Next) > 4096 {
+			break
+		}
+		q.Set("next_token", chunk.Next)
+	}
+	result.Status = "partial"
+	return result
+}
