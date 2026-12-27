@@ -1,8 +1,10 @@
 <script>
- import {category,cardio,mobility,variants,labels,fresh,scheduleActivities} from "./six";
+ import {fitsSession,category,cardio,mobility,variants,labels,fresh,scheduleActivities} from "./six";
   import {clockAt, recoveryOptions, recoveryMinutes, recoveryName, duration, maxSessions, nextSession, sessionsFor, validPlan} from "./recovery.js"
   import { GripVertical, ArrowUp, ArrowDown, X, Plus } from "@lucide/svelte";
   import {
+    catalog,
+    makeEx,
     categories,
     classes,
     markSet,
@@ -13,6 +15,7 @@
     clean,
     uid,
   } from "./data";
+  import LibrarySearch from "./LibrarySearch.svelte";
   import Library from "./Library.svelte";
   import Modal from "./Modal.svelte";
   export let draft, templates, profile, video, close, submit, busy, error;
@@ -23,6 +26,10 @@
     template = draft.kind === "template",
     auto = true,
     problem = "";
+  $: canAdd = ["Strength","Tennis","Yoga","Stretch Session"].includes(item.kind)
+  $: available = [...catalog, ...(profile.custom ?? [])].filter(
+    e => fitsSession(e, item.kind) && !item.exercises.some(x => x.name === e.name)
+  )
   let sessions = sessionsFor(item)
   $: total = duration(sessions)
   $: separate = item.kind === "Recovery" && !template && !draft.version && sessions.length > 1
@@ -188,11 +195,19 @@
           </label>{/if}
       </div>{/if}
     <div class="row spread">
-      {#if item.exercises.length||["Strength","Tennis","Yoga","Stretch Session"].includes(item.kind)}<h3>Exercises</h3>{/if}
-      {#if ["Strength","Tennis","Yoga","Stretch Session"].includes(item.kind)}<button type="button" class="green" on:click={() => (picker = true)}>
+      {#if item.exercises.length || canAdd}<h3>Exercises</h3>{/if}
+      {#if canAdd}<button type="button" class="green" on:click={() => (picker = true)}>
         <Plus /> Add exercise
       </button>{/if}
     </div>
+    {#if canAdd}
+      {#key item.kind}
+        <div class="stack">
+          <LibrarySearch label="Find an exercise" exercises={available}
+            add={e => item.exercises = [...item.exercises, makeEx(e.name, undefined, undefined, e.mode)]} />
+        </div>
+      {/key}
+    {/if}
     {#each item.exercises as ex, i (ex)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
