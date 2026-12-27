@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,20 +50,24 @@ func newOuraSync(db *pgxpool.Pool) (*ouraSync, error) {
 	return &ouraSync{db: db, key: key}, nil
 }
 
-func dailyGrant(grant string) bool {
+// Omitted scope means unchanged. A refresh can narrow, never widen, consent.
+func syncScopes(grant string, allowed []string) []string {
 	if grant == "" {
-		return true
-	} // The authorization request itself requested only Daily.
-	scopes := ouraGrantedScopes(grant)
-	if len(scopes) == 0 {
-		return false
+		return allowed
 	}
-	for _, v := range scopes {
-		if v != "daily" {
-			return false
+	var scopes []string
+	for _, name := range ouraGrantedScopes(grant) {
+		if !slices.Contains(allowed, name) {
+			return nil
+		}
+		if !slices.Contains(scopes, name) {
+			scopes = append(scopes, name)
 		}
 	}
-	return true
+	if !slices.Contains(scopes, "daily") {
+		return nil
+	}
+	return scopes
 }
 
 func (s *ouraSync) seal(p *ouraPilot, t *oauth2.Token) ([]byte, error) {
@@ -86,12 +91,17 @@ func (s *ouraSync) open(p *ouraPilot, b []byte) (*oauth2.Token, error) {
 	return &t, nil
 }
 
-func (s *ouraSync) link(ctx context.Context, p *ouraPilot, t *oauth2.Token) obj {
+func (s *ouraSync) link(ctx context.Context, p *ouraPilot, t *oauth2.Token, scopes []string, expanded bool) obj {
 	sealed, err := s.seal(p, t)
 	if err != nil {
 		return obj{"problem": "storage"}
 	}
-	res, err := s.db.Exec(ctx, "INSERT INTO oura_connections(account,credentials) VALUES($1,$2) ON CONFLICT DO NOTHING", p.account, sealed)
+	// An explicit permissions change can replace a grant in place. Older
+	// sleep-only clients never replace an existing connection.
+	res, err := s.db.Exec(ctx, `INSERT INTO oura_connections(account,credentials,scopes,expanded)
+ VALUES($1,$2,$3,$4) ON CONFLICT (account) DO UPDATE
+ SET credentials=excluded.credentials,scopes=excluded.scopes,expanded=true,
+ attempted=NULL,problem='',coverage='{}' WHERE excluded.expanded`, p.account, sealed, scopes, expanded)
 	if err != nil {
 		return obj{"problem": "storage"}
 	}
@@ -128,8 +138,10 @@ func (s *ouraSync) update(parent context.Context, p *ouraPilot, manual bool) str
 		interval = 30
 	}
 	var sealed []byte
+	var scopes []string
+	var expanded bool
 	err := s.db.QueryRow(ctx, `UPDATE oura_connections SET attempted=now()
- WHERE account=$1 AND (attempted IS NULL OR attempted<=now()-$2*interval '1 second') RETURNING credentials`, p.account, interval).Scan(&sealed)
+ WHERE account=$1 AND (attempted IS NULL OR attempted<=now()-$2*interval '1 second') RETURNING credentials,scopes,expanded`, p.account, interval).Scan(&sealed, &scopes, &expanded)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "wait"
 	}
@@ -164,7 +176,8 @@ func (s *ouraSync) update(parent context.Context, p *ouraPilot, manual bool) str
 			return fail("refresh")
 		}
 		grant, _ := next.Extra("scope").(string)
-		if !next.Valid() || !strings.EqualFold(next.Type(), "Bearer") || !dailyGrant(grant) {
+		scopes = syncScopes(grant, scopes)
+		if !next.Valid() || !strings.EqualFold(next.Type(), "Bearer") || scopes == nil {
 			return fail("permission")
 		}
 		token = next
@@ -174,7 +187,7 @@ func (s *ouraSync) update(parent context.Context, p *ouraPilot, manual bool) str
 		}
 		save, stop := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
 		defer stop()
-		if _, err = s.db.Exec(save, "UPDATE oura_connections SET credentials=$2 WHERE account=$1", p.account, blob); err != nil {
+		if _, err = s.db.Exec(save, "UPDATE oura_connections SET credentials=$2,scopes=$3 WHERE account=$1", p.account, blob, scopes); err != nil {
 			return fail("storage")
 		}
 		return ""
@@ -190,7 +203,7 @@ func (s *ouraSync) update(parent context.Context, p *ouraPilot, manual bool) str
 	read := func(c ouraCollection) ouraResult {
 		return p.collection(ctx, token.AccessToken, c, start, end)
 	}
-	// Only the two sleep collections from Daily may be read in the background.
+	// Fetch sleep first so optional endpoints never block a usable sleep import.
 	sleep := read(ouraSleepPeriods)
 	if sleep.Status == "unauthorized" && !refreshed {
 		if reason := refresh(); reason != "" {
@@ -205,15 +218,24 @@ func (s *ouraSync) update(parent context.Context, p *ouraPilot, manual bool) str
 	if scores.Status != "ok" && scores.Status != "empty" {
 		return fail(scores.Status)
 	}
-	if err := s.replace(ctx, p.account, start, end, sleep.Days, scores.Days); err != nil {
+	var metrics []ouraMetric
+	if expanded {
+		metrics = p.metrics(ctx, token.AccessToken, scopes, start, end)
+	}
+	if err := s.replace(ctx, p.account, start, end, sleep.Days, scores.Days, metrics); err != nil {
 		return fail("storage")
+	}
+	for _, m := range metrics {
+		if m.result.Status != "ok" && m.result.Status != "empty" {
+			return "metrics"
+		}
 	}
 	return ""
 }
 
 // The source of truth is a complete, bounded window. Replacing it in one
 // transaction handles edits, removed naps and periods whose day was corrected.
-func (s *ouraSync) replace(ctx context.Context, account, start, end string, periods, scores []ouraDay) error {
+func (s *ouraSync) replace(ctx context.Context, account, start, end string, periods, scores []ouraDay, metrics []ouraMetric) error {
 	byDay := map[string][]ouraDay{}
 	for _, period := range periods {
 		byDay[period.Day] = append(byDay[period.Day], period)
@@ -241,7 +263,11 @@ func (s *ouraSync) replace(ctx context.Context, account, start, end string, peri
 			return err
 		}
 	}
-	if _, err = tx.Exec(ctx, "UPDATE oura_connections SET synced=now(),problem='' WHERE account=$1", account); err != nil {
+	coverage, err := saveMetrics(ctx, tx, account, start, end, metrics, len(periods)+len(scores))
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, "UPDATE oura_connections SET synced=now(),problem='',coverage=$2 WHERE account=$1", account, coverage); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -267,9 +293,12 @@ func (p *ouraPilot) syncAPI(w http.ResponseWriter, r *http.Request, session stri
 		}
 		var raw json.RawMessage
 		err := s.db.QueryRow(ctx, `SELECT json_build_object('connected',true,'synced',c.synced,'problem',c.problem,
+   'expanded',c.expanded,'scopes',c.scopes,'coverage',c.coverage,
+   'metrics',CASE WHEN $4 THEN coalesce((SELECT json_agg(json_build_object('day',day,'scope',scope,'collection',collection,'samples',samples) ORDER BY day, collection)
+   FROM oura_metrics WHERE account=c.account AND day BETWEEN $2 AND $3),'[]') END,
    'days',coalesce((SELECT json_agg(json_build_object('day',day,'source',source,'periods',periods,'score',score) ORDER BY day DESC)
    FROM oura_sleep WHERE account=c.account AND day BETWEEN $2 AND $3),'[]'))
-   FROM oura_connections c WHERE c.account=$1`, p.account, from, to).Scan(&raw)
+   FROM oura_connections c WHERE c.account=$1`, p.account, from, to, r.URL.Query().Get("metrics") == "1").Scan(&raw)
 		if errors.Is(err, pgx.ErrNoRows) {
 			reply(w, obj{"connected": false})
 			return
@@ -288,7 +317,9 @@ func (p *ouraPilot) syncAPI(w http.ResponseWriter, r *http.Request, session stri
 	defer s.mu.Unlock()
 	switch r.URL.Path {
 	case "/api/oura/link":
-		reply(w, obj{"url": p.begin(session, true)})
+		reply(w, obj{"url": p.begin(session, "sleep")})
+	case "/api/oura/connect":
+		reply(w, obj{"url": p.begin(session, "connect")})
 	case "/api/oura/sync":
 		reply(w, obj{"problem": s.update(ctx, p, true)})
 	case "/api/oura/disconnect":

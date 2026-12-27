@@ -15,7 +15,9 @@
 
   import SleepEditor from "./SleepEditor.svelte"
   import OuraPreview from "./OuraPreview.svelte"
-  import { duration as ouraDuration, sleepDay } from "./oura.js"
+  import OuraIntegration from "./OuraIntegration.svelte"
+  import Watch from "@lucide/svelte/icons/watch"
+  import { duration as ouraDuration, sleepDay, beginOura, finishOura } from "./oura.js"
   import OuraNight from "./OuraNight.svelte"
   import { sleepDuration } from "./sleep.js"
   import RecoveryList from "./RecoveryList.svelte"
@@ -184,6 +186,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     "Download a copy of your private journal.",
     "Personalize your training log.","Browse by function and review benefits, cautions and research.",
   ];
+  const ouraPage = pages.length;
+  pages.push("Oura Integration");
+  intro.push("Manage your ring connection and automatic sync.");
   let picks={}
   const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||b.title||b.type)
   function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
@@ -339,8 +344,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       .filter((r) => r.kind === "template")
       .sort((a, b) => a.body.title.localeCompare(b.body.title));
   }
-  let ouraEnabled = false, ouraReturn = "";
-  let ouraView = null, ouraDay = "";
+  let ouraEnabled = false, ouraBusy = false, ouraMessage = "";
+  let ouraView = null;
   let ouraLink = null, ouraGeneration = 0;
   $: storedSleep = ouraLink?.days?.find(n => n.day === day);
   $: savedNight = storedSleep ? sleepDay(storedSleep) : null;
@@ -360,12 +365,30 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     ouraGeneration++;
     ouraLink = { connected: false };
     ouraView = null;
-    close();
+    ouraMessage = "";
   }
-  function openOura(selected = "") {
-    ouraReturn = "";
-    ouraDay = selected;
+  async function connectOura(sync, manage = false) {
+    if (ouraBusy || (sync && ouraLink?.connected && !manage)) return;
+    ouraBusy = true;
+    ouraMessage = "";
+    ouraMessage = await beginOura(request, flush, sync);
+    if (ouraMessage) ouraBusy = false;
+  }
+  function openPreview() {
+    ouraMessage = "";
     show = "oura";
+  }
+  async function returnFromOura(cancelled) {
+    ouraBusy = true;
+    await tick();
+    if (page === 0) document.querySelector(".bucket7")?.scrollIntoView({ block: "center" });
+    const result = await finishOura(request, cancelled, loadOura);
+    ouraBusy = false;
+    ouraMessage = result.message || "";
+    if (result.view) {
+      ouraView = result.view;
+      show = "oura";
+    }
   }
   async function start() {
     try {
@@ -379,9 +402,12 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       await refresh();
       ouraEnabled = canPreviewOura();
       if (["#oura-preview", "#oura-cancelled"].includes(location.hash)) {
-        ouraReturn = location.hash.slice(1);
+        const cancelled = location.hash === "#oura-cancelled";
         window.history.replaceState(null, "", location.pathname + location.search);
-        if (ouraEnabled) show = "oura";
+        if (ouraEnabled) {
+          ready = true;
+          await returnFromOura(cancelled);
+        }
       }
     } catch (e) {
       error = e.message;
@@ -484,7 +510,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     try {
       const params = { offset, q: query };
       const tasks = [];
-      if ([0, 6].includes(page) && canSyncOura()) tasks.push(loadOura());
+      if ([0, 6, ouraPage].includes(page) && canSyncOura()) tasks.push(loadOura());
       if ([0, 1].includes(page)) {
         const days = dates(browsingWeek||day);
         tasks.push(
@@ -787,6 +813,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
      <button class="dismiss" aria-label="Dismiss" on:click={()=>menu=false}></button>
      <div class="popover">
       {#if menu==='apps'}
+        {#if ouraEnabled}<button on:click={() => go(ouraPage)}><Watch/>Oura Integration</button>{/if}
         {#each [3,2,9,7] as n}<button on:click={()=>go(n)}><svelte:component this={icons[n]}/>{pages[n]}</button>{/each}
       {:else}
        {#if demo}
@@ -847,6 +874,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         </button>
       </div>{/if}
     {#if loading}<p>Loading…</p>
+    {:else if page === ouraPage && ouraEnabled}
+      <OuraIntegration link={ouraLink} reload={loadOura} removed={removeOura}
+        connect={() => connectOura(true, true)} busy={ouraBusy} message={ouraMessage}
+        preview={openPreview} hasReport={!!ouraView} home={() => go(0)}/>
     {:else if page === 0 || page === 1}
       <div class="weekFrame">
        <button class="weekArrow" aria-label="Previous week" on:click={()=>changeWeek(-1)}><ChevronLeft/></button>
@@ -912,17 +943,30 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
    <svelte:component this={symbols[c]}/>
    <h2>{labels[c]}</h2>
    {#if c===sleepCategory && ouraEnabled}
-    <button class="ouraLink" on:click={() => openOura()}>
-      {#if ouraLink?.connected}<Check/>Connected to Oura{:else if ouraView}<Check/>Oura preview{:else if ouraLink?.failed}Check Oura{:else}Connect Oura{/if}
-    </button>
+    {#if ouraBusy}
+      <span class="ouraLink" role="status">Connecting…</span>
+    {:else if ouraLink?.connected}
+      <span class="ouraLink connected"><Check/>Connected to Oura</span>
+    {:else if ouraLink?.failed}
+      <button class="ouraLink" on:click={() => go(ouraPage)}>Check Oura</button>
+    {:else if ouraLink}
+      <button class="ouraLink" on:click={() => connectOura(true)}>Connect Oura</button>
+    {:else}
+      <button class="ouraLink" on:click={openPreview}>{ouraView ? "Oura preview" : "Connect Oura"}</button>
+    {/if}
    {/if}
   </div>
   {#if c===sleepCategory}
+    {#if ouraMessage && show !== "oura"}<small role="alert">{ouraMessage}</small>{/if}
+    {#if ouraEnabled && ouraLink?.connected === false && !ouraBusy}
+      <small>Choose what to share in Oura. WellnessLog saves the selected data every 30 minutes. Allow Daily for sleep and naps.</small>
+    {/if}
     <small>
-      {#if rr.length}{sleepDuration(totalMin)} {ouraNight ? "logged manually" : "asleep"}
+      {#if ouraBusy && !ouraNight}Syncing with Oura…
+      {:else if rr.length}{sleepDuration(totalMin)} {ouraNight ? "logged manually" : "asleep"}
       {:else if ouraNight}Oura sleep{ouraNight.score == null ? "" : " · Score " + ouraNight.score}{ouraNight.naps ? " · " + ouraNight.naps + (ouraNight.naps === 1 ? " nap" : " naps") : ""}
       {:else if day>today}Log sleep when you wake up
-      {:else if ouraLink?.connected}{ouraLink.problem ? "Check Oura sync" : "No Oura sleep for this day"}
+      {:else if ouraLink?.connected}{ouraLink.problem ? "Check sync in Apps → Oura Integration" : "No Oura sleep for this day"}
       {:else if ouraView && day >= ouraView.report.start && day <= ouraView.report.end}
         {ouraView.sleepReadable ? "No Oura sleep for this day" : "Oura sleep unavailable"}
       {:else}How did you sleep?{/if}
@@ -935,7 +979,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {/if}
   <div class="pills">
    {#if c===sleepCategory && ouraNight}
-    <button class="ouraSleep" on:click={() => openOura(day)}>
+    <button class="ouraSleep" on:click={() => show = "ouraNight"}>
       Oura · {ouraDuration(ouraNight.v.total_sleep_duration)}<ChevronRight/>
     </button>
    {/if}
@@ -1356,8 +1400,12 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       </button>
     </Modal>
   {:else if show === "oura"}
-    <OuraPreview mode={ouraReturn} {close} {flush} saved={ouraView} selected={ouraDay}
-      onReport={(view) => ouraView = view} link={ouraLink} night={savedNight} reload={loadOura} removed={removeOura}/>
+    <OuraPreview {close} view={ouraView} busy={ouraBusy} error={ouraMessage}
+      start={() => connectOura(false)} clear={() => { ouraView = null; close(); }}/>
+  {:else if show === "ouraNight" && ouraNight}
+    <Modal title="Oura sleep" {close}>
+      <OuraNight night={ouraNight} expanded/>
+    </Modal>
   {:else if show === "sleep"}
     <SleepEditor draft={editWell} {today} {close} {submit} {busy} {error} remove={erase}/>
   {:else if show === "well"}

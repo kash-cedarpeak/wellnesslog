@@ -196,6 +196,7 @@ html[data-theme=light] .toast{background:#cefc86;color:#172413}
 .bucket .cardHead .ouraLink{display:inline-flex;align-items:center;gap:5px;min-height:36px}
 .bucket .cardHead .ouraLink svg{width:16px;height:16px;flex:none}
 .bucket7 .pills .ouraSleep{background:#b5c3ff20;color:#e4e9ff;border:1px solid #b5c3ff80}
+.bucket .cardHead .ouraLink.connected{padding:0;border:none;background:none;font-weight:500}
 .bucket .ouraLink{margin-left:auto;padding:7px 10px;border:1px solid currentColor;border-radius:20px;color:var(--tone);background:#14162194;font-size:.82rem}
 .bucket .cardHead h2{font-size:1.375rem;letter-spacing:-.032em}
 .preview .bucket>small{font-size:var(--small);margin:0 0 var(--s2);color:color-mix(in srgb,var(--tone) 25%,#d5d7db)}

@@ -1,40 +1,47 @@
 import "./dialog.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { request } from "../../src/api.js";
+import { request, download } from "../../src/api.js";
 import OuraPreview from "../../src/OuraPreview.svelte";
-import { ouraSummary } from "../../src/oura.js";
+import OuraIntegration from "../../src/OuraIntegration.svelte";
+import { beginOura, finishOura, ouraSummary } from "../../src/oura.js";
 
-vi.mock("../../src/api.js", () => ({ request: vi.fn() }));
+vi.mock("../../src/api.js", () => ({ request: vi.fn(), download: vi.fn() }));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
 });
 
-function open(mode = "oura-preview", flush = vi.fn().mockResolvedValue(true)) {
-  const close = vi.fn();
-  render(OuraPreview, { close, mode, flush });
-  return close;
+function open(view = null) {
+  const props = { close: vi.fn(), clear: vi.fn(), start: vi.fn(), busy: false, error: "", view };
+  render(OuraPreview, props);
+  return props;
 }
-const connect = () => fireEvent.click(screen.getByText("Continue to Oura"));
+function manage(link, extra = {}) {
+  const props = { link, removed: vi.fn(), reload: vi.fn(), connect: vi.fn(), home: vi.fn(),
+    preview: vi.fn(), hasReport: false, busy: false, message: "", ...extra };
+  render(OuraIntegration, props);
+  return props;
+}
+const click = (label) => fireEvent.click(screen.getByText(label));
 
-test("the preview waits for a deliberate click and protects unsaved edits", async () => {
-  const flush = vi.fn().mockResolvedValue(false);
-  open("", flush);
-  expect(request).not.toHaveBeenCalled();
-  await connect();
-  expect((await screen.findByRole("alert")).textContent).toMatch(/pending edits/);
+test("the preview waits for a deliberate click and both actions protect unsaved edits", async () => {
+  const {start} = open();
+  expect(start).not.toHaveBeenCalled();
+  await click("Continue to Oura");
+  expect(start).toHaveBeenCalledOnce();
+  for (const sync of [true, false]) {
+    expect(await beginOura(request, async () => false, sync)).toMatch(/pending edits/);
+  }
   expect(request).not.toHaveBeenCalled();
 });
 
-test("declining consent never exchanges a code or accepts a foreign redirect", async () => {
-  open("oura-cancelled");
-  expect(screen.getByRole("alert").textContent).toMatch(/cancelled/);
+test("cancellation never exchanges a code and a foreign redirect is refused", async () => {
+  expect((await finishOura(request, true, vi.fn())).message).toMatch(/cancelled/);
   expect(request).not.toHaveBeenCalled();
   request.mockResolvedValue({ url: "https://developer.ouraring.com.invalid/authorize?" });
-  await connect();
-  expect(request).toHaveBeenCalledWith("oura/start", {});
-  expect(await screen.findByText(/Could not start/)).toBeTruthy();
+  expect(await beginOura(request, async () => true, false)).toMatch(/Could not start/);
+  expect(request).toHaveBeenCalledExactlyOnceWith("oura/start", {});
 });
 
 test("the return reads once, distinguishes empty and denied, and adds confirmed naps", async () => {
@@ -58,7 +65,7 @@ test("the return reads once, distinguishes empty and denied, and adds confirmed 
       { scope: "session", results: null },
     ],
   });
-  const close = open();
+  const { close } = open((await finishOura(request, false, vi.fn())).view);
   expect(await screen.findByText("2 of 4 scopes readable")).toBeTruthy();
   expect(screen.getByText("8h")).toBeTruthy();
   expect(screen.getByText("Nap · 30m")).toBeTruthy();
@@ -72,15 +79,15 @@ test("the return reads once, distinguishes empty and denied, and adds confirmed 
   expect(request).toHaveBeenCalledExactlyOnceWith("oura/preview", {});
 });
 
-test("expired authorization offers a deliberate retry", async () => {
-  request.mockResolvedValue({ problem: "expired" });
-  open();
-  expect((await screen.findByRole("alert")).textContent).toMatch(/expired/);
-  expect(screen.getByText("Continue to Oura")).toBeTruthy();
-  expect(request).toHaveBeenCalledOnce();
+test.each(["expired", "storage", "permission"])("a %s error does not start another authorization", async (problem) => {
+  request.mockResolvedValue({ problem });
+  const reload = vi.fn();
+  expect((await finishOura(request, false, reload)).message).toBeTruthy();
+  expect(reload).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledExactlyOnceWith("oura/preview", {});
 });
 
-test("reopening the checked preview shows the selected day without repeating OAuth", async () => {
+test("a cached report can be reopened and cleared without repeating OAuth", async () => {
   const day = "2026-05-16";
   const rows = [
     { day, period: "long_sleep", values: { total_sleep_duration: 27000 } },
@@ -98,13 +105,11 @@ test("reopening the checked preview shows the selected day without repeating OAu
   expect(saved.connected).toBe(true);
   expect(saved.passed).toBe(0);
   expect(saved.nights.map((n) => n.score)).toEqual([86, undefined]);
-  const close = vi.fn(), onReport = vi.fn();
-  render(OuraPreview, { saved, close, onReport, selected: "2026-05-15", flush: vi.fn() });
-  expect(screen.getByText("6h 30m").closest("details").open).toBe(true);
-  expect(screen.getByText("7h 45m").closest("details").open).toBe(false);
-  await fireEvent.click(screen.getByText("Clear preview"));
-  expect(onReport).toHaveBeenCalledExactlyOnceWith(null);
-  expect(close).toHaveBeenCalledOnce();
+  const {clear} = open(saved);
+  expect(screen.getByText("6h 30m")).toBeTruthy();
+  expect(screen.getByText("7h 45m")).toBeTruthy();
+  await click("Clear preview");
+  expect(clear).toHaveBeenCalledOnce();
   expect(request).not.toHaveBeenCalled();
 });
 
@@ -118,32 +123,54 @@ test.each(["forbidden", "unauthorized", "unavailable", "empty"])(
         { scope: "session", results: null },
       ],
     };
-    request.mockResolvedValue(result);
-    const onReport = vi.fn();
-    render(OuraPreview, { mode: "oura-preview", close: vi.fn(), flush: vi.fn(), onReport });
-    expect(await screen.findByText(/of 2 scopes readable/)).toBeTruthy();
-    if (status === "empty") {
-      expect(onReport).toHaveBeenCalledWith(expect.objectContaining({ nights: [], connected: true }));
-    } else {
-      expect(onReport).toHaveBeenCalledWith(null);
-    }
+    const view = ouraSummary(result);
+    expect(view.connected).toBe(status === "empty");
+    expect(view.nights).toEqual([]);
   },
 );
 
-test("saving sleep has a separate authorization action from the one-time preview", async () => {
-  request.mockResolvedValue({ url: "https://invalid.example" });
-  render(OuraPreview, { close: vi.fn(), flush: vi.fn().mockResolvedValue(true), link: { connected: false } });
-  expect(screen.getByText("Test all eight scopes once")).toBeTruthy();
-  await fireEvent.click(screen.getByText("Connect and sync sleep"));
-  expect(request).toHaveBeenCalledExactlyOnceWith("oura/link", {});
+test("a saved connection has a single explicit authorization action", async () => {
+  const {connect, preview} = manage({ connected: false });
+  expect(connect).not.toHaveBeenCalled();
+  await click("Connect Oura");
+  expect(connect).toHaveBeenCalledOnce();
+  expect(preview).not.toHaveBeenCalled();
+  request.mockResolvedValue({ problem: "busy" });
+  expect(await beginOura(request, async () => true, true)).toMatch(/busy/);
+  expect(request).toHaveBeenCalledExactlyOnceWith("oura/connect", {});
+});
+
+test("an unavailable status can be retried without asking for consent", async () => {
+  const {reload, connect} = manage({ failed: true });
+  await click("Retry");
+  expect(reload).toHaveBeenCalledOnce();
+  expect(connect).not.toHaveBeenCalled();
+});
+
+test("existing sleep-only users must explicitly opt in to more data", async () => {
+  const {connect} = manage({ connected: true });
+  expect(connect).not.toHaveBeenCalled();
+  await click("Add more Oura data");
+  expect(connect).toHaveBeenCalledOnce();
+  expect(request).not.toHaveBeenCalled();
+});
+
+test("each scope has a status and export includes measurements but no connection details", async () => {
+  const {connect} = manage({ connected: true, expanded: true, scopes: ["daily","workout","tag"],
+    coverage: { daily:"ok", workout:"empty", tag:"incomplete" } });
+  expect(screen.getByText("Synced")).toBeTruthy();
+  expect(screen.getByText("Incomplete")).toBeTruthy();
+  expect(screen.getByText("No records")).toBeTruthy();
+  expect(screen.getAllByText("Not granted")).toHaveLength(5);
+  request.mockResolvedValue({ connected: true, days: [], metrics: [{scope:"daily"}], scopes: ["daily"] });
+  await click("Download Oura data");
+  expect(JSON.parse(download.mock.calls[0][1])).toEqual({sleep:[], metrics:[{scope:"daily"}]});
+  expect(connect).not.toHaveBeenCalled();
 });
 
 test("sync refreshes the card and disconnect requires a second deliberate click", async () => {
-  const removed = vi.fn(), reload = vi.fn();
+  const {removed, reload, connect} = manage({ connected: true });
   request.mockResolvedValue({});
-  render(OuraPreview, {
-    close: vi.fn(), flush: vi.fn(), link: {connected: true}, removed, reload,
-  });
   await fireEvent.click(screen.getByText("Sync now"));
   expect(await screen.findByText("Sync complete.")).toBeTruthy();
   expect(reload).toHaveBeenCalledOnce();
@@ -152,18 +179,16 @@ test("sync refreshes the card and disconnect requires a second deliberate click"
   await fireEvent.click(screen.getByText("Keep connection"));
   expect(request).toHaveBeenCalledOnce();
   await fireEvent.click(screen.getByText("Disconnect Oura"));
-  await fireEvent.click(screen.getByText("Disconnect and delete Oura sleep"));
+  await fireEvent.click(screen.getByText("Disconnect and delete Oura data"));
   expect(request).toHaveBeenLastCalledWith("oura/disconnect", {});
   expect(removed).toHaveBeenCalledOnce();
+  expect(connect).not.toHaveBeenCalled();
 });
 
-test("returning from sync authorization reloads saved data instead of inventing an access report", async () => {
+test.each([{ linked: true }, { problem: "linked" }])("a link return %o reloads data once with no report", async (result) => {
   const reload = vi.fn();
-  request.mockResolvedValue({ linked: true });
-  render(OuraPreview, {
-    mode: "oura-preview", link: {connected: false}, close: vi.fn(), flush: vi.fn(), reload,
-  });
-  await screen.findByText("Connect and sync sleep");
+  request.mockResolvedValue(result);
+  expect(await finishOura(request, false, reload)).toEqual({ linked: true });
   expect(reload).toHaveBeenCalledOnce();
-  expect(screen.queryByText("Access report")).toBeNull();
+  expect(request).toHaveBeenCalledExactlyOnceWith("oura/preview", {});
 });

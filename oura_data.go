@@ -13,7 +13,7 @@ import (
 )
 
 // Static routes and field lists keep both credential use and data collection
-// inside the preview. Never return provider JSON, IDs, tag text or comments.
+// bounded. Never return provider JSON, IDs, tag text or comments.
 type ouraCollection struct {
 	route, fields string
 }
@@ -59,10 +59,11 @@ type ouraResult struct {
 	Days   []ouraDay `json:"days,omitempty"`
 }
 
-// A narrow projection, including only numbers needed by the read-only UI.
+// Text labels and timestamps are projected only for saved metrics.
 type ouraDay struct {
 	Day    string             `json:"day"`
 	Period string             `json:"period,omitempty"`
+	Labels map[string]string  `json:"labels,omitempty"`
 	Values map[string]float64 `json:"values,omitempty"`
 }
 
@@ -108,16 +109,25 @@ func (p *ouraPilot) preview(ctx context.Context, token, grant string, now time.T
 }
 
 func (p *ouraPilot) collection(ctx context.Context, token string, c ouraCollection, start, end string) ouraResult {
+	return p.readCollection(ctx, token, c, start, end, false)
+}
+
+func (p *ouraPilot) readCollection(ctx context.Context, token string, c ouraCollection, start, end string, metric bool) ouraResult {
 	result := ouraResult{Route: c.route, Status: "unavailable"}
 	seen := make(map[string]bool)
-	// Oura uses a date interval for daily documents, and a distinct latest
-	// sample query for heart rate. Do not collect seven days of raw heartbeats.
+	// Oura uses a date interval for daily documents, and a timestamp interval
+	// for heart rate. The one-time preview reads only the latest sample.
 	last, _ := time.Parse(time.DateOnly, end)
 	q := url.Values{"fields": {c.fields}, "start_date": {start}, "end_date": {last.AddDate(0, 0, 1).Format(time.DateOnly)}}
+	pages := 5
 	if c.route == "heartrate" {
 		q = url.Values{"fields": {c.fields}, "latest": {"true"}}
+		if metric {
+			pages = 32
+			q = url.Values{"fields": {c.fields}, "start_datetime": {start + "T00:00:00Z"}, "end_datetime": {last.AddDate(0, 0, 1).Format(time.RFC3339)}}
+		}
 	}
-	for page := 0; page < 5; page++ {
+	for page := 0; page < pages; page++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, ouraAPI+"/v2/usercollection/"+c.route+"?"+q.Encode(), nil)
 		if err != nil {
 			return result
@@ -179,6 +189,16 @@ func (p *ouraPilot) collection(ctx context.Context, token string, c ouraCollecti
 					return result
 				}
 				d = when.UTC().Format(time.DateOnly)
+				if metric {
+					id := when.UTC().Format(time.RFC3339Nano) + "|" + str(row["source"])
+					if seen[id] {
+						continue
+					}
+					seen[id] = true
+					if num(row["bpm"]) <= 0 {
+						return result
+					}
+				}
 			}
 			if !date(d) {
 				return result
@@ -203,9 +223,18 @@ func (p *ouraPilot) collection(ctx context.Context, token string, c ouraCollecti
 					summary.Values[field] = n
 				}
 			}
+			if metric {
+				summary.Labels = metricLabels(row, c.fields)
+				if id := str(row["id"]); id != "" {
+					if seen[id] {
+						continue
+					}
+					seen[id] = true
+				}
+			}
 			result.Count++
 			// Each confirmed period keeps its Oura day. Never send IDs or tag text.
-			if len(summary.Values) > 0 {
+			if metric || len(summary.Values) > 0 {
 				result.Days = append(result.Days, summary)
 			}
 		}

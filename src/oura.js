@@ -47,3 +47,45 @@ export function ouraSummary(report) {
     passed: report.checks.filter((c) => c.results?.length && c.results.every(readable)).length,
   };
 }
+
+// A return can finish a durable link or a one-time access test. Only the
+// latter has a report to open. Never start another OAuth flow on return.
+export async function finishOura(request, cancelled, reload) {
+  if (cancelled) return { message: "Oura authorization was cancelled or expired." };
+  try {
+    const result = await request("oura/preview", {});
+    if (result.linked || result.problem === "linked") {
+      await reload();
+      return { linked: true };
+    }
+    if (result.problem) {
+      return { message: ({
+        permission: "Allow Daily access in Oura to connect and sync sleep.",
+        expired: "The Oura connection request expired. Try again.",
+        storage: "Could not save the Oura connection. Please try again.",
+      })[result.problem] || "Oura could not confirm the connection. Please try again." };
+    }
+    return { view: ouraSummary(result) };
+  } catch {
+    return { message: "Could not confirm Oura access. Check Oura Integration before trying again." };
+  }
+}
+
+export async function beginOura(request, flush, sync) {
+  try {
+    if (!(await flush())) return "Save your pending edits before connecting.";
+    const { url, problem } = await request(sync ? "oura/connect" : "oura/start", {});
+    if (problem === "busy") return "Sync is busy. Try again shortly.";
+    if (!url?.startsWith("https://developer.ouraring.com/authorize?")) throw Error();
+    location.assign(url);
+    return "";
+  } catch {
+    return "Could not start Oura authorization. Reload and try again.";
+  }
+}
+
+
+export const ouraScopes = {
+  daily: "Daily", heartrate: "Heart rate", workout: "Workouts", tag: "Tags",
+  session: "Sessions", spo2: "Blood oxygen", stress: "Stress", heart_health: "Heart health",
+};

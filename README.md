@@ -57,7 +57,7 @@ For a persistent personal log, the root project bundles a Svelte interface into 
 2. Follow the [build and installation guide](docs/self-hosting.md). The installer configures system services and expects a clean server.
 3. Verify sign-in and configure [encrypted backups](docs/self-hosting.md#security-and-backups) before relying on the server for personal records.
 
-The optional [Oura integration](docs/oura.md) supports a one-time access test and opt-in background sleep and nap sync for one account. Both are disabled by default.
+The optional [Oura integration](docs/oura.md) supports opt-in sync across eight permissions for one account. Manage access under **Apps → Oura Integration**. Without a sync key, only the one-time preview is available. Both are disabled by default.
 
 You can export a JSON backup and restore it to an empty account. CSV is available for analysis. Server administrators can access the database, so choose a host you trust.
 
