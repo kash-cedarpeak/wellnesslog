@@ -7,6 +7,7 @@ export const sleepGroups = [
 
 export function validSleep(body) {
   if (
+    (body.source !== undefined && body.source !== "manual") ||
     !Number.isInteger(body.minutes) ||
     body.minutes < 1 ||
     body.minutes > 1440 ||

@@ -68,6 +68,10 @@ func validPlan(b obj) bool {
 
 // Sleep describes a completed observation. It never contributes training minutes.
 func validSleep(b obj) bool {
+	// Older manual entries omit source. Only the importer can write Oura sleep.
+	if source, exists := b["source"]; exists && source != "manual" {
+		return false
+	}
 	minutes := num(b["minutes"])
 	states, ok := b["states"].([]any)
 	if !ok || len(states) < 1 || len(states) > 3 || b["status"] != "done" ||

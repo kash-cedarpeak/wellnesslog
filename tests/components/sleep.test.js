@@ -45,6 +45,7 @@ test("fractional sleep duration and independent descriptions save as a completed
       body: {
         id: "night",
         type: "Sleep",
+        source: "manual",
         title: "Sleep",
         status: "done",
         date,

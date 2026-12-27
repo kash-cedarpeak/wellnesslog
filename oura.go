@@ -19,6 +19,7 @@ const ouraAuthorize = "https://developer.ouraring.com/authorize"
 // A single pilot account can run one authorization at a time. A new attempt
 // replaces the previous one. No OAuth state goes in the journal or a URL fragment.
 type ouraPilot struct {
+	syncer  *ouraSync
 	account string
 	config  oauth2.Config
 	client  *http.Client
@@ -27,6 +28,7 @@ type ouraPilot struct {
 }
 
 type ouraFlow struct {
+	saveSleep                      bool
 	session                        []byte
 	state, verifier, code, granted string
 	expires                        time.Time
@@ -72,6 +74,15 @@ func (p *ouraPilot) clear(session string) {
 	}
 }
 
+func (p *ouraPilot) cancelFlow() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pending != nil {
+		p.pending.timer.Stop()
+		p.pending = nil
+	}
+}
+
 // Caller holds mu. Drop unused codes even when the browser never returns.
 func (p *ouraPilot) expire(f *ouraFlow, ttl time.Duration) {
 	if f.timer != nil {
@@ -88,15 +99,23 @@ func (p *ouraPilot) expire(f *ouraFlow, ttl time.Duration) {
 }
 
 func (p *ouraPilot) start(session string) string {
+	return p.begin(session, false)
+}
+
+func (p *ouraPilot) begin(session string, saveSleep bool) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.pending != nil {
 		p.pending.timer.Stop()
 	}
-	f := &ouraFlow{session: digest(session), state: random(), verifier: oauth2.GenerateVerifier()}
+	f := &ouraFlow{session: digest(session), state: random(), verifier: oauth2.GenerateVerifier(), saveSleep: saveSleep}
 	p.pending = f
 	p.expire(f, 10*time.Minute)
-	return p.config.AuthCodeURL(f.state, oauth2.S256ChallengeOption(f.verifier))
+	config := p.config
+	if saveSleep {
+		config.Scopes = []string{"daily"}
+	}
+	return config.AuthCodeURL(f.state, oauth2.S256ChallengeOption(f.verifier))
 }
 
 func (p *ouraPilot) accept(session string, q url.Values) bool {
@@ -149,7 +168,22 @@ func (p *ouraPilot) serve(w http.ResponseWriter, r *http.Request, session string
 		reply(w, obj{"url": p.start(session)})
 		return
 	}
+	if r.URL.Path != "/api/oura/preview" {
+		p.syncAPI(w, r, session)
+		return
+	}
+	// Take the same lock as disconnect before consuming a pending link.
+	if p.syncer != nil {
+		p.syncer.mu.Lock()
+	}
 	f := p.take(session)
+	if p.syncer != nil {
+		if f != nil && f.saveSleep {
+			defer p.syncer.mu.Unlock()
+		} else {
+			p.syncer.mu.Unlock()
+		}
+	}
 	if f == nil {
 		reply(w, obj{"problem": "expired"})
 		return
@@ -163,12 +197,20 @@ func (p *ouraPilot) serve(w http.ResponseWriter, r *http.Request, session string
 		reply(w, obj{"problem": "exchange"})
 		return
 	}
-	// No background access, stored tokens, token refresh, or journal writes.
 	granted, _ := token.Extra("scope").(string)
 	if granted == "" {
 		// Some clients receive a scope list only on the redirect. In its
 		// absence each data endpoint still enforces the actual grant.
 		granted = f.granted
 	}
+	if f.saveSleep {
+		if p.syncer == nil || token.RefreshToken == "" || !dailyGrant(granted) {
+			reply(w, obj{"problem": "permission"})
+			return
+		}
+		reply(w, p.syncer.link(ctx, p, token))
+		return
+	}
+	// The eight-scope preview remains one-time and never retains tokens.
 	reply(w, p.preview(ctx, token.AccessToken, granted, time.Now().UTC()))
 }
