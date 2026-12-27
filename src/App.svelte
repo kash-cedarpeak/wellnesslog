@@ -19,6 +19,8 @@
   import Watch from "@lucide/svelte/icons/watch"
   import { duration as ouraDuration, sleepDay, beginOura, finishOura } from "./oura.js"
   import OuraNight from "./OuraNight.svelte"
+  import DailyReport from "./DailyReport.svelte"
+  import { reportRange } from "./dayReport.js"
   import { sleepDuration } from "./sleep.js"
   import RecoveryList from "./RecoveryList.svelte"
   import { recoveryLabel, recoveryName, recoveryOptions } from "./recovery.js"
@@ -260,7 +262,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     expanded = "";
     logDay = complete ? d : "";
     if (week.includes(d) && [0, 1].includes(page)) {
+      const changed = day !== d;
       browsingWeek="";day = d;
+      if (changed && page === 0) loadOura();
       return;
     }
     go(0, d);
@@ -353,10 +357,12 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   async function loadOura() {
     if (!canSyncOura()) return;
     const g = ++ouraGeneration;
-    const week = dates(day);
+    const selectedDay = day;
+    const report = page === 0 && day <= today;
+    const { from, to } = report ? reportRange(day) : { from: day, to: day };
     try {
-      const data = await request("oura/sleep?from=" + week[0] + "&to=" + week[6]);
-      if (g === ouraGeneration) ouraLink = data;
+      const data = await request("oura/sleep?from=" + from + "&to=" + to + (report ? "&metrics=1" : ""));
+      if (g === ouraGeneration) ouraLink = { ...data, selectedDay };
     } catch {
       if (g === ouraGeneration) ouraLink = { failed: true };
     }
@@ -918,14 +924,15 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       {:else}
       <div class="row spread wrap dayHead">
         <h2>
-          {dailyLog
-            ? "Daily log"
-            : day === today
-              ? "Today’s plan"
-              : fmt(day, { weekday: "long", day: "numeric", month: "short" })}
+          {day === today ? "Today" : fmt(day, { weekday: "long", day: "numeric", month: "short" })}
         </h2>
+        {#if day <= today}
+          <DailyReport {day} entries={entriesToday} {finished}
+            link={ouraLink?.selectedDay === day || ouraLink?.failed ? ouraLink : null}
+            open={()=>show="dailyReport"} active={show==="dailyReport"} {close}/>
+        {/if}
         <div class="row wrap tools">
-          {#if entriesToday.length}
+          {#if day > today && entriesToday.length}
              {@const doneCount=entriesToday.filter(finished).length}
              <span class="dayCount"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray={100*doneCount/entriesToday.length+' 100'}/></svg>{doneCount} / {entriesToday.length}<span>complete</span></span>
           {/if}

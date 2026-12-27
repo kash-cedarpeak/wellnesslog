@@ -90,7 +90,7 @@ html[data-theme=light] .toast{background:#cefc86;color:#172413}
 .weekFrame .dateRail{margin:0}
 .weekArrow{padding:4px;color:var(--sub);min-height:54px}
 .weekFrame .dateRail button{position:relative;min-height:75px}
-.weekFrame .dateRail button .todayTag{position:absolute;top:-11px;font-size:.69rem;font-weight:650;background:var(--bg);color:var(--accent);padding:2px 7px;border-radius:12px}
+.weekFrame .dateRail button .todayTag{position:absolute;top:-11px;font-size:.69rem;font-weight:650;background:var(--bg);color:var(--accent);padding:2px 7px;border-radius:12px;white-space:nowrap}
 .todayTag:empty{display:none}
 .preview .dayHead .tools .copyDay{padding:8px 11px}
 .bucket{min-height:148px;padding:19px 22px}
@@ -175,6 +175,12 @@ html[data-theme=light] .toast{background:#cefc86;color:#172413}
 .preview .dayHead{margin:0 0 var(--s3)}
 .preview .dayHead h2{font-size:1.25rem}
 .fourGrid{gap:var(--s4)}
+@media(max-width:720px){
+  .preview:has(> .homeHeader){
+    padding-left:max(8px,env(safe-area-inset-left));
+    padding-right:max(8px,env(safe-area-inset-right));
+  }
+}
 .bucket0{--tint:#283719;--tone:#c1fb61}
 .bucket1{--tint:#302741;--tone:#d5bfff}
 .bucket2{--tint:#163b36;--tone:#85e6db}
