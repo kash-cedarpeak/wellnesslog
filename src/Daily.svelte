@@ -1,7 +1,7 @@
 <script>
  import Modal from './Modal.svelte'
  import {Plus,Trash2,ChevronRight} from '@lucide/svelte'
- import {supplements} from './supp'
+ import LibrarySearch from './LibrarySearch.svelte'
  import {dateKey} from './data'
  import {key} from './api'
  export let base,day,close,submit,busy,error
@@ -29,10 +29,9 @@
 {#each plan.groups as g,i}
  {#if slot===i}
  <label>{g.title} · Time<input required type="time" bind:value={g.time}/></label>
- <datalist id="dailyItems">{#each supplements as s}<option value={s.displayName ?? s.name}></option>{/each}</datalist>
  {#each g.items as item,j}
  <div class="doseLine">
-  <input aria-label={'Item '+(j+1)} list="dailyItems" required maxlength="120" bind:value={item.name}/>
+  <LibrarySearch label={'Item '+(j+1)} bind:value={item.name}/>
   <input aria-label={'Amount '+(j+1)} placeholder="Amount" maxlength="100" bind:value={item.amount}/>
   <button type="button" class="compact" title="Remove item" on:click={()=>g.items=g.items.filter((_,k)=>j!==k)}><Trash2/></button>
  </div>

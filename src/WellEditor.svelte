@@ -1,5 +1,6 @@
 <script>
-  import {supplements} from "./supp";import Modal from "./Modal.svelte";
+  import LibrarySearch from "./LibrarySearch.svelte";
+  import Modal from "./Modal.svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Check from "@lucide/svelte/icons/check";
@@ -209,17 +210,10 @@
     </div>
     {#if b.type==="Meditation"}<label>Method<select bind:value={b.option}><option>Self Guided</option><option>Meditation App</option></select></label>{/if}
     {#if supp}
-      <h3>Supplements</h3><datalist id="options">{#each supplements as s}<option value={s.displayName ?? s.name}></option>{/each}</datalist>
+      <h3>Supplements</h3>
       {#each items as item, i}
         <div class="doseLine">
-          <label>
-            Name<input
-              required
-              maxlength="120"
-              list="options" bind:value={item.name}
-              placeholder="Supplement"
-            />
-          </label>
+          <LibrarySearch label="Name" caption="Name" bind:value={item.name} />
           <label>
             Amount<input
               maxlength="100"
