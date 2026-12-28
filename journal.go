@@ -99,10 +99,35 @@ func validSleep(b obj) bool {
 	return true
 }
 
+func validCategoryRest(raw any) bool {
+	groups, ok := raw.(obj)
+	if !ok {
+		return false
+	}
+	for name, value := range groups {
+		dates, ok := value.([]any)
+		if !ok || (name != "Strength" && name != "Cardio") {
+			return false
+		}
+		seen := make(map[string]bool, len(dates))
+		for _, value := range dates {
+			day := str(value)
+			if !date(day) || seen[day] {
+				return false
+			}
+			seen[day] = true
+		}
+	}
+	return true
+}
+
 func summary(kind, id string, b obj) (string, obj, error) {
 	day := str(b["date"])
 	bad := func() (string, obj, error) { return "", nil, invalid }
 	if kind == "profile" {
+		if raw, present := b["restByCategory"]; present && !validCategoryRest(raw) {
+			return bad()
+		}
 		if id != "me" || str(b["name"]) == "" || num(b["goal"]) < 1 || num(b["goal"]) > 28 || (b["unit"] != "lb" && b["unit"] != "kg") {
 			return bad()
 		}

@@ -17,6 +17,8 @@
   } from "./data";
   import LibrarySearch from "./LibrarySearch.svelte";
   import Library from "./Library.svelte";
+  import HomeGuide from "./HomeGuide.svelte";
+  import { homeOnly, guideMinutes } from "./homeMobility.js";
   import Modal from "./Modal.svelte";
   export let draft, templates, profile, video, close, submit, busy, error;
   let item = structuredClone(draft.body),
@@ -26,10 +28,11 @@
     template = draft.kind === "template",
     auto = true,
     problem = "";
-  $: canAdd = ["Strength","Tennis","Yoga","Stretch Session"].includes(item.kind)
+  $: canAdd = ["Strength","Tennis","Yoga","Stretch Session","Tai Chi","Step Mobility"].includes(item.kind)
   $: available = [...catalog, ...(profile.custom ?? [])].filter(
     e => fitsSession(e, item.kind) && !item.exercises.some(x => x.name === e.name)
   )
+  if (item.kind === "Yoga") item.option ??= ""
   let sessions = sessionsFor(item)
   $: total = duration(sessions)
   $: separate = item.kind === "Recovery" && !template && !draft.version && sessions.length > 1
@@ -52,6 +55,10 @@
     item={...item,title:item.kind,option:next.option,minutes:next.minutes,exercises:[]}
     delete item.recovery
     sessions = sessionsFor(item)
+  }
+  function useRoutine(guide) {
+    item.minutes = guideMinutes(guide);
+    item.exercises = guide.moves.map(([name, minutes]) => makeEx(name, 1, minutes, "min"));
   }
   function changeRecovery(index, option) {
     const row = sessions[index]
@@ -135,8 +142,13 @@
           {#each allowed as k}<option>{k}</option>{/each}
         </select>
       </label>
-      {#if variants[item.kind]}
-        <label>Location<select bind:value={item.option}>{#each variants[item.kind] as v}<option>{v}</option>{/each}</select></label>
+      {#if homeOnly(item.kind)}
+        <div class="stack"><small>Location</small>Home</div>
+      {:else if variants[item.kind]}
+        <label>Location<select bind:value={item.option}>
+          {#if item.kind==="Yoga"}<option value="">Not recorded</option>{/if}
+          {#each variants[item.kind] as v}<option>{v}</option>{/each}
+        </select></label>
       {/if}
       <label>
         Minutes<input
@@ -194,6 +206,7 @@
             activities
           </label>{/if}
       </div>{/if}
+    <HomeGuide activity={item} {useRoutine}/>
     <div class="row spread">
       {#if item.exercises.length || canAdd}<h3>Exercises</h3>{/if}
       {#if canAdd}<button type="button" class="green" on:click={() => (picker = true)}>

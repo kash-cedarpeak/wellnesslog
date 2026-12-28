@@ -421,3 +421,22 @@ func TestSleepLog(t *testing.T) {
 		}
 	}
 }
+
+func TestCategoryRestProfile(t *testing.T) {
+	b := obj{"name": "Test", "goal": 3.0, "unit": "kg", "rest": []any{}, "custom": []any{}}
+	if _, _, err := summary("profile", "me", b); err != nil {
+		t.Fatal("legacy profile rejected", err)
+	}
+	day := "2026-06-01"
+	b["restByCategory"] = obj{"Strength": []any{day}, "Cardio": []any{day}}
+	if _, _, err := summary("profile", "me", b); err != nil {
+		t.Fatal("independent rest days rejected", err)
+	}
+	for _, bad := range []any{nil, []any{}, obj{"Sleep": []any{day}}, obj{"Strength": day},
+		obj{"Cardio": []any{day, day}}, obj{"Strength": []any{"2026-02-30"}}} {
+		b["restByCategory"] = bad
+		if _, _, err := summary("profile", "me", b); err == nil {
+			t.Fatal("invalid rest data accepted", bad)
+		}
+	}
+}

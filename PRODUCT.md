@@ -4,22 +4,32 @@ WellnessLog brings exercise, classes, supplement checklists, meditation and shor
 
 ## Start with Home
 
-Choose a date in the week strip. Use **Plan activity** for a new session or the plus on an individual card to start in that category. Open the nine-dot menu to manage templates, browse both libraries or export data. The gear opens preferences.
+Choose a date in the week strip. Use **+** on an activity card to add an entry or start from a template. Open the nine-dot menu to manage templates, browse both libraries or export data. The gear opens preferences.
+
+Home starts with Sleep and Supplements, then Strength, Cardio, Mobility, Recovery, Journal and Meditation.
+
+Choose **+** on Strength or Cardio and turn on **Rest day** for the selected date. Empty cards stay unscheduled until you choose rest. You can rest from either category or both. Use the same switch to undo your choice. Adding a workout clears rest for that category only. Move or remove an existing session before marking its category as resting. The separate **Mark rest day** button still applies to the whole day. Rest markers are included in exports and do not count toward activity goals.
 
 | Card | What to record |
 | --- | --- |
 | Strength | Exercises, completed sets, weight, reps and form notes |
 | Supplements | A one-time list or a recurring schedule with up to five daily windows |
 | Cardio | Tennis, walks, runs, cycling and stair climbing |
-| Mobility | Pilates, yoga and stretching |
+| Mobility | Pilates, Yoga, Stretch, Tai Chi and Step Mobility. Choose Home or Class for Yoga. Tai Chi and Step Mobility are home only. |
 | Recovery | Normatec Legs, Normatec Hips, Venom Back, Cervical Neck Stretch, Sauna, Steam Room and Thai Massage |
 | Meditation | Start from the Home + button, choose a method and record duration and a short reflection |
 | Sleep | Hours slept and how the sleep felt, recorded on the date you woke up |
 | Journal | Multiple timestamped entries with autosave and a choice of Thoughts, Gratitude or Quote |
 
+Choose **Mobility → +** and pick **Step Mobility** for a 10-minute session. Use the bottom step and a handrail for step-ups. Reach with your free arm only after both feet are steady, and do lateral steps on level ground.
+
+**Tai Chi**, **Step Mobility**, **Yoga → Home** and **Stretch → Home** each have a guide in the planner and in the saved activity. Open the guide to read the movements. **Home Yoga** offers Standing, On your back and Hands and knees. **Home Stretch** offers Chair and standing, Legs and hips, and Back and shoulders. Each routine has five movements. The time includes short holds, side changes and rests.
+
+In an empty session, **Use 10-minute routine** adds timed exercises and sets the session to 10 minutes. Browsing a different routine leaves your checklist intact. When you reopen a saved session, the guide starts with the routine that matches the most movements. Search the Exercise library for **Home Yoga**, **Home Stretch** or **floor** to add movements individually.
+
 Strength, Cardio, Mobility and Recovery activities can have a local start time. Leave it blank for an unscheduled time. Templates, repeats and copies preserve it.
 
-Choose **Recovery → +** on Home or **+ → Recovery** in the general planner. Pick an activity and set its minutes. Use **Add another activity** to plan several at once. With a start time, each activity begins when the previous one ends. A start after midnight goes on the next date. Each activity has its own completion, duration and notes.
+Choose **Recovery → +** on Home. Pick an activity and set its minutes. Use **Add another activity** to plan several at once. With a start time, each activity begins when the previous one ends. A start after midnight goes on the next date. Each activity has its own completion, duration and notes.
 
 [View the Recovery picker](docs/media/recovery-picker.png) · [See a three-activity plan](docs/media/recovery-plan.png)
 

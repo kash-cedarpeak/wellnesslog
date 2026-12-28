@@ -63,3 +63,121 @@ test("template windows fit both narrow and wide viewports", async ({
     ).toBeLessThanOrEqual(width);
   }
 });
+
+test("Strength and Cardio rest independently on Home across saves and reloads", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const cards = page.locator(".fourGrid .bucket");
+  await expect(cards.locator("h2")).toHaveText([
+    "Sleep", "Supplements", "Strength", "Cardio", "Mobility", "Recovery", "Journal", "Meditation",
+  ]);
+  const strength = page.locator(".bucket0");
+  const cardio = page.locator(".bucket4");
+  const dialog = page.getByRole("dialog");
+  const toggle = async (name, checked) => {
+    await button("Plan " + name).click();
+    const rest = dialog.getByRole("switch", { name: name + " rest day" });
+    await expect(rest).toHaveAttribute("aria-checked", String(checked));
+    await rest.click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await expect(cardio).toContainText("Nothing scheduled");
+  await expect(cards.getByText("Rest day")).toHaveCount(0);
+  await button("Plan Cardio").click();
+  await expect(dialog.getByRole("switch")).not.toBeChecked();
+  await button("Close").click();
+  await expect(cardio).toContainText("Nothing scheduled");
+  await toggle("Strength", false);
+  await expect(strength.locator(".restStatus")).toBeVisible();
+  await expect(cardio).toContainText("Nothing scheduled");
+  await toggle("Cardio", false);
+  await page.reload();
+  await expect(cards.locator(".restStatus")).toHaveText(["Rest day", "Rest day"]);
+  await toggle("Strength", true);
+  await expect(strength).toContainText("Nothing scheduled");
+  await expect(cardio.locator(".restStatus")).toBeVisible();
+  await toggle("Strength", false);
+  await button("Plan Cardio").click();
+  await dialog.getByRole("button", {name:"Walking", exact:true}).click();
+  await button("Save activity").click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(cardio).toContainText("Walking");
+  await expect(cardio.locator(".restStatus")).toHaveCount(0);
+  await expect(strength.locator(".restStatus")).toBeVisible();
+  await button("Plan Cardio").click();
+  await expect(dialog.getByRole("switch")).toBeDisabled();
+  await button("Close").click();
+  await button("Plan Strength").click();
+  await dialog.getByRole("button", {name:"New strength session"}).click();
+  await expect(dialog.getByLabel("Title", {exact:true})).toBeVisible();
+});
+
+test("Home mobility guides survive saving without relabelling classes", async ({ page }) => {
+  await page.setViewportSize({width:390, height:844});
+  const button = name => page.getByRole("button", {name, exact:true});
+  const modal = page.getByRole("dialog");
+  const location = modal.getByRole("combobox", {name:"Location"});
+  const card = page.locator(".bucket1");
+  await page.goto("/");
+  for (const activity of ["Yoga", "Tai Chi", "Step Mobility", "Stretch"]) {
+    await button("Plan Mobility").click();
+    await modal.getByRole("button", {name:activity, exact:true}).click();
+    const guide = modal.locator(".homeGuide");
+    if (activity === "Yoga" || activity === "Stretch") {
+      if (activity === "Yoga") await expect(location).toHaveValue("Home");
+      await location.selectOption(activity === "Yoga" ? "Class" : "Stretch Zone");
+      await expect(guide).toHaveCount(0);
+      await location.selectOption("Home");
+    } else {
+      await expect(location).toHaveCount(0);
+      await expect(modal).toContainText("Home");
+    }
+    await guide.locator("summary").click();
+    await expect(guide.locator("li")).toHaveCount(5);
+    const routine = guide.getByRole("combobox", {name:"Routine"});
+    const floors = {
+      Yoga: [["Hands and knees", "Thread the needle"], ["On your back", "Happy baby"]],
+      Stretch: [["Legs and hips", "Figure-four stretch"], ["Back and shoulders", "Side-lying open book"]],
+    }[activity];
+    if (floors) {
+      await expect(routine.locator("option")).toHaveCount(3);
+      for (const [label, move] of floors) {
+        await routine.selectOption(label);
+        await expect(guide.locator("li")).toHaveCount(5);
+        await expect(guide).toContainText(move);
+      }
+      await button("Use 10-minute routine").click();
+      await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
+      await expect(modal.locator(".editMove")).toHaveCount(5);
+      await routine.selectOption(floors[0][0]);
+      await expect(guide).toContainText(floors[0][1]);
+      await expect(guide.getByRole("button")).toHaveCount(0);
+    } else {
+      await expect(routine).toHaveCount(0);
+    }
+    if (activity === "Step Mobility") {
+      await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
+      await expect(guide).toContainText("overhead reach");
+      await expect(guide).toContainText("Lateral steps");
+      await button("Use 10-minute routine").click();
+      await expect(modal.locator(".editMove")).toHaveCount(5);
+    }
+    await button("Save activity").click();
+    await expect(modal).toHaveCount(0);
+    await page.reload();
+    await card.getByRole("button", {name:activity, exact:true}).click();
+    await guide.locator("summary").click();
+    await expect(guide.locator("li")).toHaveCount(5);
+    if (activity === "Yoga" || activity === "Stretch") await expect(location).toHaveValue("Home");
+    else await expect(location).toHaveCount(0);
+    if (floors) {
+      await expect(routine).toHaveValue(floors[1][0]);
+      await expect(guide).toContainText(floors[1][1]);
+      await expect(modal.locator(".exerciseLog")).toHaveCount(5);
+    }
+    if (activity === "Step Mobility") await expect(modal.locator(".exerciseLog")).toHaveCount(5);
+    await button("Close").click();
+  }
+});

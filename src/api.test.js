@@ -391,7 +391,7 @@ test("Recovery history moves out of Mobility without changing a single record or
   const grouped = {...single, recovery:[{option:single.option, minutes:20}, {option:"Venom Back", minutes:10}], minutes:30}
   const before = structuredClone([single, grouped])
   for (const body of [single, grouped]) assert.equal(labels[category(body)], "Recovery")
-  assert.deepEqual(mobility, ["Pilates", "Yoga", "Stretch Session"])
+  assert.deepEqual(mobility, ["Pilates", "Yoga", "Stretch Session", "Tai Chi", "Step Mobility"])
   for (const kind of [...mobility, "Stretch Zone", "Mobility"]) assert.equal(labels[category({kind})], "Mobility")
   assert.equal(recoveryLabel(grouped), "2 sessions")
   assert.deepEqual([single, grouped], before)
@@ -440,3 +440,142 @@ test("sleep is a separate observation, including in backups, never a workout", (
     assert.throws(() => planImport({...db, wellness:[{...sleep,...invalid}]}, []))
   }
 })
+
+import { homeOrder, toggleCategoryRest, clearWorkoutRest } from "./categories.js";
+import { addSession, copyWeek } from "./data.js";
+import { fresh } from "./six.js";
+
+test("Home order is independent of the stored category IDs", () => {
+  assert.deepEqual(homeOrder.map(c => labels[c]), [
+    "Sleep", "Supplements", "Strength", "Cardio", "Mobility", "Recovery", "Journal", "Meditation",
+  ]);
+});
+
+test("rest days stay independent across categories, workout copies and repeats", () => {
+  const day = "2026-06-01", next = "2026-06-08";
+  const original = { rest: [next], sessions: [] };
+  const strength = toggleCategoryRest(original, "Strength", day);
+  const both = toggleCategoryRest(strength, "Cardio", day);
+  assert.deepEqual(toggleCategoryRest(both, "Cardio", day).restByCategory.Cardio, []);
+  assert.deepEqual(strength.restByCategory, { Strength: [day] });
+  assert.equal(clearWorkoutRest(both, [{ kind: "Yoga", date: day }]), both);
+  const scheduledRun = addSession(both, scheduled(fresh("Running"), day), 1, day);
+  assert.deepEqual(scheduledRun.restByCategory, { Strength: [day], Cardio: [] });
+  assert.deepEqual(scheduledRun.rest, []);
+  assert.deepEqual(original, { rest: [next], sessions: [] });
+  const [copied] = copyWeek({ ...scheduledRun, sessions: scheduledRun.sessions.slice(0, 1) }, day, day);
+  assert.deepEqual(copied.restByCategory.Strength, [day, next]);
+  assert.deepEqual(clearWorkoutRest(copied, [{kind:"Strength", date:next}]).restByCategory.Strength, [day]);
+});
+
+test("category rest survives JSON restore and CSV export without becoming an activity", () => {
+  const day = "2026-06-01";
+  const initial = { ...starter(day), rest: [], sessions: [] };
+  const db = toggleCategoryRest(initial, "Cardio", day);
+  const restored = unpack(planImport(db, []));
+  assert.deepEqual(restored.restByCategory, { Cardio: [day] });
+  assert.equal(restored.sessions.length, 0);
+  assert.match(csv(restored), /2026-06-01.*Cardio rest day/);
+  assert.ok(validDb(initial));
+  for (const restByCategory of [null, [], {Sleep:[day]}, {Strength:[day, day]}, {Cardio:["2026-02-30"]}]) {
+    assert.equal(validDb({ ...db, restByCategory }), false);
+  }
+  assert.equal(validDb({ ...db, sessions: [scheduled(fresh("Walking"), day)] }), false);
+  assert.ok(validDb({ ...db, sessions: [scheduled(fresh("Strength"), day)] }));
+});
+
+test("home Yoga and Tai Chi keep their location, mobility totals and legacy Yoga history", () => {
+  const day = "2026-06-01";
+  const home = scheduled(fresh("Yoga"), day);
+  const taiChi = scheduled(fresh("Tai Chi"), day);
+  const legacy = { ...scheduled(fresh("Yoga"), day), option: "" };
+  const inClass = duplicate({ ...home, option: "Class" }, day);
+  const db = { ...starter(day), rest: [], sessions: [home, taiChi, legacy, inClass] };
+  const restored = unpack(planImport(db, []));
+  assert.deepEqual(restored.sessions.map(s => s.option), ["Home", "Home", "", "Class"]);
+  assert.equal(restored.sessions[1].kind, "Tai Chi");
+  const week = dates(day);
+  const byKind = { Yoga: { count: 1, minutes: 60 }, "Tai Chi": { count: 1, minutes: 30 }, "Step Mobility": { count: 1, minutes: 10 } };
+  const totals = chartBuckets([{day: week[0], byKind}], week, 1, "minutes");
+  assert.deepEqual(totals[0].parts, [{ id: category(home), value: 100 }]);
+  assert.match(csv(restored), /Tai Chi/);
+});
+
+import { guideMinutes, homeGuides, homeGuideFor, homeMobilityExercises, homeRoutines, routineFor } from "./homeMobility.js";
+import { fitsSession, kindOf, variants } from "./six.js";
+import { makeEx } from "./data.js";
+
+test("home references are complete, searchable and assigned to their own activity", () => {
+  assert.deepEqual(Object.keys(homeGuides).sort(), ["Step Mobility", "Stretch Session", "Tai Chi", "Yoga"]);
+  for (const [kind, guide] of Object.entries(homeGuides)) {
+    assert.equal(guideMinutes(guide), 10);
+    assert.equal(homeGuideFor({kind, option:"Home"}), guide);
+    assert.equal(new URL(guide.link).protocol, "https:");
+  }
+  assert.equal(homeGuideFor({kind:"Yoga", option:"Class"}), null);
+  assert.equal(homeGuideFor({kind:"Yoga"}), null);
+  assert.equal(homeGuideFor(fresh("Stretch Session")), null);
+  assert.equal(homeGuideFor(fresh("Pilates")), null);
+  for (const exercise of homeMobilityExercises) {
+    const {name, homeKind} = exercise;
+    assert.equal(catalog.filter(e => e.name === name).length, 1, name);
+    assert.ok(exercise.home && exercise.cue && exercise.keywords.includes("Mobility"));
+    assert.equal(kindOf(exercise), homeKind);
+    assert.equal(labels[category({kind:homeKind})], "Mobility");
+    assert.ok(fitsSession(exercise, homeKind));
+    assert.ok(!fitsSession(exercise, "Strength"));
+    const item = makeEx(name);
+    assert.equal(item.mode, "min");
+    assert.deepEqual(item.sets, [{qty:exercise.minutes, weight:"", done:false}]);
+  }
+});
+
+test("home floor routines stay separate and reopen with the saved movements", () => {
+  const day = "2026-06-02";
+  assert.equal(homeMobilityExercises.length, 40);
+  for (const kind of ["Yoga", "Stretch Session"]) {
+    const plan = { ...fresh(kind), option:"Home" };
+    const choices = homeRoutines[kind];
+    assert.equal(choices.length, 3);
+    assert.equal(routineFor(plan), homeGuides[kind]);
+    assert.equal(routineFor({ ...plan, option:"Class" }), null);
+    assert.equal(homeMobilityExercises.filter(e => e.homeKind === kind).length, 15);
+    for (const routine of choices.slice(1)) {
+      assert.equal(guideMinutes(routine), 10);
+      assert.equal(routine.moves.length, 5);
+      assert.equal(new URL(routine.link).protocol, "https:");
+      const exercises = routine.moves.map(([name]) => makeEx(name));
+      for (const {name} of exercises) {
+        const entry = catalog.find(e => e.name === name);
+        assert.equal(entry.group, homeGuides[kind].title);
+        assert.ok(entry.keywords.includes("floor"));
+      }
+      const session = scheduled({ ...plan, minutes:10, exercises }, day);
+      const restored = unpack(planImport({ ...starter(day), rest:[], sessions:[session] }, []));
+      assert.deepEqual(restored.sessions, [session]);
+      assert.equal(routineFor(restored.sessions[0]), routine);
+      const first = makeEx(choices[0].moves[0][0]);
+      assert.equal(routineFor({ ...plan, exercises:[first, ...exercises.slice(1)] }), routine);
+      assert.equal(routineFor({ ...plan, exercises:[first, exercises[0]] }), choices[0]);
+    }
+  }
+});
+
+test("Step Mobility and Tai Chi are home only and timed checklists survive backup", () => {
+  const day = "2026-06-01";
+  for (const kind of ["Step Mobility", "Tai Chi"]) {
+    assert.deepEqual(variants[kind], ["Home"]);
+    const plan = fresh(kind);
+    assert.equal(plan.option, "Home");
+    if (kind === "Step Mobility") assert.equal(plan.minutes, 10);
+    const guide = homeGuideFor(plan);
+    const exercises = guide.moves.map(([name]) => makeEx(name));
+    const session = scheduled({ ...plan, exercises, minutes:guideMinutes(guide) }, day);
+    session.exercises[1].sets[0].done = true;
+    const restored = unpack(planImport({ ...starter(day), rest:[], sessions:[session] }, []));
+    assert.deepEqual(restored.sessions, [session]);
+    assert.equal(duplicate(session, day).option, "Home");
+    assert.equal(duplicate(session, day).exercises[1].sets[0].done, false);
+    assert.ok(csv(restored).includes(kind));
+  }
+});
