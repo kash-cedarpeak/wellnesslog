@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { catalog, starter, dateKey, dates, validDb } from "./data.js";
-import { supplements, supplementPlan, intakeMatches, matchesSupplement } from "./guide.js";
+import { supplements, supplementPlan, supplementSummary, intakeMatches, matchesSupplement } from "./guide.js";
 import { amazonLink, brandSuggestions } from "./brands.js";
 import { exerciseSource, exercisePlayer, sources } from "./sources.js";
 import { duplicate, journalOption, journalOptions, journalLog } from "./six.js";
@@ -303,6 +303,35 @@ test("supplement suggestions cover the guide with distinct, direct Amazon US pro
   for (const bad of [null, "", "B123456789?tag=ad", "../redirect", "https://example.org/"]) {
     assert.equal(amazonLink(bad), null);
   }
+});
+
+test("Home counts distinct supplements separately from scheduled and taken intakes", () => {
+  const items = [
+    { name: "Vitamin C 250 mg · Example", amount: "2 capsules", done: true },
+    { name: "Vitamin C 1 g · Other", done: false },
+    { name: "Lutein + Zeaxanthin", done: false },
+    { name: "Lucetin + Zeaxanthin", done: true },
+    { name: "Custom blend", done: false },
+    { name: " custom   BLEND ", done: true },
+    { name: "Different blend", done: false },
+  ];
+  assert.deepEqual(supplementSummary(items), { unique: 4, scheduled: 7, taken: 3 });
+  items[1].done = true;
+  assert.deepEqual(supplementSummary(items), { unique: 4, scheduled: 7, taken: 4 });
+  assert.deepEqual(supplementSummary([]), { unique: 0, scheduled: 0, taken: 0 });
+});
+
+test("Home uses the selected day's remaining windows and separate entries", () => {
+  const day = "2026-01-01";
+  const plan = { ...defaultSchedule(day), repeat: "Daily" };
+  plan.groups[0].items = [{ name: "Vitamin C" }];
+  plan.groups[1].items = [{ name: "Vitamin C" }, { name: "Lysine" }];
+  const [first, second] = withSchedule([], plan, day, day);
+  first.body.skipped = true;
+  second.body.items[0].done = true;
+  const extra = { id: "extra", body: { type: "Supplement", title: "Extra", date: day, items: [{ name: "Lysine" }] } };
+  const rows = withSchedule([first, second, extra], plan, day, day);
+  assert.deepEqual(supplementSummary(rows.flatMap(r => r.body.items)), { unique: 2, scheduled: 3, taken: 1 });
 });
 
 test("library and intake logs match saved ingredient labels without changing the plan", () => {

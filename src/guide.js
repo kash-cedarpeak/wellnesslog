@@ -1238,6 +1238,19 @@ export function matchesSupplement(supplement, name) {
   return byName.get(ingredient(name))?.name === supplement.name;
 }
 
+// Count each check-off once, even when a serving contains several pills.
+// Use the library identity for aliases and keep custom names distinct.
+export function supplementSummary(items) {
+  const unique = new Set();
+  let taken = 0;
+  for (const item of items) {
+    const name = (item.name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+    unique.add(byName.get(ingredient(name)) ?? (name || item));
+    if (item.done) taken++;
+  }
+  return { unique: unique.size, scheduled: items.length, taken };
+}
+
 export function supplementPlan(daily) {
   const groups = daily?.repeat === "Paused" ? [] : daily?.groups ?? [];
   const windows = groups.map(group => new Set(group.items.map(item => byName.get(ingredient(item.name)))));

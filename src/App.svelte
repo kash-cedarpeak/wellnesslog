@@ -68,7 +68,7 @@
 
   $: supplements = supplementPlan(profile?.daily);
   import BrandSuggestions from "./BrandSuggestions.svelte";
-  import {supplementPlan,topics, matchesSupplement, intakeMatches} from "./guide"; let topic="";
+  import {supplementPlan, supplementSummary, topics, matchesSupplement, intakeMatches} from "./guide"; let topic="";
   const palette=["#c4a4ff","#76caff","#ff909c","#bcdf73","#ffbe78","#68dfc8","#9faeff","#f3a4dd","#f6d762","#bac8d6"]
   function paint(tag){return palette[topics.indexOf(tag)]||"var(--accent)"}
   async function filterFunction(tag){
@@ -196,9 +196,6 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   let detail=null, scope="All items", opened="",tab=-1,logRows=[]
   const tabs=["Workouts","Wellness Activities","Journal Entries","Supplement Intake"]
   $: records=logRows.filter(r=>r.body.date===day&&intakeMatches(r.body,query))
-  $: portions=entriesToday.filter(r=>r.body.type==='Supplement')
-  $: checks=portions.flatMap(r=>r.body.items||[{done:finished(r)}])
-  $: plansToday=entriesToday.filter(r=>r.body.type!=='Supplement')
   $: document.documentElement.dataset.theme=(page===8&&settings?settings.theme:profile?.theme)||"dark"
   let expanded = "",
     logDay = "",
@@ -985,8 +982,19 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {:else if c===recoveryCategory && rr.length}
     {@const done=rr.filter(finished)}
     <small>{done.length} of {rr.length} complete · {done.reduce((m,r)=>m+r.body.minutes,0)} / {totalMin} min</small>
+  {:else if c===3}
+    {@const summary=supplementSummary(rr.flatMap(r=>r.body.items ?? [{name:r.body.text, done:finished(r)}]))}
+    {#if summary.scheduled}
+      <small class="intakeSummary">
+        {summary.unique} unique {summary.unique===1?'supplement':'supplements'} <span class="divider">·</span>
+        <span class="scheduled">{summary.scheduled} scheduled {summary.scheduled===1?'intake':'intakes'}</span>
+        <strong>{summary.taken} of {summary.scheduled} taken</strong>
+      </small>
+    {:else}
+      <small>Nothing scheduled</small>
+    {/if}
   {:else}
-  <small>{c===2&&!rr.length&&day<=today?'A space for your thoughts':!rr.length?'Nothing scheduled' :c===3?checks.filter(i=>i.done).length+' of '+checks.length+' taken':c===2?rr.length+(rr.length===1?' entry':' entries'):totalMin+' min · '+rr.filter(finished).length+' of '+rr.length+' complete'}</small>
+  <small>{c===2&&!rr.length&&day<=today?'A space for your thoughts':!rr.length?'Nothing scheduled':c===2?rr.length+(rr.length===1?' entry':' entries'):totalMin+' min · '+rr.filter(finished).length+' of '+rr.length+' complete'}</small>
   {/if}
   <div class="pills">
    {#if c===sleepCategory && ouraNight}
