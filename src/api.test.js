@@ -440,3 +440,46 @@ test("sleep is a separate observation, including in backups, never a workout", (
     assert.throws(() => planImport({...db, wellness:[{...sleep,...invalid}]}, []))
   }
 })
+
+import { homeOrder, toggleCategoryRest, clearWorkoutRest } from "./categories.js";
+import { addSession, copyWeek } from "./data.js";
+import { fresh } from "./six.js";
+
+test("Home order is independent of the stored category IDs", () => {
+  assert.deepEqual(homeOrder.map(c => labels[c]), [
+    "Sleep", "Supplements", "Strength", "Cardio", "Mobility", "Recovery", "Journal", "Meditation",
+  ]);
+});
+
+test("rest days stay independent across categories, workout copies and repeats", () => {
+  const day = "2026-06-01", next = "2026-06-08";
+  const original = { rest: [next], sessions: [] };
+  const strength = toggleCategoryRest(original, "Strength", day);
+  const both = toggleCategoryRest(strength, "Cardio", day);
+  assert.deepEqual(toggleCategoryRest(both, "Cardio", day).restByCategory.Cardio, []);
+  assert.deepEqual(strength.restByCategory, { Strength: [day] });
+  assert.equal(clearWorkoutRest(both, [{ kind: "Yoga", date: day }]), both);
+  const scheduledRun = addSession(both, scheduled(fresh("Running"), day), 1, day);
+  assert.deepEqual(scheduledRun.restByCategory, { Strength: [day], Cardio: [] });
+  assert.deepEqual(scheduledRun.rest, []);
+  assert.deepEqual(original, { rest: [next], sessions: [] });
+  const [copied] = copyWeek({ ...scheduledRun, sessions: scheduledRun.sessions.slice(0, 1) }, day, day);
+  assert.deepEqual(copied.restByCategory.Strength, [day, next]);
+  assert.deepEqual(clearWorkoutRest(copied, [{kind:"Strength", date:next}]).restByCategory.Strength, [day]);
+});
+
+test("category rest survives JSON restore and CSV export without becoming an activity", () => {
+  const day = "2026-06-01";
+  const initial = { ...starter(day), rest: [], sessions: [] };
+  const db = toggleCategoryRest(initial, "Cardio", day);
+  const restored = unpack(planImport(db, []));
+  assert.deepEqual(restored.restByCategory, { Cardio: [day] });
+  assert.equal(restored.sessions.length, 0);
+  assert.match(csv(restored), /2026-06-01.*Cardio rest day/);
+  assert.ok(validDb(initial));
+  for (const restByCategory of [null, [], {Sleep:[day]}, {Strength:[day, day]}, {Cardio:["2026-02-30"]}]) {
+    assert.equal(validDb({ ...db, restByCategory }), false);
+  }
+  assert.equal(validDb({ ...db, sessions: [scheduled(fresh("Walking"), day)] }), false);
+  assert.ok(validDb({ ...db, sessions: [scheduled(fresh("Strength"), day)] }));
+});

@@ -63,3 +63,53 @@ test("template windows fit both narrow and wide viewports", async ({
     ).toBeLessThanOrEqual(width);
   }
 });
+
+test("Strength and Cardio rest independently on Home across saves and reloads", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const cards = page.locator(".fourGrid .bucket");
+  await expect(cards.locator("h2")).toHaveText([
+    "Sleep", "Supplements", "Strength", "Cardio", "Mobility", "Recovery", "Journal", "Meditation",
+  ]);
+  const strength = page.locator(".bucket0");
+  const cardio = page.locator(".bucket4");
+  const dialog = page.getByRole("dialog");
+  const toggle = async (name, checked) => {
+    await button("Plan " + name).click();
+    const rest = dialog.getByRole("switch", { name: name + " rest day" });
+    await expect(rest).toHaveAttribute("aria-checked", String(checked));
+    await rest.click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await expect(cardio).toContainText("Nothing scheduled");
+  await expect(cards.getByText("Rest day")).toHaveCount(0);
+  await button("Plan Cardio").click();
+  await expect(dialog.getByRole("switch")).not.toBeChecked();
+  await button("Close").click();
+  await expect(cardio).toContainText("Nothing scheduled");
+  await toggle("Strength", false);
+  await expect(strength.locator(".restStatus")).toBeVisible();
+  await expect(cardio).toContainText("Nothing scheduled");
+  await toggle("Cardio", false);
+  await page.reload();
+  await expect(cards.locator(".restStatus")).toHaveText(["Rest day", "Rest day"]);
+  await toggle("Strength", true);
+  await expect(strength).toContainText("Nothing scheduled");
+  await expect(cardio.locator(".restStatus")).toBeVisible();
+  await toggle("Strength", false);
+  await button("Plan Cardio").click();
+  await dialog.getByRole("button", {name:"Walking", exact:true}).click();
+  await button("Save activity").click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(cardio).toContainText("Walking");
+  await expect(cardio.locator(".restStatus")).toHaveCount(0);
+  await expect(strength.locator(".restStatus")).toBeVisible();
+  await button("Plan Cardio").click();
+  await expect(dialog.getByRole("switch")).toBeDisabled();
+  await button("Close").click();
+  await button("Plan Strength").click();
+  await dialog.getByRole("button", {name:"New strength session"}).click();
+  await expect(dialog.getByLabel("Title", {exact:true})).toBeVisible();
+});

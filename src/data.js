@@ -1,4 +1,5 @@
 import {validPlan as validSchedule, recoverySummary} from "./recovery.js"
+import { category, labels, restCategories, clearWorkoutRest, toggleCategoryRest } from "./categories.js"
 export const uid = () =>
   globalThis.crypto?.randomUUID?.() ||
   Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -645,8 +646,7 @@ export function addSession(
       ),
     );
   return {
-    ...db,
-    rest: db.rest.filter((d) => !instances.some((s) => s.date === d)),
+    ...clearWorkoutRest(db, instances),
     sessions: [...db.sessions.filter((s) => s.id !== session.id), ...instances],
   };
 }
@@ -662,10 +662,17 @@ export function copyWeek(db, key, today = dateKey()) {
       out.rest.push(to);
       count++;
     }
+    for (const name of restCategories) {
+      const days = db.restByCategory?.[name];
+      if (days?.includes(from) && !days.includes(to)) {
+        out = toggleCategoryRest(out, name, to);
+        count++;
+      }
+    }
     if (rows.length) {
-      out.sessions.push(
-        ...rows.map((s) => completePast(scheduled(s, to), today)),
-      );
+      const copies = rows.map((s) => completePast(scheduled(s, to), today));
+      out = clearWorkoutRest(out, copies);
+      out.sessions.push(...copies);
       count++;
     }
   }
@@ -820,6 +827,7 @@ export function validDb(db) {
           (s.durationOverride == null || num(s.durationOverride, 1, 1440)),
       ) &&
       new Set(db.sessions.map((s) => s.id)).size === db.sessions.length &&
+      (db.restByCategory === undefined || validCategoryRest(db)) &&
       Array.isArray(db.rest) &&
       db.rest.every(
         (d) => validDate(d) && !db.sessions.some((s) => s.date === d),
@@ -828,6 +836,15 @@ export function validDb(db) {
   } catch {
     return false;
   }
+}
+function validCategoryRest({ restByCategory, sessions }) {
+  if (!restByCategory || typeof restByCategory !== "object" || Array.isArray(restByCategory)) return false;
+  return Object.entries(restByCategory).every(([name, dates]) => {
+    if (!restCategories.includes(name) || !Array.isArray(dates)) return false;
+    const marked = new Set(dates);
+    return marked.size === dates.length && dates.every(validDate) &&
+      !sessions.some(s => marked.has(s.date) && labels[category(s)] === name);
+  });
 }
 export const backup = (db) => JSON.stringify(db, null, 2);
 export function csv(db) {
@@ -903,6 +920,9 @@ export function csv(db) {
     }
   }
   for (const d of db.rest) rows.push([d, "Rest day", "", "rest"]);
+  for (const name of restCategories) {
+    for (const d of db.restByCategory?.[name] ?? []) rows.push([d, name + " rest day", "", "rest"]);
+  }
   return rows
     .map((row) =>
       row

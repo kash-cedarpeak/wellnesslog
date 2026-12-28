@@ -4,7 +4,11 @@ WellnessLog brings exercise, classes, supplement checklists, meditation and shor
 
 ## Start with Home
 
-Choose a date in the week strip. Use **Plan activity** for a new session or the plus on an individual card to start in that category. Open the nine-dot menu to manage templates, browse both libraries or export data. The gear opens preferences.
+Choose a date in the week strip. Use **+** on an activity card to add an entry or start from a template. Open the nine-dot menu to manage templates, browse both libraries or export data. The gear opens preferences.
+
+Home starts with Sleep and Supplements, then Strength, Cardio, Mobility, Recovery, Journal and Meditation.
+
+Choose **+** on Strength or Cardio and turn on **Rest day** for the selected date. Empty cards stay unscheduled until you choose rest. You can rest from either category or both. Use the same switch to undo your choice. Adding a workout clears rest for that category only. Move or remove an existing session before marking its category as resting. The separate **Mark rest day** button still applies to the whole day. Rest markers are included in exports and do not count toward activity goals.
 
 | Card | What to record |
 | --- | --- |
@@ -19,7 +23,7 @@ Choose a date in the week strip. Use **Plan activity** for a new session or the 
 
 Strength, Cardio, Mobility and Recovery activities can have a local start time. Leave it blank for an unscheduled time. Templates, repeats and copies preserve it.
 
-Choose **Recovery → +** on Home or **+ → Recovery** in the general planner. Pick an activity and set its minutes. Use **Add another activity** to plan several at once. With a start time, each activity begins when the previous one ends. A start after midnight goes on the next date. Each activity has its own completion, duration and notes.
+Choose **Recovery → +** on Home. Pick an activity and set its minutes. Use **Add another activity** to plan several at once. With a start time, each activity begins when the previous one ends. A start after midnight goes on the next date. Each activity has its own completion, duration and notes.
 
 [View the Recovery picker](docs/media/recovery-picker.png) · [See a three-activity plan](docs/media/recovery-plan.png)
 

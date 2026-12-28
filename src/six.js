@@ -1,7 +1,7 @@
+import { cardio, category, labels } from './categories.js'
+export { cardio, mobility, labels, category, recoveryCategory, sleepCategory } from './categories.js'
 import {uid,scheduled,shift} from './data.js'
 import {recoveryOptions, recoveryMinutes, recoveryName, startAt} from './recovery.js'
-export const cardio=['Tennis','Walking','Running','Cycling','Stair Climber']
-export const mobility=['Pilates','Yoga','Stretch Session']
 export const journalOptions = ["Thoughts", "Gratitude", "Quote"]
 export function journalOption(entry) {
   return journalOptions.includes(entry?.option) ? entry.option : journalOptions[0]
@@ -18,11 +18,7 @@ export function journalLog(entry) {
     text: entry.text || entry.notes || "",
   }
 }
-export const labels=['Strength','Mobility','Journal','Supplements','Cardio','Meditation','Recovery','Sleep']
 export const variants={'Stretch Session':['Stretch Zone','Home'],Pilates:['LifeTime'],Meditation:['Self Guided','Meditation App'],Recovery:recoveryOptions}
-export const recoveryCategory = labels.indexOf('Recovery')
-export const sleepCategory = labels.indexOf('Sleep')
-export const category=b=>b.type==='Sleep'?sleepCategory:b.kind==='Recovery'?recoveryCategory:b.type==='Journal'?2:b.type==='Supplement'?3:b.type==='Meditation'?5:cardio.includes(b.kind)||b.kind==='Cardio'?4:mobility.includes(b.kind)||['Mobility','Warm-up','Stretch Zone'].includes(b.kind)?1:0
 export const kindOf=e=>e.group==='Cardio'?(cardio.includes(e.name)?e.name:'Cardio'):e.group==='Tennis'?'Tennis':e.group==='Recovery'?'Recovery':['Warm-up','Mobility'].includes(e.group)?'Stretch Session':'Strength'
 // An exercise's standalone activity does not limit which sessions can include it.
 const stretchLunges = new Set(["Lateral Lunge", "Reverse Lunge with Twist", "Runner’s Lunge"])

@@ -41,6 +41,7 @@
   import CopyDay from "./CopyDay.svelte"
   import TemplateLane from "./TemplateLane.svelte"
   import Daily from "./Daily.svelte"
+  import { homeOrder, restCategories, toggleCategoryRest, clearWorkoutRest } from "./categories.js"
   import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,sleepCategory,journalOption,journalLog,templateLanes} from "./six"
   const order=[0,4,1,recoveryCategory,5,sleepCategory,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf,BedDouble]
   const hints=['Weights and bodyweight','Pilates, yoga and stretch','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App','Compression, heat, steam and massage','Hours slept and how it felt']
@@ -53,7 +54,6 @@
   function planInCard(c){
     if(c===sleepCategory) return logSleep()
     if((c===2 || c===5) && !routines.some(r=>category(r)===c)) return beginWell(c===2 ? "Journal" : "Meditation")
-    if(c===0){create(false,fresh('Strength'));return}
     chooseCategory(c)
     directPick=true
   }
@@ -589,20 +589,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     error = "";
     try {
       const first = rows[0];
-      if (
-        first?.kind === "activity" &&
-        first.body &&
-        rows.some((r) => profile.rest.includes(r.body.date))
-      ) {
-        rows.push({
-          ...key(base),
-          body: {
-            ...profile,
-            rest: profile.rest.filter(
-              (d) => !rows.some((r) => r.body.date === d),
-            ),
-          },
-        });
+      if (!rows.some(r => r.kind === "profile")) {
+        const activities = rows.filter(r => r.kind === "activity" && r.body).map(r => r.body);
+        const updated = clearWorkoutRest(profile, activities);
+        if (updated !== profile) rows.push({ ...key(base), body: updated });
       }
       await save(rows);
       close();
@@ -938,8 +928,11 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         {/if}
       </div>
 <div class="fourGrid">
- {#each order as c}
+ {#each homeOrder as c}
  {@const rr=entriesToday.filter(r=>category(r.body)===c)}
+ {@const canRest=!rr.length && restCategories.includes(labels[c])}
+ {@const wholeRest=canRest && !selected.length && profile.rest.includes(day)}
+ {@const resting=canRest && profile.restByCategory?.[labels[c]]?.includes(day)}
  {@const totalMin=rr.reduce((m,r)=>m+(r.body.minutes||0),0)}
  {@const action = c===sleepCategory ? 'Log sleep' : c===2 ? (day<=today ? 'Add journal entry' : 'Plan journal entry') : c===5 ? 'Add meditation' : 'Plan '+labels[c]}
  <section class={'bucket bucket'+c}>
@@ -979,6 +972,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         {ouraView.sleepReadable ? "No Oura sleep for this day" : "Oura sleep unavailable"}
       {:else}How did you sleep?{/if}
     </small>
+  {:else if wholeRest || resting}
+    <small class="restStatus"><Moon/>{wholeRest ? "Full rest day" : "Rest day"}</small>
   {:else if c===recoveryCategory && rr.length}
     {@const done=rr.filter(finished)}
     <small>{done.length} of {rr.length} complete · {done.reduce((m,r)=>m+r.body.minutes,0)} / {totalMin} min</small>
@@ -1370,6 +1365,21 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {:else if show==='pick'}
    <Modal title={labels[which]} close={()=>directPick?close():choosePlan(pickTemplate)}>
     <div class="stack">
+    {#if directPick && restCategories.includes(labels[which])}
+      {@const hasWorkout=selected.some(r=>category(r.body)===which)}
+      {@const allDay=!selected.length && profile.rest.includes(day)}
+      {@const marked=allDay || !!profile.restByCategory?.[labels[which]]?.includes(day)}
+      <button type="button" role="switch" class="choice restSwitch"
+        aria-label={labels[which]+' rest day'} aria-checked={marked && !hasWorkout}
+        aria-describedby="restHint" disabled={busy || hasWorkout || allDay}
+        on:click={()=>submit([{...key(base),body:toggleCategoryRest(profile,labels[which],day)}])}>
+        <Moon/>
+        <span>Rest day<small id="restHint">{hasWorkout
+          ? 'Move or remove the workout first.'
+          : allDay ? 'Remove the full rest day on Home first.' : fmt(day)}</small></span>
+        <span class="restTrack" aria-hidden="true"></span>
+      </button>
+    {/if}
     {#if which===3}
       <button class="choice" on:click={()=>openDaily()}><Pill/><span>Daily supplements<small>Five windows · {profile.daily.repeat}</small></span><ChevronRight/></button>
       <button class="choice" on:click={()=>beginWell('Supplement',null,pickTemplate)}><Plus/>Separate supplement list</button>
