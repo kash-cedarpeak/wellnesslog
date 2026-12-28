@@ -4,7 +4,7 @@
 
 On the day you wake up, tap an answer to **How rested do you feel?** under Sleep. From 5 pm on your device, **How did today feel?** opens under Journal. Either question is available all day. Tap the collapsed label to answer outside its usual time. A stressful day offers one optional context choice. Tap a saved answer to change or clear it, including when viewing a past day. Missing answers never cost you a streak.
 
-Open **View report** underneath Today for daily insights and streaks. You can also open it on a past day. The report uses that date as its cutoff. Check-ins are your own observations, separate from physiological readings.
+The bar under **Today** previews up to three lines from the selected day. Tap anywhere on it, including the arrow, to see the full text, daily insights and streaks. The preview uses only information already loaded, omits free text and product names, and makes no additional requests. You can also open it on a past day. The report uses that date as its cutoff. Check-ins are your own observations, separate from physiological readings.
 
 ## Understand the comparisons
 

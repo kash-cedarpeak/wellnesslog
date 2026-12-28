@@ -10,10 +10,11 @@
   import { fmt } from "./data.js";
   import { duration } from "./oura.js";
   import { sleepDuration } from "./sleep.js";
-  import { eventTime, reportFor } from "./dayReport.js";
+  import { eventTime, reportFor, reportBrief } from "./dayReport.js";
   let { day, today, profile, checkIn, entries, finished, link, active, open, close } = $props();
 
   const report = $derived(reportFor(day, entries, finished, link));
+  const brief = $derived(profile && reportBrief(report, entries, finished, checkIn, today));
   const { daily, avg, readiness, steps, done, total } = $derived(report);
   const withMetrics = $derived(
     report.linked && !!(link.expanded || link.metrics?.length || report.night),
@@ -40,33 +41,38 @@
 {#if profile || total || withMetrics || active}
   <button class={["reportBar", { withMetrics }]} type="button" onclick={open} aria-haspopup="dialog">
     <span class="sr">Daily wellness report. </span>
-    <span class="stat">
-      <strong>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" /><circle
-            cx="12"
-            cy="12"
-            r="9"
-            pathLength="100"
-            stroke-dasharray={(total ? (100 * done) / total : 0) + " 100"}
-          />
-        </svg>
-        {total ? done + "/" + total : "0"}
-      </strong><small>{total ? "Complete" : "Activities"}</small>
-    </span>
-    {#if withMetrics}
+    <span class="summaryStats">
       <span class="stat">
-        <strong><Footprints />{number(steps) ?? "—"}</strong><small>Steps</small>
+        <strong>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" /><circle
+              cx="12"
+              cy="12"
+              r="9"
+              pathLength="100"
+              stroke-dasharray={(total ? (100 * done) / total : 0) + " 100"}
+            />
+          </svg>
+          {total ? done + "/" + total : "0"}
+        </strong><small>{total ? "Complete" : "Activities"}</small>
       </span>
-      <span class="stat pulse">
-        <strong><HeartPulse />{avg ?? "—"}</strong><small>Avg HR<span class="sr"> in bpm</span></small>
-      </span>
-      <span class="stat readiness">
-        <strong><Gauge />{readiness ?? "—"}</strong><small>Readiness</small>
-      </span>
+      {#if withMetrics}
+        <span class="stat">
+          <strong><Footprints />{number(steps) ?? "—"}</strong><small>Steps</small>
+        </span>
+        <span class="stat pulse">
+          <strong><HeartPulse />{avg ?? "—"}</strong><small>Avg HR<span class="sr"> in bpm</span></small>
+        </span>
+        <span class="stat readiness">
+          <strong><Gauge />{readiness ?? "—"}</strong><small>Readiness</small>
+        </span>
+      {/if}
+      <span class="label">View report</span>
+      {#if !brief}<ChevronRight />{/if}
+    </span>
+    {#if brief}
+      <span class="previewText"><span>{brief}</span><ChevronRight /></span>
     {/if}
-    <span class="label">View report</span>
-    <ChevronRight />
   </button>
 {/if}
 
@@ -79,6 +85,7 @@
         </strong>
         <span>{total ? done + "/" + total + " complete" : "No activities"}</span>
       </div>
+      {#if brief}<p class="fullBrief">{brief}</p>{/if}
       {#if report.linked}
         <small>
           {report.retained ? "Oura sync off" : "Oura"}
@@ -182,8 +189,9 @@
     font-variant-numeric: tabular-nums;
   }
   .reportBar {
-    display: flex;
+    display: block;
     width: 100%;
+    text-align: left;
     background: var(--panel);
     border: 1px solid var(--edge);
     border-radius: 15px;
@@ -191,14 +199,41 @@
     padding: 8px 12px;
     gap: 6px;
   }
+  .summaryStats, .previewText {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .previewText {
+    border-top: 1px solid var(--edge);
+    padding: 8px 0 2px;
+    margin-top: 8px;
+    font-size: 0.91rem;
+    font-weight: 400;
+    line-height: 1.4;
+    justify-content: space-between;
+    white-space: normal;
+  }
+  .withMetrics .previewText { margin-inline: 8px; }
+  .previewText > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+  .previewText :global(svg) { flex: 0 0 19px; color: var(--accent); }
+  .report .fullBrief { margin: 12px 0; color: inherit; }
   .reportBar:hover {
     background: var(--hover);
     border-color: var(--accent);
   }
-  .reportBar.withMetrics {
+  .withMetrics .summaryStats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
     gap: 0;
+  }
+  .reportBar.withMetrics {
     padding: 8px 7px;
   }
   .stat {
@@ -251,7 +286,7 @@
   .withMetrics .label {
     display: none;
   }
-  .reportBar > :global(svg) {
+  .summaryStats > :global(svg) {
     width: 19px;
     color: var(--sub);
   }
@@ -353,7 +388,7 @@
     button.reportBar small {
       font-size: 0.72rem;
     }
-    .reportBar > :global(svg) {
+    .summaryStats > :global(svg) {
       width: 15px;
     }
   }

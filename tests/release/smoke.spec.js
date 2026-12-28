@@ -247,7 +247,8 @@ test("check-ins survive reload without changing activity totals", async ({page})
   await page.goto("/");
   const sleep=page.locator(".bucket7");
   const report=page.getByRole("button",{name:/Daily wellness report/});
-  const count=await report.textContent();
+  const progress=report.locator(".summaryStats");
+  const count=await progress.textContent();
   const button=name=>sleep.getByRole("button",{name,exact:true});
   if(await button("Morning check-in").isVisible())await button("Morning check-in").click();
   await button("Rested").press("Enter");
@@ -258,9 +259,12 @@ test("check-ins survive reload without changing activity totals", async ({page})
   await expect(button("Morning · Rested")).toBeVisible();
   await page.reload();
   await expect(button("Morning · Rested")).toBeVisible();
-  expect(await report.textContent()).toBe(count);
-  await report.click();
+  expect(await progress.textContent()).toBe(count);
+  const preview=report.locator(".previewText");
+  await expect(preview).toContainText("felt rested");
+  await preview.click();
   const dialog=page.getByRole("dialog",{name:"Daily wellness report"});
+  await expect(dialog.locator(".fullBrief")).toHaveText(await preview.textContent());
   await expect(dialog).toContainText("Morning · Rested");
   await dialog.locator("summary").filter({hasText:"Streaks"}).click();
   await expect(dialog.locator(".streaks .line")).toHaveCount(8);

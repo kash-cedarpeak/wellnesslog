@@ -98,6 +98,13 @@
 </div>
 
 <style>
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   .checkin {
     border-top: 1px solid color-mix(in srgb, var(--tone) 22%, transparent);
     padding-top: 7px;
