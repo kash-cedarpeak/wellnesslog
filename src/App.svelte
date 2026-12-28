@@ -52,7 +52,7 @@
   }
   function planInCard(c){
     if(c===sleepCategory) return logSleep()
-    if(c===2 || c===5) return beginWell(c===2 ? "Journal" : "Meditation")
+    if((c===2 || c===5) && !routines.some(r=>category(r)===c)) return beginWell(c===2 ? "Journal" : "Meditation")
     if(c===0){create(false,fresh('Strength'));return}
     chooseCategory(c)
     directPick=true
@@ -66,10 +66,9 @@
   let which=0
   function chooseCategory(c,template=false){directPick=false;which=c;pickTemplate=template;show='pick'}
 
-  $: supplements = library.map(s => ({...s, uses: profile?.daily?.repeat === "Paused" ? [] :
-    (profile?.daily?.groups || []).filter(g => g.items.some(item => matchesSupplement(s, item.name)))}))
+  $: supplements = supplementPlan(profile?.daily);
   import BrandSuggestions from "./BrandSuggestions.svelte";
-  import {supplements as library,topics, matchesSupplement, intakeMatches} from "./guide"; let topic="";
+  import {supplementPlan,topics, matchesSupplement, intakeMatches} from "./guide"; let topic="";
   const palette=["#c4a4ff","#76caff","#ff909c","#bcdf73","#ffbe78","#68dfc8","#9faeff","#f3a4dd","#f6d762","#bac8d6"]
   function paint(tag){return palette[topics.indexOf(tag)]||"var(--accent)"}
   async function filterFunction(tag){
@@ -838,8 +837,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         <h1>{pages[page]}</h1>
         {#if page!==5&&page!==6}<p class="sub">{page===0?span(browsingWeek||day):intro[page]}</p>{/if}
       </div>
+      {#if page!==0}
       <div class="row wrap headTools">
-        {#if page===0}<button class="bright planAction" on:click={()=>browsingWeek?show="planDate":choosePlan()}><Plus/>Plan activity</button>{/if}
         {#if page===6||page===5}<Period {day} {today} weekly={page===5} select={d=>go(page,d)}/>{/if}
         {#if page === 2}<button
             class="bright"
@@ -870,6 +869,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
           </button>
         {/if}
       </div>
+      {/if}
     </header>
     {#if error}<div class="warning" role="alert">{error}</div>{/if}
     {#if saveError}<div class="warning">
@@ -1345,13 +1345,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         Schedule
       </button>
     </Modal>{/if}
-  {#if show==='planDate'}
-   <Modal title="Choose a day to plan" {close}>
-    {#each week as d}
-     <button class="choice dayOption" on:click={()=>{openDate(d,false);choosePlan()}}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ChevronRight/></button>
-    {/each}
-   </Modal>
-  {:else if show==='copy'}
+  {#if show==='copy'}
    <CopyDay {profile} {day} entries={entriesToday} {templates} {routines} {close} {submit} {busy} {error}/>
   {:else if show==='daily'}
    <Daily initialSlot={dailySlot} {base} {day} {close} {submit} {busy} {error}/>

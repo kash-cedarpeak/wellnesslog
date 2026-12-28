@@ -1216,16 +1216,43 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
   }
 ]
 
-// Older plans and exports keep their original spelling.
+const byName = new Map();
+for (const entry of supplements) {
+  byName.set(entry.name.toLowerCase(), entry);
+  if (entry.displayName) byName.set(entry.displayName.toLowerCase(), entry);
+}
+
+// Older schedules put the strength and a middle-dot brand suffix in the
+// name. Compare whole ingredient labels without rewriting the saved entry.
+function ingredient(name) {
+  const label = name.split(" · ", 1)[0].trim().toLowerCase()
+    .replace(/\*$/, "")
+    .replace(/(?:\(\s*)?\b\d+(?:[.,]\d+)*\s*(?:mg|mcg|µg|g|iu|fu)\b(?:\s*\))?/g, "")
+    .replace(/\s+/g, " ").trim().replace(/,$/, "").trimEnd();
+  if (label === "aged garlic extract") return "garlic extract";
+  if (label === "magnesium (glycinate)") return "magnesium glycinate";
+  return label;
+}
+
 export function matchesSupplement(supplement, name) {
-  const key = name.trim().toLowerCase();
-  return supplement.name.toLowerCase() === key || supplement.displayName?.toLowerCase() === key;
+  return byName.get(ingredient(name))?.name === supplement.name;
+}
+
+export function supplementPlan(daily) {
+  const groups = daily?.repeat === "Paused" ? [] : daily?.groups ?? [];
+  const windows = groups.map(group => new Set(group.items.map(item => byName.get(ingredient(item.name)))));
+  return supplements.map(s => ({
+    ...s,
+    uses: groups.filter((_, i) => windows[i].has(s)),
+  }));
 }
 
 export function intakeMatches(body, query) {
   const text = JSON.stringify(body).toLowerCase();
   const term = query.trim().toLowerCase();
   if (text.includes(term)) return true;
-  const alias = supplements.find(s => s.displayName && matchesSupplement(s, term));
-  return !!alias && [alias.name, alias.displayName].some(name => text.includes(name.toLowerCase()));
+  const entry = byName.get(term);
+  if (!entry) return false;
+  if (entry.displayName && [entry.name, entry.displayName].some(name => text.includes(name.toLowerCase()))) return true;
+  return Array.isArray(body.items) && body.items.some(item => typeof item?.name === "string" && matchesSupplement(entry, item.name));
 }

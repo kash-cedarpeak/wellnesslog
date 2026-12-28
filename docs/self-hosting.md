@@ -132,4 +132,4 @@ For upgrades, take and verify a backup first. Review schema changes before apply
 
 ## Plan a day
 
-Home opens on the current date. Choose **Plan activity** to schedule from a template. Copy day lets you select the items to carry over. From the nine-dot menu, select **Templates → Supplements → Schedule** to configure a recurring checklist. See the [product guide](../PRODUCT.md) for details.
+Home opens on the current date. Select a date, then use **+** on an activity card to add an entry or choose a saved template. Copy day lets you select the items to carry over. From the nine-dot menu, select **Templates → Supplements → Schedule** to configure a recurring checklist. See the [product guide](../PRODUCT.md) for details.

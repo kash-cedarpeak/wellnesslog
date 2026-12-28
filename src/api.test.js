@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { catalog, starter, dateKey, dates, validDb } from "./data.js";
-import { supplements, intakeMatches, matchesSupplement } from "./guide.js";
+import { supplements, supplementPlan, intakeMatches, matchesSupplement } from "./guide.js";
 import { amazonLink, brandSuggestions } from "./brands.js";
 import { exerciseSource, exercisePlayer, sources } from "./sources.js";
 import { duplicate, journalOption, journalOptions, journalLog } from "./six.js";
@@ -303,6 +303,39 @@ test("supplement suggestions cover the guide with distinct, direct Amazon US pro
   for (const bad of [null, "", "B123456789?tag=ad", "../redirect", "https://example.org/"]) {
     assert.equal(amazonLink(bad), null);
   }
+});
+
+test("library and intake logs match saved ingredient labels without changing the plan", () => {
+  const names = [
+    ["Vitamin C", "Vitamin C 250 mg · Sample"],
+    ["Berberine & cinnamon", "Berberine (400 mg) & Cinnamon (50 mg) · Example"],
+    ["Magnesium glycinate", "Magnesium (Glycinate) · Example"],
+    ["Garlic extract", "Aged Garlic Extract 1,200mg"],
+    ["Astaxanthin", "Astaxanthin, 4 mg *"],
+    ["Vitamin D-3", "Vitamin D-3 1,000 IU"],
+    ["Nattokinase", "Nattokinase 1000 FU"],
+    ["Glucosamine sulphate 2KCl", "Glucosamine Sulphate\u00a02KCl 500mg"],
+  ];
+  const morning = { items: names.map(([, name]) => ({ name })) };
+  const evening = { items: [{ name: "Vitamin C" }, { name: "Vitamin C 1 g · Other" }] };
+  const daily = { repeat: "Daily", groups: [morning, evening] };
+  const original = structuredClone(daily);
+  const library = supplementPlan(daily);
+  assert.equal(library.filter(s => s.uses.length).length, names.length);
+  for (const [label, name] of names) {
+    const entry = library.find(s => s.name === label);
+    assert.deepEqual(entry.uses, label === "Vitamin C" ? daily.groups : [morning]);
+    assert.ok(intakeMatches({ items: [{ name }] }, label));
+  }
+  assert.deepEqual(daily, original);
+  assert.ok(supplementPlan({ ...daily, repeat: "Paused" }).every(s => !s.uses.length));
+  assert.ok(supplementPlan().every(s => !s.uses.length));
+});
+
+test("similar names, extra ingredients and brands alone do not put an item in plan", () => {
+  const items = ["Vitamin C complex", "Vitamin C 250 mg + Zinc", "My blend · Vitamin C",
+    "Niacinamide", "Vitamin K1", "Magnesium citrate", "Berberine", "C3", ""].map(name => ({ name }));
+  assert.ok(supplementPlan({ repeat: "Once", groups: [{ items }] }).every(s => !s.uses.length));
 });
 
 test("the corrected lutein label still matches previously saved schedules and intake logs", () => {
