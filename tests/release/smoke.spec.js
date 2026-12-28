@@ -136,6 +136,27 @@ test("Home mobility guides survive saving without relabelling classes", async ({
     }
     await guide.locator("summary").click();
     await expect(guide.locator("li")).toHaveCount(5);
+    const routine = guide.getByRole("combobox", {name:"Routine"});
+    const floors = {
+      Yoga: [["Hands and knees", "Thread the needle"], ["On your back", "Happy baby"]],
+      Stretch: [["Legs and hips", "Figure-four stretch"], ["Back and shoulders", "Side-lying open book"]],
+    }[activity];
+    if (floors) {
+      await expect(routine.locator("option")).toHaveCount(3);
+      for (const [label, move] of floors) {
+        await routine.selectOption(label);
+        await expect(guide.locator("li")).toHaveCount(5);
+        await expect(guide).toContainText(move);
+      }
+      await button("Use 10-minute routine").click();
+      await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
+      await expect(modal.locator(".editMove")).toHaveCount(5);
+      await routine.selectOption(floors[0][0]);
+      await expect(guide).toContainText(floors[0][1]);
+      await expect(guide.getByRole("button")).toHaveCount(0);
+    } else {
+      await expect(routine).toHaveCount(0);
+    }
     if (activity === "Step Mobility") {
       await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
       await expect(guide).toContainText("overhead reach");
@@ -151,6 +172,11 @@ test("Home mobility guides survive saving without relabelling classes", async ({
     await expect(guide.locator("li")).toHaveCount(5);
     if (activity === "Yoga" || activity === "Stretch") await expect(location).toHaveValue("Home");
     else await expect(location).toHaveCount(0);
+    if (floors) {
+      await expect(routine).toHaveValue(floors[1][0]);
+      await expect(guide).toContainText(floors[1][1]);
+      await expect(modal.locator(".exerciseLog")).toHaveCount(5);
+    }
     if (activity === "Step Mobility") await expect(modal.locator(".exerciseLog")).toHaveCount(5);
     await button("Close").click();
   }

@@ -23,7 +23,9 @@ Choose **+** on Strength or Cardio and turn on **Rest day** for the selected dat
 
 Choose **Mobility → +** and pick **Step Mobility** for a 10-minute session. Use the bottom step and a handrail for step-ups. Reach with your free arm only after both feet are steady, and do lateral steps on level ground.
 
-**Tai Chi**, **Step Mobility**, **Yoga → Home** and **Stretch → Home** each have a guide in the planner and in the saved activity. Open the guide to read the movements. In an empty session, **Use 10-minute routine** adds timed exercises and sets the session to 10 minutes. You can also find the individual movements in the Exercise library by searching for the routine name.
+**Tai Chi**, **Step Mobility**, **Yoga → Home** and **Stretch → Home** each have a guide in the planner and in the saved activity. Open the guide to read the movements. **Home Yoga** offers Standing, On your back and Hands and knees. **Home Stretch** offers Chair and standing, Legs and hips, and Back and shoulders. Each routine has five movements. The time includes short holds, side changes and rests.
+
+In an empty session, **Use 10-minute routine** adds timed exercises and sets the session to 10 minutes. Browsing a different routine leaves your checklist intact. When you reopen a saved session, the guide starts with the routine that matches the most movements. Search the Exercise library for **Home Yoga**, **Home Stretch** or **floor** to add movements individually.
 
 Strength, Cardio, Mobility and Recovery activities can have a local start time. Leave it blank for an unscheduled time. Templates, repeats and copies preserve it.
 

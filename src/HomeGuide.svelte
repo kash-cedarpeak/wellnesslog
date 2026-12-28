@@ -1,21 +1,40 @@
 <script>
   import { BookOpen, ChevronDown, ExternalLink } from "@lucide/svelte";
-  import { homeGuideFor, guideMinutes } from "./homeMobility.js";
+  import { homeRoutines, routineFor, guideMinutes } from "./homeMobility.js";
   export let activity, useRoutine = null;
-  $: guide = homeGuideFor(activity);
+  let selected;
+  $: choices = homeRoutines[activity.kind];
+  $: saved = routineFor(activity);
+  $: guide = saved && selected?.id === activity.id && selected?.saved === saved
+    ? selected.routine : saved;
+
+  function choose(event) {
+    selected = { id: activity.id, saved, routine: choices[event.currentTarget.selectedIndex] };
+  }
 </script>
 
 {#if guide}
   {@const minutes = guideMinutes(guide)}
-  {#key guide}
+  {#key activity.kind}
     <details class="homeGuide">
       <summary>
         <BookOpen size={18} aria-hidden="true" />
-        <span>{guide.title} guide</span>
+        <span>{choices[0].title} guide</span>
         <small>{minutes} min</small>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div class="instructions">
+        {#if choices.length > 1}
+          <label>
+            Routine
+            <select value={guide.label} on:change={choose}>
+              {#each choices as choice, i}
+                <option value={choice.label}>{i ? "Floor · " : ""}{choice.label}</option>
+              {/each}
+            </select>
+          </label>
+          <small>Only try floor routines if you can get down and back up safely.</small>
+        {/if}
         <p>{guide.setup}</p>
         <ol>
           {#each guide.moves as [name, time, cue]}
@@ -48,6 +67,9 @@
   details[open] summary :global(svg:last-child){transform:rotate(180deg)}
   .instructions{padding:0 14px 15px;line-height:1.48;font-size:.94rem}
   .instructions p{margin:0}
+  label{display:grid;gap:6px;min-width:0}
+  select{width:100%;min-width:0}
+  label+small{margin:8px 0 12px}
   ol{padding:0;list-style:none;counter-reset:movements}
   li{border-top:1px solid var(--edge);padding:13px 0 13px 28px;position:relative;counter-increment:movements}
   li::before{content:counter(movements);position:absolute;left:0;font-weight:650;color:var(--accent)}

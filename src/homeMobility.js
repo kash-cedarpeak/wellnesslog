@@ -29,6 +29,7 @@ export const homeGuides = {
   },
   Yoga: {
     title: "Home Yoga",
+    label: "Standing",
     setup: "Use a non-slip surface. Move with easy breaths and use a stable chair or wall if needed. Keep the stance short and the bend comfortable.",
     link: "https://dahlc.mayoclinic.org/2015/09/15/10-common-yoga-poses/",
     reference: "Mayo Clinic guide to common poses",
@@ -42,6 +43,7 @@ export const homeGuides = {
   },
   "Stretch Session": {
     title: "Home Stretch",
+    label: "Chair and standing",
     setup: "Warm up first. Move to a mild pull, breathe normally and release slowly. Alternate sides in short holds with pauses. Avoid bouncing or pushing into pain.",
     link: "https://www.nhs.uk/live-well/exercise/flexibility-exercises/",
     reference: "NHS flexibility exercises",
@@ -55,6 +57,69 @@ export const homeGuides = {
   },
 };
 
+const floorRoutines = {
+  Yoga: [
+    {
+      label: "On your back",
+      keywords: "floor mat lying down supine",
+      setup: "Stay on your back for all five poses. Have pillows nearby for support. Breathe easily and rest between poses with knees bent and feet down.",
+      link: "https://www.hopkinsmedicine.org/health/wellness-and-prevention/yoga-for-sleep",
+      reference: "Johns Hopkins guide to lying butterfly and rest poses",
+      moves: [
+        ["Reclining butterfly", 2, "Lie on your back with knees bent. Bring the soles of your feet together and let your knees open. Support each thigh with a pillow if needed. Bring the knees back together slowly."],
+        ["Bridge pose", 2, "Lie on your back, knees bent and feet hip-width apart. Press through both feet to lift your hips a little. Keep your head still and weight off your neck. Lower slowly and pause before repeating."],
+        ["Happy baby", 2, "On your back, bring your knees toward your ribs, a little wider than your torso. Support the backs of your thighs. Keep your head and tailbone down and let your feet float up without pulling."],
+        ["Reclining twist", 2, "Lie on your back with arms out and knees bent. Let your knees ease to one side while both shoulders rest on the mat. Use a pillow under the knees if helpful. Return to center and switch."],
+        ["Resting pose (Savasana)", 2, "Lie on your back with arms relaxed, palms up. Let your legs lengthen or place a pillow under your knees. Breathe naturally. To finish, roll to your side and pause before sitting up."],
+      ],
+    },
+    {
+      label: "Hands and knees",
+      keywords: "floor mat tabletop kneeling",
+      setup: "Use a non-slip mat and pad your knees if needed. Start each movement on all fours. If weight on your wrists or knees is uncomfortable, try On your back.",
+      link: "https://health.clevelandclinic.org/cat-cow-stretch",
+      reference: "Cleveland Clinic guide to cat–cow",
+      moves: [
+        ["Tabletop rock-back", 2, "Start on hands and knees with wrists under shoulders and knees under hips. Keep your back long. Slowly shift your hips toward your heels, then glide forward to the starting position."],
+        ["Cat–cow", 2, "On all fours, inhale and gently tip your tailbone up as your chest opens. Exhale and round your back. Let your head follow the movement without dropping it sharply."],
+        ["Thread the needle", 2, "From all fours, slide one arm palm-up beneath the other. Turn your chest gently and keep weight off your head. Press into the supporting hand to return. Switch sides."],
+        ["Extended puppy pose", 2, "On hands and knees, walk both hands forward a little, keeping hips above knees. Ease your chest toward the mat without forcing your shoulders down. Walk your hands back and rest."],
+        ["Child’s pose", 2, "From all fours, widen your knees comfortably and ease your hips toward your heels. Rest your forehead on a cushion and relax your arms forward. Use your hands to come up slowly."],
+      ],
+    },
+  ],
+  "Stretch Session": [
+    {
+      label: "Legs and hips",
+      keywords: "floor mat lying down supine prone",
+      setup: "Warm up first and keep a towel handy. Start on your back and finish face down. Aim for a light stretch for 15–20 seconds at a time. Release and switch sides without bouncing.",
+      link: "https://www.cuh.nhs.uk/patient-information/stretches-for-the-hip/",
+      reference: "Cambridge University Hospitals hip stretches",
+      moves: [
+        ["Single knee hug", 2, "Lie on your back with one leg long. Hold behind the other thigh and ease that knee toward your chest until you feel a gentle pull at the back of the hip. Lower and switch legs."],
+        ["Lying hamstring stretch", 2, "Lie on your back with knees bent. Lift one thigh and hold behind it with both hands. Slowly straighten that knee until the back of the thigh stretches. Soften the knee and change legs."],
+        ["Towel calf stretch", 2, "On your back, loop a towel around the ball of one foot. Extend the leg comfortably and gently draw the toes toward your shin with the towel. Relax and switch feet.", "Towel"],
+        ["Figure-four stretch", 2, "Lie on your back with knees bent. Rest one ankle on the opposite thigh above the knee. Hold behind the supporting thigh and draw it closer. Keep the crossed knee free of pressure. Switch sides."],
+        ["Face-down quad stretch", 2, "Lie face down, forehead on one forearm. Bend one knee and, if in reach, hold that ankle with the same-side hand. Ease the heel toward your seat while keeping hips down. Release and switch."],
+      ],
+    },
+    {
+      label: "Back and shoulders",
+      keywords: "floor mat lying down supine side-lying",
+      setup: "Warm up first. Start on your back with knees bent and feet flat. Work in a comfortable range, pausing for a few breaths at a time. Roll onto your side for the last movement.",
+      link: "https://www.mayoclinic.org/healthy-lifestyle/adult-health/in-depth/back-pain/art-20546859",
+      reference: "Mayo Clinic guide to back exercises",
+      moves: [
+        ["Gentle pelvic tilts", 2, "Lie on your back with knees bent and feet down. As you breathe out, gently tip your pelvis to narrow the space under your lower back. Breathe in and let the natural curve return."],
+        ["Double knee-to-chest stretch", 2, "Lying on your back, lift one knee at a time toward your chest. Hold behind both thighs and let your lower back relax for a few breaths. Lower one foot at a time and pause."],
+        ["Lying overhead reach", 2, "Lie on your back, knees bent. Reach both hands toward the ceiling, then slowly take them overhead. Stop before your ribs lift or shoulders pinch. Return slowly and repeat."],
+        ["Elbows-wide chest stretch", 2, "Lie on your back and rest your head in your hands. Let both elbows drift apart until you feel a mild stretch across your chest. Avoid pressing down or pulling your head forward. Release slowly."],
+        ["Side-lying open book", 2, "Lie on your side with a pillow under your head, knees bent and arms together in front. Open the top arm toward the other side as your chest turns. Keep your knees together. Close slowly and switch sides."],
+      ],
+    },
+  ],
+};
+
 export const homeOnly = kind => kind === "Tai Chi" || kind === "Step Mobility";
 export const homeGuideFor = activity =>
   (homeOnly(activity.kind) || activity.option === "Home") && Object.hasOwn(homeGuides, activity.kind)
@@ -62,9 +127,33 @@ export const homeGuideFor = activity =>
 
 export const guideMinutes = guide => guide.moves.reduce((total, [, minutes]) => total + minutes, 0);
 
-export const homeMobilityExercises = Object.entries(homeGuides).flatMap(([kind, guide]) =>
-  guide.moves.map(([name, minutes, cue, equipment = "Bodyweight"]) => ({
-    name, minutes, cue, equipment, group: guide.title, home: true, homeKind: kind,
-    mode: "min", keywords: "Home Mobility " + guide.title,
-  })),
+export const homeRoutines = Object.fromEntries(Object.entries(homeGuides).map(([kind, guide]) =>
+  [kind, [guide, ...(floorRoutines[kind] ?? [])]],
+));
+
+// Infer the closest reference from saved movements, including edited checklists.
+// Prefer the first matching routine on ties and the original for empty plans.
+export function routineFor(activity) {
+  const guide = homeGuideFor(activity);
+  if (!guide || homeRoutines[activity.kind].length === 1) return guide;
+  const names = new Set(activity.exercises?.map(e => e.name));
+  let best = guide, count = 0;
+  for (const routine of homeRoutines[activity.kind]) {
+    const matches = routine.moves.filter(([name]) => names.has(name)).length;
+    if (matches > count) {
+      best = routine;
+      count = matches;
+    }
+  }
+  return best;
+}
+
+export const homeMobilityExercises = Object.entries(homeRoutines).flatMap(([kind, choices]) =>
+  choices.flatMap(routine => {
+    const group = homeGuides[kind].title;
+    const keywords = ["Home Mobility", group, routine.keywords, routine.label].filter(Boolean).join(" ");
+    return routine.moves.map(([name, minutes, cue, equipment = "Bodyweight"]) => ({
+      name, minutes, cue, equipment, group, home: true, homeKind: kind, mode: "min", keywords,
+    }));
+  }),
 );

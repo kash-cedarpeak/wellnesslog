@@ -501,7 +501,7 @@ test("home Yoga and Tai Chi keep their location, mobility totals and legacy Yoga
   assert.match(csv(restored), /Tai Chi/);
 });
 
-import { guideMinutes, homeGuides, homeGuideFor, homeMobilityExercises } from "./homeMobility.js";
+import { guideMinutes, homeGuides, homeGuideFor, homeMobilityExercises, homeRoutines, routineFor } from "./homeMobility.js";
 import { fitsSession, kindOf, variants } from "./six.js";
 import { makeEx } from "./data.js";
 
@@ -527,6 +527,37 @@ test("home references are complete, searchable and assigned to their own activit
     const item = makeEx(name);
     assert.equal(item.mode, "min");
     assert.deepEqual(item.sets, [{qty:exercise.minutes, weight:"", done:false}]);
+  }
+});
+
+test("home floor routines stay separate and reopen with the saved movements", () => {
+  const day = "2026-06-02";
+  assert.equal(homeMobilityExercises.length, 40);
+  for (const kind of ["Yoga", "Stretch Session"]) {
+    const plan = { ...fresh(kind), option:"Home" };
+    const choices = homeRoutines[kind];
+    assert.equal(choices.length, 3);
+    assert.equal(routineFor(plan), homeGuides[kind]);
+    assert.equal(routineFor({ ...plan, option:"Class" }), null);
+    assert.equal(homeMobilityExercises.filter(e => e.homeKind === kind).length, 15);
+    for (const routine of choices.slice(1)) {
+      assert.equal(guideMinutes(routine), 10);
+      assert.equal(routine.moves.length, 5);
+      assert.equal(new URL(routine.link).protocol, "https:");
+      const exercises = routine.moves.map(([name]) => makeEx(name));
+      for (const {name} of exercises) {
+        const entry = catalog.find(e => e.name === name);
+        assert.equal(entry.group, homeGuides[kind].title);
+        assert.ok(entry.keywords.includes("floor"));
+      }
+      const session = scheduled({ ...plan, minutes:10, exercises }, day);
+      const restored = unpack(planImport({ ...starter(day), rest:[], sessions:[session] }, []));
+      assert.deepEqual(restored.sessions, [session]);
+      assert.equal(routineFor(restored.sessions[0]), routine);
+      const first = makeEx(choices[0].moves[0][0]);
+      assert.equal(routineFor({ ...plan, exercises:[first, ...exercises.slice(1)] }), routine);
+      assert.equal(routineFor({ ...plan, exercises:[first, exercises[0]] }), choices[0]);
+    }
   }
 });
 
