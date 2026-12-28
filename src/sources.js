@@ -136,8 +136,68 @@ export const sources = {
   "Glute Bridge Dumbbell Press": "https://www.youtube.com/watch?v=6lNcBEXOH5U",
   "Single-Arm Dumbbell Floor Fly": "https://musclewiki.com/exercise/dumbbell-single-arm-floor-fly",
   "Dumbbell Floor Pullover": "https://www.self.com/story/dumbbell-pullover-exercise",
-  "Standing Low-to-High Dumbbell Fly": "https://www.youtube.com/watch?v=HYVqvhoAjGA"
+  "Standing Low-to-High Dumbbell Fly": "https://www.youtube.com/watch?v=HYVqvhoAjGA",
+
+  // Step Mobility
+  "March and heel taps": "https://www.youtube.com/watch?v=HLy8cwl_iHw",
+  "Supported step-up": "https://www.youtube.com/watch?v=rHCT8vYgImQ",
+  "Step-up with overhead reach": "https://www.youtube.com/watch?v=5Lnz6ESBw7o",
+  "Lateral steps beside the stairs": "https://www.youtube.com/watch?v=qgLVrlNAjhg",
+  "Easy walking cooldown": "https://www.youtube.com/watch?v=u6u4BKwUVF8",
+
+  // Tai Chi
+  "Opening posture": "https://www.youtube.com/watch?v=lltwwNwveJ0",
+  "Side-to-side weight shift": "https://www.youtube.com/watch?v=BpFvOf9fcok",
+  "Cloud hands": "https://www.youtube.com/watch?v=oCQGz0m2T98",
+  "Forward weight transfer": "https://www.youtube.com/watch?v=GWqjRwWzml0",
+  "Closing posture": "https://www.youtube.com/watch?v=bCcQztPSKzk",
+
+  // Home Yoga
+  "Mountain with arm sweep": "https://www.youtube.com/watch?v=fLIK47yCVAI",
+  "Chair pose": "https://www.youtube.com/watch?v=3gtZIzEjeUI",
+  "Warrior II": "https://www.youtube.com/watch?v=4Ejz7IgODlU",
+  "Reverse warrior": "https://www.youtube.com/watch?v=h_iHFVf-1J4",
+  "Standing side reach": "https://www.youtube.com/watch?v=Vko-SJok-fk",
+  "Reclining butterfly": "https://www.youtube.com/watch?v=N4figcWjDGI",
+  "Bridge pose": "https://www.youtube.com/watch?v=NnbvPeAIhmA",
+  "Happy baby": "https://www.youtube.com/watch?v=Da4uIrGcOQE",
+  "Reclining twist": "https://www.youtube.com/watch?v=lyhWPzuGUHc",
+  "Resting pose (Savasana)": "https://www.youtube.com/watch?v=ocnRmfbFV9E",
+  "Tabletop rock-back": "https://www.youtube.com/watch?v=v3S2drDiv3k",
+  "Cat–cow": "https://www.youtube.com/watch?v=y39PrKY_4JM",
+  "Thread the needle": "https://www.youtube.com/watch?v=2WRRcsa1e5M",
+  "Extended puppy pose": "https://www.youtube.com/watch?v=mytWLo8fHbw",
+  "Child’s pose": "https://www.youtube.com/watch?v=YAmAET3Uomk",
+
+  // Home Stretch
+  "Standing chest opening": "https://www.youtube.com/watch?v=oKWELQWk8ks",
+  "Seated upper-body turn": "https://www.youtube.com/watch?v=fBQ1nMmf3b0",
+  "Wall calf stretch": "https://www.youtube.com/watch?v=y01ri_43G50",
+  "Seated hamstring stretch": "https://www.youtube.com/watch?v=AeJGXrD3CSU",
+  "Seated ankle stretch": "https://www.youtube.com/watch?v=yTD0Upv7xJE",
+  "Single knee hug": "https://www.youtube.com/watch?v=Yd9wY25koVk",
+  "Lying hamstring stretch": "https://www.youtube.com/watch?v=HSKym7hAdHo",
+  "Towel calf stretch": "https://www.youtube.com/watch?v=81TXc9T5qKU",
+  "Figure-four stretch": "https://www.youtube.com/watch?v=--IEeqF8VTg",
+  "Face-down quad stretch": "https://www.youtube.com/watch?v=W98_kVhZ_sM",
+  "Gentle pelvic tilts": "https://www.youtube.com/watch?v=n8DU1desCy8",
+  "Double knee-to-chest stretch": "https://www.youtube.com/watch?v=5R7eWaNWO3U",
+  "Lying overhead reach": "https://www.youtube.com/watch?v=QxOMyomblxY",
+  "Elbows-wide chest stretch": "https://www.youtube.com/watch?v=4CAsFh26GGo",
+  "Side-lying open book": "https://www.youtube.com/watch?v=OW6YHlxY6JI",
 };
+
+// Tell people which part to follow when a demonstration includes variations.
+export const videoNotes = new Map([
+  ["March and heel taps", "Start with the marching and heel digs at the beginning. Keep the pace easy and skip the jogging."],
+  ["Step-up with overhead reach", "Use the third example, the step-up with overhead reach. Keep one hand on the rail and reach only after both feet are steady. Follow the guide’s time instead of the video’s repetition challenge."],
+  ["Easy walking cooldown", "Use an easy walking segment for the one-minute cooldown."],
+  ["Side-to-side weight shift", "This balance drill shows the side-to-side weight transfer. Keep both feet planted."],
+  ["Cloud hands", "Focus on the arm circles and weight shift. Keep your feet in place for this version."],
+  ["Closing posture", "Follow the closing movement. The salute that follows is optional."],
+  ["Mountain with arm sweep", "This video calls the arm sweep Upward Salute. Return to Mountain between sweeps."],
+  ["Towel calf stretch", "The video uses a strap. A towel loops around the ball of the foot the same way."],
+]);
 
 // Video references supplied alongside a separate publisher page.
 const videoIds = {

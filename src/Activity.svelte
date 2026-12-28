@@ -114,7 +114,7 @@
     {#if a.kind==="Yoga"}<option value="">Not recorded</option>{/if}
     {#each variants[a.kind] as v}<option value={v}>{recoveryName(v)}</option>{/each}
   </select></label>{/if}
-  <HomeGuide activity={a}/>
+  <HomeGuide {video} activity={a}/>
   {#each a.exercises as ex, i}
     {@const player = exercisePlayer(ex.name, profile.custom.find(e => e.name === ex.name))}
     <div class="exerciseLog">
