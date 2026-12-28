@@ -1,3 +1,4 @@
+import { homeMobilityExercises, guideMinutes, homeGuides } from "./homeMobility.js"
 import {validPlan as validSchedule, recoverySummary} from "./recovery.js"
 import { category, labels, restCategories, clearWorkoutRest, toggleCategoryRest } from "./categories.js"
 export const uid = () =>
@@ -31,7 +32,7 @@ export function span(k) {
     b.slice(0, 4)
   );
 }
-export const classes = { "Stretch Zone": 30, Pilates: 50, Yoga: 60, "Tai Chi": 30 };
+export const classes = { "Stretch Zone": 30, Pilates: 50, Yoga: 60, "Tai Chi": 30, "Step Mobility": guideMinutes(homeGuides["Step Mobility"]) };
 export const categories = [
   "Strength",
   "Tennis",
@@ -431,7 +432,7 @@ export const catalog = [
   equipment,
   pic,
   mode,
-}));
+})).concat(homeMobilityExercises);
 export function makeEx(name, sets, qty, mode) {
   const item = catalog.find((x) => x.name === name);
   const m = mode || item?.mode || "reps";
@@ -439,7 +440,7 @@ export function makeEx(name, sets, qty, mode) {
     name,
     mode: m,
     sets: Array.from({ length: sets || (m === "min" ? 1 : 3) }, () => ({
-      qty: qty || (m === "min" ? 15 : m === "sec" ? 30 : 10),
+      qty: qty || (m === "min" ? item?.minutes ?? 15 : m === "sec" ? 30 : 10),
       weight: "",
       done: false,
     })),

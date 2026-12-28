@@ -44,7 +44,7 @@
       (!group || exerciseGroups(e,profile).includes(group)) && (!home ||
         e.home ||
         ["Bodyweight", "Clubbell", "Kettlebell"].includes(e.equipment)) &&
-      (e.name + " " + gear(e)+" "+label(gear(e))).toLowerCase().includes(query.toLowerCase()),
+      ([e.name, gear(e), label(gear(e)), e.keywords].join(" ")).toLowerCase().includes(query.toLowerCase()),
   );
   $: found=candidates.filter(e=>!equipment.length || equipment.includes(gear(e)))
 </script>

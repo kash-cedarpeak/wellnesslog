@@ -15,11 +15,15 @@ Choose **+** on Strength or Cardio and turn on **Rest day** for the selected dat
 | Strength | Exercises, completed sets, weight, reps and form notes |
 | Supplements | A one-time list or a recurring schedule with up to five daily windows |
 | Cardio | Tennis, walks, runs, cycling and stair climbing |
-| Mobility | Pilates, Yoga, Stretch and Tai Chi. New Yoga and Tai Chi sessions start at Home. Choose Class if you attend a class. |
+| Mobility | Pilates, Yoga, Stretch, Tai Chi and Step Mobility. Choose Home or Class for Yoga. Tai Chi and Step Mobility are home only. |
 | Recovery | Normatec Legs, Normatec Hips, Venom Back, Cervical Neck Stretch, Sauna, Steam Room and Thai Massage |
 | Meditation | Start from the Home + button, choose a method and record duration and a short reflection |
 | Sleep | Hours slept and how the sleep felt, recorded on the date you woke up |
 | Journal | Multiple timestamped entries with autosave and a choice of Thoughts, Gratitude or Quote |
+
+Choose **Mobility → +** and pick **Step Mobility** for a 10-minute session. Use the bottom step and a handrail for step-ups. Reach with your free arm only after both feet are steady, and do lateral steps on level ground.
+
+**Tai Chi**, **Step Mobility**, **Yoga → Home** and **Stretch → Home** each have a guide in the planner and in the saved activity. Open the guide to read the movements. In an empty session, **Use 10-minute routine** adds timed exercises and sets the session to 10 minutes. You can also find the individual movements in the Exercise library by searching for the routine name.
 
 Strength, Cardio, Mobility and Recovery activities can have a local start time. Leave it blank for an unscheduled time. Templates, repeats and copies preserve it.
 

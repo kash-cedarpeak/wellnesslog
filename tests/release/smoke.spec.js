@@ -114,22 +114,44 @@ test("Strength and Cardio rest independently on Home across saves and reloads", 
   await expect(dialog.getByLabel("Title", {exact:true})).toBeVisible();
 });
 
-test("Yoga and Tai Chi can be logged at home or in a class under Mobility", async ({ page }) => {
-  const button = name => page.getByRole("button", { name, exact: true });
+test("Home mobility guides survive saving without relabelling classes", async ({ page }) => {
+  await page.setViewportSize({width:390, height:844});
+  const button = name => page.getByRole("button", {name, exact:true});
   const modal = page.getByRole("dialog");
-  const location = modal.getByRole("combobox", { name: "Location" });
+  const location = modal.getByRole("combobox", {name:"Location"});
   const card = page.locator(".bucket1");
   await page.goto("/");
-  for (const [activity, where] of [["Yoga", "Home"], ["Tai Chi", "Class"]]) {
+  for (const activity of ["Yoga", "Tai Chi", "Step Mobility", "Stretch"]) {
     await button("Plan Mobility").click();
-    await modal.getByRole("button", { name: activity, exact: true }).click();
-    await expect(location).toHaveValue("Home");
-    await location.selectOption(where);
+    await modal.getByRole("button", {name:activity, exact:true}).click();
+    const guide = modal.locator(".homeGuide");
+    if (activity === "Yoga" || activity === "Stretch") {
+      if (activity === "Yoga") await expect(location).toHaveValue("Home");
+      await location.selectOption(activity === "Yoga" ? "Class" : "Stretch Zone");
+      await expect(guide).toHaveCount(0);
+      await location.selectOption("Home");
+    } else {
+      await expect(location).toHaveCount(0);
+      await expect(modal).toContainText("Home");
+    }
+    await guide.locator("summary").click();
+    await expect(guide.locator("li")).toHaveCount(5);
+    if (activity === "Step Mobility") {
+      await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
+      await expect(guide).toContainText("overhead reach");
+      await expect(guide).toContainText("Lateral steps");
+      await button("Use 10-minute routine").click();
+      await expect(modal.locator(".editMove")).toHaveCount(5);
+    }
     await button("Save activity").click();
     await expect(modal).toHaveCount(0);
     await page.reload();
-    await card.getByRole("button", { name: activity, exact: true }).click();
-    await expect(location).toHaveValue(where);
+    await card.getByRole("button", {name:activity, exact:true}).click();
+    await guide.locator("summary").click();
+    await expect(guide.locator("li")).toHaveCount(5);
+    if (activity === "Yoga" || activity === "Stretch") await expect(location).toHaveValue("Home");
+    else await expect(location).toHaveCount(0);
+    if (activity === "Step Mobility") await expect(modal.locator(".exerciseLog")).toHaveCount(5);
     await button("Close").click();
   }
 });

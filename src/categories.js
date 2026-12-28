@@ -1,5 +1,5 @@
 export const cardio=['Tennis','Walking','Running','Cycling','Stair Climber']
-export const mobility=['Pilates','Yoga','Stretch Session','Tai Chi']
+export const mobility=['Pilates','Yoga','Stretch Session','Tai Chi','Step Mobility']
 export const labels=['Strength','Mobility','Journal','Supplements','Cardio','Meditation','Recovery','Sleep']
 export const recoveryCategory = labels.indexOf('Recovery')
 export const sleepCategory = labels.indexOf('Sleep')

@@ -1,6 +1,6 @@
 import { cardio, category, labels } from './categories.js'
 export { cardio, mobility, labels, category, recoveryCategory, sleepCategory } from './categories.js'
-import {uid,scheduled,shift} from './data.js'
+import {uid,scheduled,shift,classes} from './data.js'
 import {recoveryOptions, recoveryMinutes, recoveryName, startAt} from './recovery.js'
 export const journalOptions = ["Thoughts", "Gratitude", "Quote"]
 export function journalOption(entry) {
@@ -18,8 +18,8 @@ export function journalLog(entry) {
     text: entry.text || entry.notes || "",
   }
 }
-export const variants={'Stretch Session':['Stretch Zone','Home'],Pilates:['LifeTime'],Yoga:['Home','Class'],'Tai Chi':['Home','Class'],Meditation:['Self Guided','Meditation App'],Recovery:recoveryOptions}
-export const kindOf=e=>e.group==='Cardio'?(cardio.includes(e.name)?e.name:'Cardio'):e.group==='Tennis'?'Tennis':e.group==='Recovery'?'Recovery':['Warm-up','Mobility'].includes(e.group)?'Stretch Session':'Strength'
+export const variants={'Stretch Session':['Stretch Zone','Home'],Pilates:['LifeTime'],Yoga:['Home','Class'],'Tai Chi':['Home'],'Step Mobility':['Home'],Meditation:['Self Guided','Meditation App'],Recovery:recoveryOptions}
+export const kindOf=e=>e.homeKind || (e.group==='Cardio'?(cardio.includes(e.name)?e.name:'Cardio'):e.group==='Tennis'?'Tennis':e.group==='Recovery'?'Recovery':['Warm-up','Mobility'].includes(e.group)?'Stretch Session':'Strength')
 // An exercise's standalone activity does not limit which sessions can include it.
 const stretchLunges = new Set(["Lateral Lunge", "Reverse Lunge with Twist", "Runner’s Lunge"])
 export function fitsSession(exercise, kind) {
@@ -30,7 +30,7 @@ export function fitsSession(exercise, kind) {
 }
 
 export function fresh(kind){
- return {id:uid(),kind,title:kind,option:variants[kind]?.[0]||'',minutes:({Recovery:20,Pilates:50,Yoga:60,Tennis:60,'Stretch Session':30,Strength:45})[kind]||30,notes:'',exercises:[]}
+ return {id:uid(),kind,title:kind,option:variants[kind]?.[0]||'',minutes:classes[kind]||({Recovery:20,Tennis:60,'Stretch Session':30,Strength:45})[kind]||30,notes:'',exercises:[]}
 }
 export function freshRecovery(option) {
   return {...fresh("Recovery"), option, title: recoveryName(option), minutes: recoveryMinutes[option]}

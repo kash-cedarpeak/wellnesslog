@@ -44,7 +44,7 @@
   import { homeOrder, restCategories, toggleCategoryRest, clearWorkoutRest } from "./categories.js"
   import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,sleepCategory,journalOption,journalLog,templateLanes} from "./six"
   const order=[0,4,1,recoveryCategory,5,sleepCategory,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf,BedDouble]
-  const hints=['Weights and bodyweight','Pilates, yoga, stretch and Tai Chi','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App','Compression, heat, steam and massage','Hours slept and how it felt']
+  const hints=['Weights and bodyweight','Pilates, yoga, stretch, Tai Chi and step mobility','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App','Compression, heat, steam and massage','Hours slept and how it felt']
   let browsingWeek="",directPick=false
   function logSleep(row) {
     error = ""
@@ -667,7 +667,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       const def=[...catalog,...profile.custom].find(e=>e.name===ex.name)
       body.kind=def?kindOf(def):"Strength"
       body.title=ex.name
-      body.option=variants[body.kind]?.[0]||""
+      body.option=def?.homeKind ? "Home" : variants[body.kind]?.[0]||""
+      if (def?.homeKind) body.minutes=def.minutes
       if (body.kind === "Recovery") {
         const option = ex.name === "Posture Pump® 1400-D" ? "Cervical Neck Stretcher" : ex.name
         if (recoveryOptions.includes(option)) body = freshRecovery(option)
