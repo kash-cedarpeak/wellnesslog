@@ -1,9 +1,9 @@
 <script>
-  import { Plus, Check, Layers, Dumbbell, Bike, Footprints, Wind, Leaf, PersonStanding, BicepsFlexed } from "@lucide/svelte";
+  import { Plus, Check, Layers, Dumbbell, Wind, PersonStanding, BicepsFlexed } from "@lucide/svelte";
   import ExercisePlay from "./ExercisePlay.svelte";
   import { exercisePlayer } from "./sources.js";
   import { catalog, exerciseGroups, makeEx } from "./data";
-  import { category, fitsSession, kindOf, recoveryCategory } from "./six";
+  import { category, fitsSession, kindOf } from "./six";
   export let allowed="",profile,
     video,
     add,
@@ -12,22 +12,21 @@
   let query = "",
     group = "",
     home = false;
-  $: all = [...catalog,...profile.custom].filter(e => fitsSession(e, allowed));
+  // Filter by the original group before applying any extra groups saved by the user.
+  $: all = [...catalog,...profile.custom].filter(e =>
+    !["Cardio", "Recovery", "Tennis"].includes(e.group) && fitsSession(e, allowed)
+  );
   $: groups = [...new Set(all.flatMap((e) => exerciseGroups(e, profile)))];
   let equipment=[], rail;
   const colors = ["#bca2ff","#7dcbff","#ffac73","#b7e976","#f590ac","#ffdb69","#b9c7da","#67e3ca","#87a6ff","#ef9ee9","#93daff","#ffd0a1","#d3b5ff","#ff9183","#78dd98"]
-  const labels = {"None":"No Equipment","Dual Disc Hydrator® · Cervical neck stretcher":"Neck Stretcher"}
-  const label = k => labels[k] || k.replace(/\b\w/g,c=>c.toUpperCase())
+  const label = k => k === "None" ? "No Equipment" : k.replace(/\b\w/g,c=>c.toUpperCase())
   const gear = e => e.equipment?.trim() || "None"
   const known = [...new Set(catalog.map(gear))]
   const shade = k => colors[known.indexOf(k)] || "var(--accent)"
   function exerciseIcon(e) {
     if (gear(e) === "Bodyweight") return PersonStanding
-    if (/bike/i.test(gear(e))) return Bike
     const group = category({kind:kindOf(e)})
-    if (group === 4) return Footprints
     if (group === 1) return Wind
-    if (group === recoveryCategory) return Leaf
     return gear(e) === "Cable" || gear(e) === "Machine" ? BicepsFlexed : Dumbbell
   }
   function toggleGear(k){

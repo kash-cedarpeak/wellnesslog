@@ -2,6 +2,8 @@ import "./dialog.js";
 import { expect, test, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import Editor from "../../src/Editor.svelte";
+import Library from "../../src/Library.svelte";
+import TennisDrills from "../../src/TennisDrills.svelte";
 import { catalog, exerciseGroups, makeEx } from "../../src/data.js";
 import { fitsSession, kindOf } from "../../src/six.js";
 
@@ -123,3 +125,69 @@ test.each(["activity", "template"])(
     expect(saved.body.exercises[1]).toEqual(body.exercises[0]);
   },
 );
+
+test("exercise browsing excludes other activities even with saved secondary groups", async () => {
+  const profile = {
+    custom: [
+      { name: "Custom curl", group: "Arms", equipment: "Cable" },
+      { name: "Custom ride", group: "Cardio", equipment: "Bike" },
+    ],
+    groupOverrides: { Cycling: ["Legs"], "Steam Room": ["Core"], Singles: ["Arms"] },
+  };
+  const { container } = render(Library, { profile, add: vi.fn(), video: vi.fn() });
+  const groups = Array.from(screen.getByLabelText("Filter group").options, o => o.value);
+  const names = Array.from(container.querySelectorAll(".gearWatch"), e => e.textContent);
+  for (const group of ["Tennis", "Cardio", "Recovery"]) {
+    expect(groups).not.toContain(group);
+    for (const entry of [...catalog, ...profile.custom].filter(e => e.group === group))
+      expect(names).not.toContain(entry.name);
+  }
+  expect(names).toEqual(expect.arrayContaining([
+    "Custom curl", "Back Squat", "Arm Circles", ...rollers,
+    ...catalog.filter(e => e.homeKind).map(e => e.name),
+  ]));
+  expect(screen.getByRole("group", { name: "Filter by equipment" }).textContent)
+    .not.toMatch(/Racket|compression boots|Neck Stretcher|Bike|Sauna/i);
+  await fireEvent.input(screen.getByLabelText("Search exercises"), { target: { value: "steam room" } });
+  expect(container.querySelector(".moveCard")).toBeNull();
+});
+
+test("all tennis videos are available in the separate searchable drills library", async () => {
+  const video = vi.fn(), add = vi.fn();
+  const { container } = render(TennisDrills, { profile: { custom: [] }, video, add });
+  const drills = catalog.filter(e => e.group === "Tennis");
+  expect(drills).toHaveLength(10);
+  expect(container.querySelectorAll(".moveCard")).toHaveLength(10);
+  for (const { name } of drills) {
+    await fireEvent.click(screen.getByRole("button", { name: "Play " + name + " on YouTube" }));
+    expect(video).toHaveBeenLastCalledWith(name, true);
+  }
+  expect(add).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole("button", { name: "Strokes 5" }));
+  await fireEvent.input(screen.getByLabelText("Search tennis drills"), { target: { value: "serve" } });
+  expect(container.querySelectorAll(".moveCard")).toHaveLength(1);
+  await fireEvent.click(screen.getByRole("button", { name: "Add Serve Practice" }));
+  expect(add).toHaveBeenCalledWith(makeEx("Serve Practice"));
+});
+
+test("tennis templates retain existing drills and accept new drills from the picker", async () => {
+  const submit = vi.fn();
+  const body = {
+    id: "court", title: "Practice", kind: "Tennis", minutes: 45, notes: "",
+    exercises: [makeEx("Warm-up Rally")],
+  };
+  const { container } = render(Editor, {
+    draft: { kind: "template", body, id: body.id, version: 1 },
+    profile: { custom: [], unit: "lb" }, templates: [], submit, video: vi.fn(),
+    close: vi.fn(), busy: false, error: "",
+  });
+  const click = name => fireEvent.click(screen.getByRole("button", { name }));
+  await click("Add drill");
+  expect(screen.getByRole("button", { name: "Added Warm-up Rally" }).disabled).toBe(true);
+  await click("Add Groundstrokes");
+  await click("Done (2)");
+  await fireEvent.submit(container.querySelector("form"));
+  const [row] = submit.mock.calls[0][0];
+  expect(row.body.kind).toBe("Tennis");
+  expect(row.body.exercises.map(e => e.name)).toEqual(["Warm-up Rally", "Groundstrokes"]);
+});

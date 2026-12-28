@@ -84,6 +84,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     House,
     CalendarDays,
     Dumbbell,
+    TennisBall,
     Layers,
     ChartNoAxesCombined,
     History,
@@ -119,6 +120,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   import Activity from "./Activity.svelte";
   import Editor from "./Editor.svelte";
   import Library from "./Library.svelte";
+  import TennisDrills from "./TennisDrills.svelte";
   import Video from "./Video.svelte";
   import {
     dateKey,
@@ -187,6 +189,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     "Download a copy of your private journal.",
     "Personalize your training log.","Browse by function and review benefits, cautions and research.",
   ];
+  const tennisPage = pages.length;
+  pages.push("Tennis Drills");
+  icons.push(TennisBall);
+  intro.push("Watch a drill or use + to plan a tennis session.");
   const ouraPage = pages.length;
   pages.push("Oura Integration");
   intro.push("Manage your ring connection and automatic sync.");
@@ -669,10 +675,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       body.title=ex.name
       body.option=def?.homeKind ? "Home" : variants[body.kind]?.[0]||""
       if (def?.homeKind) body.minutes=def.minutes
-      if (body.kind === "Recovery") {
-        const option = ex.name === "Posture Pump® 1400-D" ? "Cervical Neck Stretcher" : ex.name
-        if (recoveryOptions.includes(option)) body = freshRecovery(option)
-      }
+      if (body.kind === "Tennis") body.minutes=ex.sets[0].qty
     }
     if (!template) body = scheduled(body, day);
     edit({
@@ -807,7 +810,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
      <div class="popover">
       {#if menu==='apps'}
         {#if ouraEnabled}<button on:click={() => go(ouraPage)}><Watch/>Oura Integration</button>{/if}
-        {#each [3,2,9,7] as n}<button on:click={()=>go(n)}><svelte:component this={icons[n]}/>{pages[n]}</button>{/each}
+        {#each [3,2,tennisPage,9,7] as n}<button on:click={()=>go(n)}><svelte:component this={icons[n]}/>{pages[n]}</button>{/each}
       {:else}
        {#if demo}
        <button on:click={()=>location.reload()}><History/>Reset demo</button>
@@ -1072,6 +1075,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         </button>
       {/if}
     {/if}
+    {:else if page === tennisPage}
+      <TennisDrills {profile} {video} add={(ex) => create(false, null, ex)} />
     {:else if page === 2}<Library
         {profile}
         {video}
