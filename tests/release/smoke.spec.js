@@ -113,3 +113,23 @@ test("Strength and Cardio rest independently on Home across saves and reloads", 
   await dialog.getByRole("button", {name:"New strength session"}).click();
   await expect(dialog.getByLabel("Title", {exact:true})).toBeVisible();
 });
+
+test("Yoga and Tai Chi can be logged at home or in a class under Mobility", async ({ page }) => {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const modal = page.getByRole("dialog");
+  const location = modal.getByRole("combobox", { name: "Location" });
+  const card = page.locator(".bucket1");
+  await page.goto("/");
+  for (const [activity, where] of [["Yoga", "Home"], ["Tai Chi", "Class"]]) {
+    await button("Plan Mobility").click();
+    await modal.getByRole("button", { name: activity, exact: true }).click();
+    await expect(location).toHaveValue("Home");
+    await location.selectOption(where);
+    await button("Save activity").click();
+    await expect(modal).toHaveCount(0);
+    await page.reload();
+    await card.getByRole("button", { name: activity, exact: true }).click();
+    await expect(location).toHaveValue(where);
+    await button("Close").click();
+  }
+});

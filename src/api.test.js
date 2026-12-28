@@ -391,7 +391,7 @@ test("Recovery history moves out of Mobility without changing a single record or
   const grouped = {...single, recovery:[{option:single.option, minutes:20}, {option:"Venom Back", minutes:10}], minutes:30}
   const before = structuredClone([single, grouped])
   for (const body of [single, grouped]) assert.equal(labels[category(body)], "Recovery")
-  assert.deepEqual(mobility, ["Pilates", "Yoga", "Stretch Session"])
+  assert.deepEqual(mobility, ["Pilates", "Yoga", "Stretch Session", "Tai Chi"])
   for (const kind of [...mobility, "Stretch Zone", "Mobility"]) assert.equal(labels[category({kind})], "Mobility")
   assert.equal(recoveryLabel(grouped), "2 sessions")
   assert.deepEqual([single, grouped], before)
@@ -482,4 +482,21 @@ test("category rest survives JSON restore and CSV export without becoming an act
   }
   assert.equal(validDb({ ...db, sessions: [scheduled(fresh("Walking"), day)] }), false);
   assert.ok(validDb({ ...db, sessions: [scheduled(fresh("Strength"), day)] }));
+});
+
+test("home Yoga and Tai Chi keep their location, mobility totals and legacy Yoga history", () => {
+  const day = "2026-06-01";
+  const home = scheduled(fresh("Yoga"), day);
+  const taiChi = scheduled(fresh("Tai Chi"), day);
+  const legacy = { ...scheduled(fresh("Yoga"), day), option: "" };
+  const inClass = duplicate({ ...taiChi, option: "Class" }, day);
+  const db = { ...starter(day), rest: [], sessions: [home, taiChi, legacy, inClass] };
+  const restored = unpack(planImport(db, []));
+  assert.deepEqual(restored.sessions.map(s => s.option), ["Home", "Home", "", "Class"]);
+  assert.equal(restored.sessions[1].kind, "Tai Chi");
+  const week = dates(day);
+  const byKind = { Yoga: { count: 1, minutes: 60 }, "Tai Chi": { count: 1, minutes: 30 } };
+  const totals = chartBuckets([{day: week[0], byKind}], week, 1, "minutes");
+  assert.deepEqual(totals[0].parts, [{ id: category(home), value: 90 }]);
+  assert.match(csv(restored), /Tai Chi/);
 });

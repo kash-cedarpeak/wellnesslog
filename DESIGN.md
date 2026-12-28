@@ -20,7 +20,7 @@ Use the same restrained line artwork on all eight cards. A pill opens one planne
 
 - **Strength and Cardio** — Keep separate sessions distinct. Show weight once per lifting set and time for timed exercises. Changing a target belongs in Edit.
 - **Supplements** — Keep the five windows on one card. Distinguish a partially checked list from a completed window.
-- **Mobility** — Keep Pilates, yoga and stretching together. Show location choices in the details.
+- **Mobility** — Keep Pilates, Yoga, Stretch and Tai Chi together. Show location choices in the details.
 - **Recovery** — Open the activity picker directly from the card. Schedule consecutive activities in one save. Keep earlier grouped entries together, including their completion status.
 - **Sleep** — Open the log directly from the plus button. Show time asleep separately from exercise. Treat quality, depth and interruptions as self-reported observations.
 - **Meditation and Journal** — Use direct actions without an extra plus. Let someone write without first naming an entry or choosing a timestamp.

@@ -44,7 +44,7 @@
   import { homeOrder, restCategories, toggleCategoryRest, clearWorkoutRest } from "./categories.js"
   import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,sleepCategory,journalOption,journalLog,templateLanes} from "./six"
   const order=[0,4,1,recoveryCategory,5,sleepCategory,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf,BedDouble]
-  const hints=['Weights and bodyweight','Pilates, yoga and stretch','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App','Compression, heat, steam and massage','Hours slept and how it felt']
+  const hints=['Weights and bodyweight','Pilates, yoga, stretch and Tai Chi','Thoughts and reflections','Daily schedule or one list','Tennis, walking, running, cycling and stair climber','Self Guided or Meditation App','Compression, heat, steam and massage','Hours slept and how it felt']
   let browsingWeek="",directPick=false
   function logSleep(row) {
     error = ""

@@ -26,10 +26,11 @@
     template = draft.kind === "template",
     auto = true,
     problem = "";
-  $: canAdd = ["Strength","Tennis","Yoga","Stretch Session"].includes(item.kind)
+  $: canAdd = ["Strength","Tennis","Yoga","Stretch Session","Tai Chi"].includes(item.kind)
   $: available = [...catalog, ...(profile.custom ?? [])].filter(
     e => fitsSession(e, item.kind) && !item.exercises.some(x => x.name === e.name)
   )
+  if (item.kind === "Yoga") item.option ??= ""
   let sessions = sessionsFor(item)
   $: total = duration(sessions)
   $: separate = item.kind === "Recovery" && !template && !draft.version && sessions.length > 1
@@ -136,7 +137,10 @@
         </select>
       </label>
       {#if variants[item.kind]}
-        <label>Location<select bind:value={item.option}>{#each variants[item.kind] as v}<option>{v}</option>{/each}</select></label>
+        <label>Location<select bind:value={item.option}>
+          {#if item.kind==="Yoga"}<option value="">Not recorded</option>{/if}
+          {#each variants[item.kind] as v}<option>{v}</option>{/each}
+        </select></label>
       {/if}
       <label>
         Minutes<input

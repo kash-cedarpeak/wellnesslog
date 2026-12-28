@@ -106,7 +106,10 @@
   </div>
   {#if a.kind === "Recovery" && a.recovery}
     <RecoveryList rows={a.recovery} start={a.time}/>
-  {:else if variants[a.kind]}<label class="provider">{a.kind==='Recovery'?'Recovery activity':'Location'}<select disabled={preview} value={a.option||variants[a.kind][0]} on:change={e=>changeOption(e.currentTarget.value)}>{#each variants[a.kind] as v}<option value={v}>{recoveryName(v)}</option>{/each}</select></label>{/if}
+  {:else if variants[a.kind]}<label class="provider">{a.kind==='Recovery'?'Recovery activity':'Location'}<select disabled={preview} value={a.option || (a.kind==="Yoga" ? "" : variants[a.kind][0])} on:change={e=>changeOption(e.currentTarget.value)}>
+    {#if a.kind==="Yoga"}<option value="">Not recorded</option>{/if}
+    {#each variants[a.kind] as v}<option value={v}>{recoveryName(v)}</option>{/each}
+  </select></label>{/if}
   {#each a.exercises as ex, i}
     {@const player = exercisePlayer(ex.name, profile.custom.find(e => e.name === ex.name))}
     <div class="exerciseLog">

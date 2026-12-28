@@ -15,7 +15,7 @@ Choose **+** on Strength or Cardio and turn on **Rest day** for the selected dat
 | Strength | Exercises, completed sets, weight, reps and form notes |
 | Supplements | A one-time list or a recurring schedule with up to five daily windows |
 | Cardio | Tennis, walks, runs, cycling and stair climbing |
-| Mobility | Pilates, yoga and stretching |
+| Mobility | Pilates, Yoga, Stretch and Tai Chi. New Yoga and Tai Chi sessions start at Home. Choose Class if you attend a class. |
 | Recovery | Normatec Legs, Normatec Hips, Venom Back, Cervical Neck Stretch, Sauna, Steam Room and Thai Massage |
 | Meditation | Start from the Home + button, choose a method and record duration and a short reflection |
 | Sleep | Hours slept and how the sleep felt, recorded on the date you woke up |

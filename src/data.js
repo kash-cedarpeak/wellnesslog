@@ -31,7 +31,7 @@ export function span(k) {
     b.slice(0, 4)
   );
 }
-export const classes = { "Stretch Zone": 30, Pilates: 50, Yoga: 60 };
+export const classes = { "Stretch Zone": 30, Pilates: 50, Yoga: 60, "Tai Chi": 30 };
 export const categories = [
   "Strength",
   "Tennis",
