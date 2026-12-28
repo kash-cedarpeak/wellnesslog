@@ -120,6 +120,17 @@ test("Home mobility guides survive saving without relabelling classes", async ({
   const modal = page.getByRole("dialog");
   const location = modal.getByRole("combobox", {name:"Location"});
   const card = page.locator(".bucket1");
+  async function watchDemo(guide, name) {
+    await expect(guide.getByRole("button", { name: /^Watch .* demo$/ })).toHaveCount(5);
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await guide.getByRole("button", { name: "Watch " + name + " demo", exact:true }).click();
+    const video = page.getByRole("dialog", { name, exact:true });
+    await expect(video.locator("iframe")).toHaveAttribute("src", /^https:\/\/www\.youtube-nocookie\.com\/embed\//);
+    await expect(video.getByRole("link", { name:"Watch on YouTube" })).toBeVisible();
+    if (name === "Step-up with overhead reach") await expect(video).toContainText("third example");
+    await video.getByRole("button", { name:"Close" }).click();
+    await expect(guide.locator("ol")).toBeVisible();
+  }
   await page.goto("/");
   for (const activity of ["Yoga", "Tai Chi", "Step Mobility", "Stretch"]) {
     await button("Plan Mobility").click();
@@ -136,6 +147,8 @@ test("Home mobility guides survive saving without relabelling classes", async ({
     }
     await guide.locator("summary").click();
     await expect(guide.locator("li")).toHaveCount(5);
+    const demo = { Yoga:"Chair pose", Stretch:"Wall calf stretch", "Tai Chi":"Cloud hands", "Step Mobility":"Step-up with overhead reach" }[activity];
+    await watchDemo(guide, demo);
     const routine = guide.getByRole("combobox", {name:"Routine"});
     const floors = {
       Yoga: [["Hands and knees", "Thread the needle"], ["On your back", "Happy baby"]],
@@ -147,13 +160,15 @@ test("Home mobility guides survive saving without relabelling classes", async ({
         await routine.selectOption(label);
         await expect(guide.locator("li")).toHaveCount(5);
         await expect(guide).toContainText(move);
+        await watchDemo(guide, move);
+        await expect(routine).toHaveValue(label);
       }
       await button("Use 10-minute routine").click();
       await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
       await expect(modal.locator(".editMove")).toHaveCount(5);
       await routine.selectOption(floors[0][0]);
       await expect(guide).toContainText(floors[0][1]);
-      await expect(guide.getByRole("button")).toHaveCount(0);
+      await expect(guide.getByRole("button", {name:"Use 10-minute routine"})).toHaveCount(0);
     } else {
       await expect(routine).toHaveCount(0);
     }
@@ -170,6 +185,7 @@ test("Home mobility guides survive saving without relabelling classes", async ({
     await card.getByRole("button", {name:activity, exact:true}).click();
     await guide.locator("summary").click();
     await expect(guide.locator("li")).toHaveCount(5);
+    await watchDemo(guide, floors ? floors[1][1] : demo);
     if (activity === "Yoga" || activity === "Stretch") await expect(location).toHaveValue("Home");
     else await expect(location).toHaveCount(0);
     if (floors) {
@@ -191,6 +207,11 @@ test("Apps separates exercise browsing from tennis videos and planning", async (
   await expect(page.getByLabel("Filter group")).not.toContainText(/Tennis|Recovery|Cardio/);
   await expect(button("Add Foam Roll · Quads")).toHaveCount(1);
   await expect(button("Add Happy baby")).toHaveCount(1);
+  await button("Play Happy baby on YouTube").click();
+  const demo = page.getByRole("dialog", { name:"Happy baby", exact:true });
+  await expect(demo).toContainText("tailbone");
+  await expect(demo.locator("iframe")).toHaveCount(1);
+  await demo.getByRole("button", { name:"Close" }).click();
   await expect(button("Add Steam Room")).toHaveCount(0);
   await expect(button("Add Cycling")).toHaveCount(0);
   await expect(button("Add Singles")).toHaveCount(0);

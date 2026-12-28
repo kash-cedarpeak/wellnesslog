@@ -211,7 +211,7 @@
             activities
           </label>{/if}
       </div>{/if}
-    <HomeGuide activity={item} {useRoutine}/>
+    <HomeGuide {video} activity={item} {useRoutine}/>
     <div class="row spread">
       {#if item.exercises.length || canAdd}<h3>{tennis ? "Drills" : "Exercises"}</h3>{/if}
       {#if canAdd}<button type="button" class="green" on:click={() => (picker = true)}>

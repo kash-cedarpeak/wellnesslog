@@ -1,6 +1,6 @@
 <script>
   import { CirclePlay, ExternalLink } from "@lucide/svelte";
-  import { exerciseSource, exercisePlayer } from "./sources.js";
+  import { exerciseSource, exercisePlayer, videoNotes } from "./sources.js";
   import { catalog } from "./data";
   import Modal from "./Modal.svelte";
   export let name, close, custom, history = null, play = false;
@@ -11,6 +11,7 @@
 
 <Modal title={name} {close}>
   {#if cue}<p>{cue}</p>{/if}
+  {#if videoNotes.has(name)}<small>{videoNotes.get(name)}</small>{/if}
   {#if player && play}
     <iframe
       class="exercisePlayer"

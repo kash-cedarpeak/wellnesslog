@@ -1,7 +1,8 @@
 <script>
-  import { BookOpen, ChevronDown, ExternalLink } from "@lucide/svelte";
+  import { BookOpen, ChevronDown, CirclePlay, ExternalLink } from "@lucide/svelte";
   import { homeRoutines, routineFor, guideMinutes } from "./homeMobility.js";
-  export let activity, useRoutine = null;
+  import { exercisePlayer } from "./sources.js";
+  export let activity, video, useRoutine = null;
   let selected;
   $: choices = homeRoutines[activity.kind];
   $: saved = routineFor(activity);
@@ -41,6 +42,12 @@
             <li>
               <div><strong>{name}</strong><small>{time} min</small></div>
               <p>{cue}</p>
+              {#if exercisePlayer(name)}
+                <button type="button" class="watch row" aria-label={"Watch " + name + " demo"}
+                  on:click={() => video(name, true)}>
+                  <CirclePlay size={17} aria-hidden="true" /> Watch demo
+                </button>
+              {/if}
             </li>
           {/each}
         </ol>
@@ -77,5 +84,6 @@
   small{white-space:nowrap;font-weight:500}
   .instructions>small{display:block;white-space:normal}
   a{color:var(--accent);font-size:.88rem;margin-top:12px}
-  button{margin-top:14px;width:100%}
+  .watch{color:var(--accent);font-size:.88rem;gap:6px;min-height:42px;padding:6px 0}
+  .instructions>button{margin-top:14px;width:100%}
 </style>

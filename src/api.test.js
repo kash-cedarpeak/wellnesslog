@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 import { catalog, starter, dateKey, dates, validDb } from "./data.js";
 import { supplements, supplementPlan, supplementSummary, intakeMatches, matchesSupplement } from "./guide.js";
 import { amazonLink, brandSuggestions } from "./brands.js";
-import { exerciseSource, exercisePlayer, sources } from "./sources.js";
+import { exerciseSource, exercisePlayer, sources, videoNotes } from "./sources.js";
 import { duplicate, journalOption, journalOptions, journalLog } from "./six.js";
 import { chartBuckets } from "./progress.js";
 import { diff, displayName, planImport, unpack } from "./api.js";
@@ -528,6 +528,23 @@ test("home references are complete, searchable and assigned to their own activit
     assert.equal(item.mode, "min");
     assert.deepEqual(item.sets, [{qty:exercise.minutes, weight:"", done:false}]);
   }
+});
+
+test("every home movement has its own demonstration and keeps its written cue", () => {
+  const urls = new Set();
+  const names = new Set(homeMobilityExercises.map(e => e.name));
+  for (const { name, cue } of homeMobilityExercises) {
+    assert.ok(cue?.trim(), name);
+    const player = exercisePlayer(name);
+    assert.equal(player?.provider, "YouTube", name);
+    assert.equal(exerciseSource(name).href, player.href);
+    const id = new URL(player.href).searchParams.get("v");
+    assert.match(id, /^[\w-]{11}$/);
+    assert.equal(player.src, `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1`);
+    urls.add(player.href);
+  }
+  assert.equal(urls.size, homeMobilityExercises.length);
+  for (const [name, note] of videoNotes) assert.ok(names.has(name) && note.trim(), name);
 });
 
 test("home floor routines stay separate and reopen with the saved movements", () => {
