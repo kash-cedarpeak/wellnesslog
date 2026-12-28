@@ -86,6 +86,61 @@ func TestJournalAPIContract(t *testing.T) {
 	if stats.Days == nil || stats.Lifts == nil || stats.Total == nil || stats.Streak == nil {
 		t.Fatal("incomplete stats response")
 	}
+	const check = "/api/list?kind=week&from=2026-01-01&to=2026-01-01"
+	const habits = "/api/list?kind=habits&from=2026-01-01&to=2026-01-01"
+	const answer = `[{"kind":"checkin","id":"2026-01-01","body":{"id":"2026-01-01","date":"2026-01-01","morning":"Rested","evening":"Stressful","context":"Work"}}]`
+	request(alice, key, "GET", "/api/list?kind=habits&from=2025-01-01&to=2026-01-01", "", 400, nil)
+	for _, wrong := range []string{
+		strings.Replace(answer, "Stressful", "Good", 1),
+		strings.Replace(answer, "Rested", "unknown", 1),
+		strings.Replace(answer, "2026-01-01", "2026-01-02", 1),
+		strings.Replace(answer, `"Work"`, `"Work","text":"notes"`, 1),
+	} {
+		request(alice, key, "POST", "/api/save", wrong, 400, nil)
+	}
+	request(alice, key, "POST", "/api/save", answer, 200, nil)
+	request(alice, key, "POST", "/api/save", answer, 409, nil)
+	var responses []mutation
+	readCheckIn := func() []mutation {
+		t.Helper()
+		var week []mutation
+		request(alice, key, "GET", check, "", 200, &week)
+		for _, r := range week {
+			if r.Kind == "checkin" {
+				return []mutation{r}
+			}
+		}
+		return nil
+	}
+	responses = readCheckIn()
+	if len(responses) != 1 || responses[0].Version != 1 || responses[0].Body["morning"] != "Rested" {
+		t.Fatal("check-in missing")
+	}
+	request(bob, other, "GET", check, "", 200, &responses)
+	if len(responses) != 0 {
+		t.Fatal("check-in crossed owners")
+	}
+	request(alice, key, "POST", "/api/save", `[{"kind":"wellness","id":"dose","body":{"id":"dose","type":"Supplement","date":"2026-01-01","text":"private","items":[{"name":"sensitive","done":true}]}}]`, 200, nil)
+	var facts json.RawMessage
+	request(alice, key, "GET", habits, "", 200, &facts)
+	for _, text := range []string{"sample", "private", "sensitive", "Rested", "Stressful", "Work"} {
+		if strings.Contains(string(facts), text) {
+			t.Fatal("unexpected content in habit summary")
+		}
+	}
+	if !strings.Contains(string(facts), `"done":true`) && !strings.Contains(string(facts), `"done": true`) {
+		t.Fatal("missing dose status")
+	}
+	request(alice, key, "POST", "/api/save", `[{"kind":"checkin","id":"2026-01-01","version":1,"delete":true}]`, 200, nil)
+	responses = readCheckIn()
+	if len(responses) != 1 || responses[0].Version != 2 || responses[0].Body != nil {
+		t.Fatal("missing cleared version")
+	}
+	request(alice, key, "POST", "/api/save", strings.Replace(answer, `"kind"`, `"version":2,"kind"`, 1), 200, nil)
+	request(alice, key, "GET", export, "", 200, &rows)
+	if len(rows) != 3 {
+		t.Fatal("check-in must round trip in export")
+	}
 	request(alice, key, "POST", "/api/logout", "{}", 200, nil)
 	request(alice, key, "GET", export, "", 401, nil)
 	request(bob, other, "GET", export, "", 200, &rows)

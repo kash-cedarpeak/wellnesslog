@@ -1,5 +1,6 @@
 import { dateKey, starter, validDb } from "./data.js";
 import { validSleep } from "./sleep.js";
+import { validCheckIn, validGoals } from "./checkIn.js";
 let account = "";
 let oura = false;
 export const canPreviewOura = () => oura;
@@ -76,8 +77,10 @@ export function download(name, data) {
 }
 export function unpack(rows) {
   const body = (kind) => rows.filter((r) => r.kind === kind).map((r) => r.body);
+  const checkIns = body("checkin");
   return {
     ...body("profile")[0],
+    ...(checkIns.length ? { checkIns } : {}),
     templates: body("template"),
     sessions: body("activity"),
     wellness: body("wellness"),
@@ -86,21 +89,26 @@ export function unpack(rows) {
 export function planImport(db, old) {
   if (
     !validDb(db) ||
+    (db.habitGoals !== undefined && !validGoals(db.habitGoals)) ||
+    (db.checkIns !== undefined && (!Array.isArray(db.checkIns) ||
+      !db.checkIns.every(validCheckIn) ||
+      new Set(db.checkIns.map(b => b.id)).size !== db.checkIns.length)) ||
     !Array.isArray(db.wellness ?? []) ||
     db.wellness?.some(b => b?.type === "Sleep" && !validSleep(b)) ||
     new Set(db.templates.map((t) => t.id)).size !== db.templates.length
   )
     throw Error("Choose a WellnessLog JSON backup.");
-  if (old.some((r) => r.kind === "activity" || r.kind === "wellness"))
+  if (old.some((r) => ["activity", "wellness", "checkin"].includes(r.kind)))
     throw Error(
       "Import requires an empty journal to protect existing entries.",
     );
-  const { templates, sessions, wellness = [], ...profile } = db;
+  const { templates, sessions, wellness = [], checkIns = [], ...profile } = db;
   const items = [
     ["profile", "me", profile],
     ...templates.map((b) => ["template", b.id, b]),
     ...sessions.map((b) => ["activity", b.id, b]),
     ...wellness.map((b) => ["wellness", b.id, b]),
+    ...checkIns.map((b) => ["checkin", b.id, b]),
   ];
   return [
     ...items.map(([kind, id, body]) => ({

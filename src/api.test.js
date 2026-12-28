@@ -596,3 +596,101 @@ test("Step Mobility and Tai Chi are home only and timed checklists survive backu
     assert.ok(csv(restored).includes(kind));
   }
 });
+
+import { answer, validCheckIn } from "./checkIn.js";
+import { insights, restPattern } from "./insights.js";
+import { shift } from "./data.js";
+
+test("check-ins are dated, reversible, strictly typed and back up separately from activities", () => {
+  const date="2026-06-08";
+  const morning=answer(date,null,"morning","Rested");
+  const evening=answer(date,{...morning,version:1},"evening","Stressful");
+  assert.equal(evening.version,1);
+  const reason=answer(date,evening,"context","Work");
+  const revised=answer(date,reason,"evening","Good");
+  assert.equal(revised.body.context,undefined);
+  assert.equal(revised.body.morning,"Rested");
+  assert.equal(answer(date,morning,"morning",null).delete,true);
+  const db={...starter(date),wellness:[],habitGoals:{Strength:3,sleepHours:7.5},checkIns:[reason.body]};
+  const rows=planImport(db,[]);
+  assert.deepEqual(unpack(rows),db);
+  assert.equal(rows.find(r=>r.kind==="profile").body.checkIns,undefined);
+  for(const patch of [{morning:"other"},{context:"details"},{date:"2026-02-30"},{evening:"Good"},{text:"notes"},{id:"another"}]){
+    const b={...reason.body,...patch};
+    assert.equal(validCheckIn(b),false);
+    assert.throws(()=>planImport({...db,checkIns:[b]},[]));
+  }
+  assert.throws(()=>planImport({...db,checkIns:[reason.body,reason.body]},[]));
+  assert.throws(()=>planImport({...db,habitGoals:{sleepHours:7.8}},[]));
+  assert.throws(()=>planImport(db,[reason]));
+});
+
+const asOf="2026-06-10";
+const onDay=n=>shift(asOf,n);
+const logged=(n,fields)=>({id:String(n),body:{date:onDay(n),status:"done",...fields}});
+const night=(n,minutes=420)=>({day:onDay(n),periods:[{period:"long_sleep",values:{
+  total_sleep_duration:minutes*60,deep_sleep_duration:minutes*10,rem_sleep_duration:minutes*12,efficiency:90}}]});
+const stress=(n,min=60)=>({collection:"daily_stress",day:onDay(n),samples:[{values:{stress_high:min*60}}]});
+function assess(options={}){
+  return insights({day:asOf,today:asOf,rows:[],profile:{},report:{},...options});
+}
+test("compare main nights against the same source in the previous 28 calendar days only",()=>{
+  const days=Array.from({length:7},(_,i)=>night(-i-1));
+  const rows=Array.from({length:8},(_,i)=>logged(-i,{type:"Sleep",minutes:420}));
+  const link={connected:true,days:[...days,night(0,350)]};
+  link.days.at(-1).periods.push({period:"late_nap",values:{total_sleep_duration:6000}});
+  assert.equal(assess({link,rows}).sleep.label,"Poor");
+  link.days[7]=night(0,390);
+  assert.equal(assess({link}).sleep.label,"Fair");
+  link.days[7]=night(0);
+  assert.equal(assess({link}).sleep.label,"Excellent");
+  link.days[7].periods[0].values.efficiency=80;
+  link.days[7].periods[0].values.deep_sleep_duration=100;
+  assert.equal(assess({link}).sleep.label,"Fair");
+  assert.equal(assess({link:{...link,problem:"sync"}}).sleep.label,"Insufficient data");
+  link.days[0]=night(-29);
+  link.days.push(night(1));
+  assert.equal(assess({link,rows}).sleep.label,"Insufficient data");
+  assert.equal(assess({link:{...link,erasing:true},rows}).sleep.label,"Good");
+  assert.equal(assess({link:{retained:true,days:[...days,{day:asOf,periods:[{period:"late_nap",values:{total_sleep_duration:900}}]}]}}).sleep.label,"Insufficient data");
+});
+test("stress respects coverage, missing values, zero and an incomplete day",()=>{
+  const link={connected:true,metrics:Array.from({length:7},(_,i)=>stress(-i-1))};
+  assert.equal(assess({link}).stress.label,"Insufficient data");
+  link.metrics.push(stress(0,0));
+  assert.equal(assess({link}).stress.label,"In progress");
+  assert.equal(assess({link,today:onDay(1)}).stress.label,"Below usual");
+  link.metrics[7]=stress(0,105);
+  assert.equal(assess({link}).stress.label,"Above usual");
+  link.coverage={stress:"incomplete"};
+  assert.equal(assess({link}).stress.label,"Insufficient data");
+});
+test("sustained resting pulse only, with no attribution of emotional stress",()=>{
+  const resting=Array.from({length:11},(_,i)=>({at:i*300000,bpm:i<8?65:84}));
+  assert.equal(restPattern({resting}).bpm,84);
+  assert.equal(restPattern({resting:resting.slice(1)}),null);
+  assert.equal(restPattern({resting:[...resting.slice(0,10),{at:5100000,bpm:84}]}),null);
+  assert.equal(restPattern({resting,events:[{start:0,end:300000,kind:"Recovery"}]}),null);
+  assert.equal(restPattern({resting,events:[{kind:"Tennis"}]}),null);
+  const result=assess({link:{connected:true},report:{resting}});
+  assert.ok(result.pulse);
+  assert.equal(result.stress.label,"Insufficient data");
+});
+test("streaks exclude future activities, pause rest, distinguish doses and ignore unscheduled days",()=>{
+  const rows=[logged(-16,{kind:"Strength"}), logged(-15,{kind:"Strength"}),logged(-1,{kind:"Strength"}),
+    logged(1,{kind:"Strength"}),logged(-3,{kind:"Tennis"}),logged(-1,{kind:"Yoga"}),
+    logged(-2,{type:"Journal"}),logged(-1,{type:"Journal"}),logged(-1,{type:"Journal"}),
+    logged(-3,{kind:"Recovery"}),logged(-1,{kind:"Recovery"}),logged(-6,{type:"Meditation"}),
+    logged(-1,{type:"Sleep",minutes:465}),logged(0,{type:"Sleep",minutes:410}),
+    logged(-2,{type:"Supplement",items:[{done:true},{done:false}]}),
+    logged(-1,{type:"Supplement",items:[{done:true},{done:true}]})];
+  const profile={habitGoals:{Strength:2,sleepHours:7.5},restByCategory:{Strength:[onDay(-8)]}};
+  const counts=()=>Object.fromEntries(assess({rows,profile}).streaks.map(s=>[s.name,s.count]));
+  assert.deepEqual(counts(),{Strength:1,Cardio:1,Mobility:1,Meditation:1,Journal:2,Recovery:2,Supplements:1,Sleep:1});
+  rows.push(logged(0,{kind:"Strength"}));
+  assert.equal(counts().Strength,2);
+  profile.restByCategory={};
+  assert.equal(counts().Strength,1);
+  profile.daily={start:onDay(-1),repeat:"Daily",groups:[{type:"Supplement",title:"Evening",items:[{name:"Sample"}],status:"planned"}]};
+  assert.equal(counts().Supplements,0);
+});

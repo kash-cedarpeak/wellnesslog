@@ -1,6 +1,8 @@
 import { dateKey, shift } from "./data.js";
 import { recoveryLabel } from "./recovery.js";
 import { sleepDay } from "./oura.js";
+import { sleepDuration } from "./sleep.js";
+import { category, labels } from "./categories.js";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -87,7 +89,7 @@ export function reportFor(day, entries, finished, link) {
       if (route === "heartrate") {
         const at = Date.parse(row.labels?.timestamp),
           bpm = row.values?.bpm;
-        if (at >= start && at < end && Number.isFinite(bpm) && bpm > 0) samples.push({ at, bpm });
+        if (at >= start && at < end && Number.isFinite(bpm) && bpm > 0) samples.push({ at, bpm, source: row.labels?.source });
       } else if (group.day === day) {
         if (route === "workout" || route === "session") detected.push(ringEvent(route, row));
         else if (route === "tag" || route === "enhanced_tag") tags++;
@@ -148,6 +150,7 @@ export function reportFor(day, entries, finished, link) {
     start,
     end,
     linked,
+    resting: samples.filter(s => s.source === "rest"),
     hours,
     events,
     manual,
@@ -171,4 +174,62 @@ export function eventTime(event, day) {
   if (event.start == null) return "No start time";
   const time = (t) => (dateKey(new Date(t)) === day ? "" : dateKey(new Date(t)) + " ") + clock(t);
   return time(event.start) + (event.end ? "–" + time(event.end) : "");
+}
+
+// Compose from the selected day only. Keep the baseline and habits query
+// behind View report. Never surface journal text, custom titles or products.
+const joinNames = new Intl.ListFormat("en", { type: "conjunction" });
+export function reportBrief(report, entries, finished, checkIn, today) {
+  const lines = [];
+  const ring = !report.partial && report.night;
+  const minutes = ring
+    ? Math.round(ring.v.total_sleep_duration / 60)
+    : report.manual.reduce((sum, b) => sum + b.minutes, 0);
+  if (minutes > 0) {
+    const naps = ring?.naps ? (ring.naps === 1 ? " including a nap" : " including naps") : "";
+    lines.push((ring ? "Oura recorded " : "You logged ") + sleepDuration(minutes) + " of sleep" + naps + ".");
+  }
+  if (checkIn?.morning || checkIn?.evening) {
+    const feelings = [
+      checkIn.morning && "felt " + checkIn.morning.toLowerCase() + " on waking",
+      checkIn.evening && "described the day as " + checkIn.evening.toLowerCase(),
+    ].filter(Boolean);
+    lines.push("You " + feelings.join(" and ") + ".");
+  }
+  const groups = new Map();
+  for (const row of entries) {
+    if (row.body.type === "Sleep" || row.body.skipped) continue;
+    const name = labels[category(row.body)];
+    const group = groups.get(name) || { done: 0, total: 0, minutes: 0 };
+    group.total++;
+    if (finished(row)) group.done++;
+    else if (row.kind === "activity" && Number.isFinite(row.body.minutes) && row.body.minutes > 0)
+      group.minutes += row.body.minutes;
+    groups.set(name, group);
+  }
+  const names = { Strength: "strength training", Journal: "journaling", Supplements: "supplement tracking" };
+  const complete = [], pending = [];
+  for (const [name, group] of groups) {
+    const label = names[name] || name.toLowerCase();
+    if (group.done === group.total) complete.push(label);
+    else pending.push({ label, minutes: group.minutes });
+  }
+  if (complete.length) {
+    const what = complete.length > 3 ? complete.length + " parts of your plan" : joinNames.format(complete);
+    lines.push("You finished " + what + ".");
+  }
+  const movement = pending.filter(item => item.minutes > 0);
+  if (movement.length) {
+    const focus = movement.slice(0, 2).map(item => sleepDuration(item.minutes) + " of " + item.label);
+    lines.push((report.day === today ? "Your remaining plan includes " : "You left open ") + joinNames.format(focus) + ".");
+  } else if (pending.length) {
+    const subjects = joinNames.format(pending.map(item => item.label));
+    const verb = report.day === today
+      ? (pending.length === 1 ? " is" : " are") + " still on your plan."
+      : (pending.length === 1 ? " was" : " were") + " left open.";
+    lines.push(subjects[0].toUpperCase() + subjects.slice(1) + verb);
+  } else if (complete.length) {
+    lines.push("Everything on your plan is complete.");
+  }
+  return lines.join(" ");
 }

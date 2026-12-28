@@ -186,3 +186,34 @@ test("manual days need no ring, and changing the date clears old readings and re
   expect(container.textContent).toContain("No heart rate readings for this day");
   expect(screen.queryByRole("slider")).toBeNull();
 });
+
+test("the preview opens the report and avoids journal text, products and double counted sleep", async () => {
+  const sleep = { body: { type: "Sleep", minutes: 120, status: "done", states: ["Deep"] } };
+  const diary = { body: { type: "Journal", title: "Private title", text: "Private entry", status: "done" } };
+  const doses = ["done", "planned"].map(status => ({
+    body: { type: "Supplement", status, title: "Product name" },
+  }));
+  const props = {
+    day, today: day, profile: {}, finished, open: vi.fn(), close: vi.fn(), active: false,
+    checkIn: { morning: "Rested", evening: "Stressful", context: "Personal" },
+    entries: [sleep, diary, ...doses],
+    link: { connected: true, days: [{ day, periods: [
+      {period:"long_sleep",values:{total_sleep_duration:25200}},
+      {period:"late_nap",values:{total_sleep_duration:1800}},
+    ] }] },
+  };
+  const {container,rerender}=render(DailyReport,props);
+  const preview=()=>container.querySelector(".previewText");
+  expect(preview().textContent).toContain("7h 30m of sleep including a nap");
+  expect(preview().textContent).toContain("Supplement tracking is still on your plan");
+  expect(preview().textContent).not.toMatch(/Private|Personal|Product name|9h 30m/);
+  await fireEvent.click(preview());
+  expect(props.open).toHaveBeenCalledOnce();
+  await rerender({...props,link:{failed:true},today:next});
+  expect(preview().textContent).toContain("2h of sleep");
+  expect(preview().textContent).toContain("was left open");
+  expect(preview().textContent).not.toContain("Oura");
+  await rerender({...props,day:next,link:null,entries:[],checkIn:null});
+  expect(preview()).toBeNull();
+  expect(screen.getByRole("button",{name:/Daily wellness report/})).toBeTruthy();
+});
