@@ -241,3 +241,37 @@ test("Apps separates exercise browsing from tennis videos and planning", async (
   await expect(modal.getByLabel("Complete Serve Practice")).toBeVisible();
   await expect(modal.getByLabel("Complete Volley Practice")).toBeVisible();
 });
+
+test("check-ins survive reload without changing activity totals", async ({page}) => {
+  await page.setViewportSize({width:375,height:820});
+  await page.goto("/");
+  const sleep=page.locator(".bucket7");
+  const report=page.getByRole("button",{name:/Daily wellness report/});
+  const count=await report.textContent();
+  const button=name=>sleep.getByRole("button",{name,exact:true});
+  if(await button("Morning check-in").isVisible())await button("Morning check-in").click();
+  await button("Rested").press("Enter");
+  await expect(button("Morning · Rested")).toBeVisible();
+  await page.locator(".dateRail button:not(.currentDay)").first().click();
+  await expect(button("Morning · Rested")).toHaveCount(0);
+  await page.locator(".dateRail button.currentDay").click();
+  await expect(button("Morning · Rested")).toBeVisible();
+  await page.reload();
+  await expect(button("Morning · Rested")).toBeVisible();
+  expect(await report.textContent()).toBe(count);
+  await report.click();
+  const dialog=page.getByRole("dialog",{name:"Daily wellness report"});
+  await expect(dialog).toContainText("Morning · Rested");
+  await dialog.locator("summary").filter({hasText:"Streaks"}).click();
+  await expect(dialog.locator(".streaks .line")).toHaveCount(8);
+  await page.keyboard.press("Escape");
+  await button("Morning · Rested").click();
+  await button("Clear answer").click();
+  await expect(button("Morning · Rested")).toHaveCount(0);
+  await page.reload();
+  await expect(sleep).toBeVisible();
+  await expect(button("Morning · Rested")).toHaveCount(0);
+  if(await button("Morning check-in").isVisible())await button("Morning check-in").click();
+  await button("Okay").click();
+  await expect(button("Morning · Okay")).toBeVisible();
+});

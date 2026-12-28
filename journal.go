@@ -125,6 +125,9 @@ func summary(kind, id string, b obj) (string, obj, error) {
 	day := str(b["date"])
 	bad := func() (string, obj, error) { return "", nil, invalid }
 	if kind == "profile" {
+		if raw, present := b["habitGoals"]; present && !validHabitGoals(raw) {
+			return bad()
+		}
 		if raw, present := b["restByCategory"]; present && !validCategoryRest(raw) {
 			return bad()
 		}
@@ -140,6 +143,12 @@ func summary(kind, id string, b obj) (string, obj, error) {
 	}
 	if b["id"] != id || kind != "template" && !date(day) {
 		return bad()
+	}
+	if kind == "checkin" {
+		if id != day || !validCheckIn(b) {
+			return bad()
+		}
+		return day, obj{}, nil
 	}
 	if kind == "wellness" {
 		switch b["type"] {
@@ -252,7 +261,7 @@ func (a *app) save(ctx context.Context, owner string, list []mutation) ([]obj, e
 			return nil, invalid
 		}
 		switch m.Kind {
-		case "profile", "template", "activity", "wellness":
+		case "profile", "template", "activity", "wellness", "checkin":
 		default:
 			return nil, invalid
 		}
@@ -271,7 +280,7 @@ func (a *app) save(ctx context.Context, owner string, list []mutation) ([]obj, e
 				return nil, invalid
 			}
 			var undo mutation
-			e = tx.QueryRow(ctx, "SELECT undo FROM changes JOIN journal_usage USING(owner) WHERE owner=$1 AND kind=$2 AND id=$3 AND version=$4 AND (unit_change is null OR kind='wellness' OR saved>unit_change)", owner, m.Kind, m.ID, version).Scan(&undo)
+			e = tx.QueryRow(ctx, "SELECT undo FROM changes JOIN journal_usage USING(owner) WHERE owner=$1 AND kind=$2 AND id=$3 AND version=$4 AND (unit_change is null OR kind IN ('wellness','checkin') OR saved>unit_change)", owner, m.Kind, m.ID, version).Scan(&undo)
 			if e != nil {
 				return nil, invalid
 			}
@@ -335,8 +344,11 @@ func (a *app) save(ctx context.Context, owner string, list []mutation) ([]obj, e
 }
 func (a *app) list(ctx context.Context, owner string, q url.Values) (json.RawMessage, error) {
 	var data json.RawMessage
+	if kind := q.Get("kind"); kind == "week" || kind == "habits" {
+		return a.insightRows(ctx, owner, kind, q.Get("from"), q.Get("to"))
+	}
 	if q.Get("kind") == "changes" {
-		e := a.db.QueryRow(ctx, `SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT c.kind,c.id,c.version,c.saved,coalesce(e.body->>'title',e.body->>'type',e.kind) AS title,e.body is null as deleted FROM changes c JOIN entries e USING(owner,kind,id,version) JOIN journal_usage u ON c.owner=u.owner WHERE c.owner=$1 AND c.kind<>'profile' AND (u.unit_change is null OR c.kind='wellness' OR c.saved>u.unit_change) ORDER BY saved DESC LIMIT 30)x`, owner).Scan(&data)
+		e := a.db.QueryRow(ctx, `SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT c.kind,c.id,c.version,c.saved,coalesce(e.body->>'title',e.body->>'type',CASE WHEN e.kind='checkin' THEN 'Check-in · '||e.id ELSE e.kind END) AS title,e.body is null as deleted FROM changes c JOIN entries e USING(owner,kind,id,version) JOIN journal_usage u ON c.owner=u.owner WHERE c.owner=$1 AND c.kind<>'profile' AND (u.unit_change is null OR c.kind IN ('wellness','checkin') OR c.saved>u.unit_change) ORDER BY saved DESC LIMIT 30)x`, owner).Scan(&data)
 		return data, e
 	}
 	kind := q.Get("kind")

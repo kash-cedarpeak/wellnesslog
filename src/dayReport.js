@@ -87,7 +87,7 @@ export function reportFor(day, entries, finished, link) {
       if (route === "heartrate") {
         const at = Date.parse(row.labels?.timestamp),
           bpm = row.values?.bpm;
-        if (at >= start && at < end && Number.isFinite(bpm) && bpm > 0) samples.push({ at, bpm });
+        if (at >= start && at < end && Number.isFinite(bpm) && bpm > 0) samples.push({ at, bpm, source: row.labels?.source });
       } else if (group.day === day) {
         if (route === "workout" || route === "session") detected.push(ringEvent(route, row));
         else if (route === "tag" || route === "enhanced_tag") tags++;
@@ -148,6 +148,7 @@ export function reportFor(day, entries, finished, link) {
     start,
     end,
     linked,
+    resting: samples.filter(s => s.source === "rest"),
     hours,
     events,
     manual,

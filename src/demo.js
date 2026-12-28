@@ -30,6 +30,7 @@ export async function request(path,post){
  const [action,s]=path.split('?'),p=Object.fromEntries(new URLSearchParams(s)),rows=[...store.values()]
  if(action==='me')return 'preview'
  if(action==='list'){
+ if(p.kind==='week'||p.kind==='habits')return structuredClone(rows.filter(r=>(r.kind==='activity'||r.kind==='wellness'||p.kind==='week'&&r.kind==='checkin')&&r.body.date>=p.from&&r.body.date<=p.to))
  if(p.kind==='changes')return changes.slice(0,30).map(({old,...r})=>r)
  let a=rows.filter(r=>p.kind==='export'||(p.kind==='base'?['template','profile'].includes(r.kind):p.kind===r.kind)).filter(({body:b})=>!p.from||b.date>=p.from&&b.date<=p.to).filter(r=>!p.q||JSON.stringify(r.body).toLowerCase().includes(p.q.toLowerCase())).sort((x,y)=>((y.body.date||'')+(y.body.time||'')).localeCompare((x.body.date||'')+(x.body.time||'')))
  return structuredClone(a.slice(+p.offset||0,p.offset?(+p.offset+25):undefined))

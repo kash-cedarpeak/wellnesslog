@@ -6,11 +6,12 @@
   import Modal from "./Modal.svelte";
   import OuraNight from "./OuraNight.svelte";
   import DayTrend from "./DayTrend.svelte";
+  import Insights from "./Insights.svelte";
   import { fmt } from "./data.js";
   import { duration } from "./oura.js";
   import { sleepDuration } from "./sleep.js";
   import { eventTime, reportFor } from "./dayReport.js";
-  let { day, entries, finished, link, active, open, close } = $props();
+  let { day, today, profile, checkIn, entries, finished, link, active, open, close } = $props();
 
   const report = $derived(reportFor(day, entries, finished, link));
   const { daily, avg, readiness, steps, done, total } = $derived(report);
@@ -36,7 +37,7 @@
   );
 </script>
 
-{#if total || withMetrics || active}
+{#if profile || total || withMetrics || active}
   <button class={["reportBar", { withMetrics }]} type="button" onclick={open} aria-haspopup="dialog">
     <span class="sr">Daily wellness report. </span>
     <span class="stat">
@@ -114,6 +115,11 @@
             <p>Manual · {sleepDuration(sleep.minutes)} · {sleep.states.join(" · ")}</p>
           {/each}
         </section>
+      {/if}
+      {#if profile}
+        {#key day}
+          <Insights {day} {today} {profile} {checkIn} {link} {report}/>
+        {/key}
       {/if}
       {#if report.events.length}
         <section>

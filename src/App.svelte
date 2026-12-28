@@ -20,6 +20,8 @@
   import { duration as ouraDuration, sleepDay, beginOura, finishOura } from "./oura.js"
   import OuraNight from "./OuraNight.svelte"
   import DailyReport from "./DailyReport.svelte"
+  import CheckIn from "./CheckIn.svelte"
+  import { answer, weeklyGoals } from "./checkIn.js"
   import { reportRange } from "./dayReport.js"
   import { sleepDuration } from "./sleep.js"
   import RecoveryList from "./RecoveryList.svelte"
@@ -271,6 +273,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     }
     go(0, d);
   }
+  let evening = new Date().getHours() >= 17, checkIns = new Map();
+  $: checkIn = checkIns.get(day);
   let today = dateKey(),
     day = today,
     page = demo ? ({"#templates": 3, "#supplements": 9}[location.hash] ?? 0) : 0,
@@ -429,6 +433,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       if (!document.hidden && (ouraLink?.connected || ouraLink?.retained || ouraLink?.erasing)) loadOura();
     }, 5 * 60 * 1000);
     const timer = setInterval(() => {
+      evening = new Date().getHours() >= 17;
       const nextDate = dateKey();
       if (today !== nextDate) {
         const rollover =
@@ -512,6 +517,25 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     writing = false;
     return ok;
   }
+  async function recordAnswer(field, choice) {
+    if (busy || loading) throw Error("Please try again.");
+    const date = day;
+    const update = answer(date,checkIn,field,choice);
+    busy = true;
+    try {
+      const [result] = await save([update]);
+      checkIns = new Map(checkIns).set(date, {...update,version:result.version});
+    } catch (e) {
+      if (e.message.startsWith("Changed")) {
+        await refresh();
+        if (!error) error = "This check-in changed elsewhere. Review it and try again.";
+        return;
+      }
+      throw Error("Couldn’t confirm this check-in. Please try again.");
+    } finally {
+      busy = false;
+    }
+  }
   async function refresh() {
     let g = ++generation;
     if(!expanded) loading = true;
@@ -522,8 +546,11 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       if ([0, 1].includes(page)) {
         const days = dates(browsingWeek||day);
         tasks.push(
-          list("activity", { from: days[0], to: days[6] }).then((rows) => {
+          list("week", { from: days[0], to: days[6] }).then((weekRows) => {
             if (g !== generation) return;
+            const rows = weekRows.filter(r=>r.kind==="activity");
+            well = withSchedule(weekRows.filter(r=>r.kind==="wellness"), profile.daily, days[0], days[6]);
+            checkIns = new Map(weekRows.filter(r=>r.kind==="checkin").map(r=>[r.id,r]));
             sessions = rows;
             original = new Map(
               rows.map((r) => [r.id, structuredClone(r.body)]),
@@ -540,21 +567,14 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         tasks.push(request("stats?today=" + (dates(day)[6]<today?dates(day)[6]:today)).then((v) => {if(g===generation)stats=v}));
       if (page === 6)
         tasks.push(Promise.all(['activity','wellness'].map(kind=>entries(kind,{from:day,to:day}))).then(a=>{if(g===generation)logRows=a.flat().sort((x,y)=>(x.body.time||"99").localeCompare(y.body.time||"99"))}));
-      if ([0, 1, 4].includes(page))
-        tasks.push(
-          entries(
-            "wellness",
-            page < 2 ? { from: dates(browsingWeek||day)[0], to: dates(browsingWeek||day)[6] } : params,
-          ).then((v) => {
-            if (g === generation) well = v;
-          }),
-        );
+      if (page === 4)
+        tasks.push(entries("wellness", params).then(v => { if (g === generation) well = v; }));
       if (page === 7)
         tasks.push(
           list("changes").then((v) => (changes = v)),
           request("usage").then((v) => (usage = v)),
         );
-      if (page === 8) settings = { ...structuredClone(profile), name: displayName(profile) };
+      if (page === 8) settings = { habitGoals:{}, ...structuredClone(profile), name: displayName(profile) };
       await Promise.all(tasks);
     } catch (e) {
       error = e.message;
@@ -711,6 +731,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   async function preferences() {
     try {
       const updated = { ...settings, name: settings.name.trim() };
+      updated.habitGoals = Object.fromEntries(Object.entries(settings.habitGoals).filter(([,n])=>n!=null));
       if (!updated.name) throw Error("Enter a name.");
       if (updated.name !== displayName(profile)) updated.customName = true;
       else updated.name = profile.name;
@@ -926,7 +947,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
           <button title="Copy day" aria-label="Copy day" class="outline copyDay" on:click={()=>show="copy"}><Copy/></button>
         </div>
         {#if day <= today}
-          <DailyReport {day} entries={entriesToday} {finished}
+          <DailyReport {day} {today} {profile} checkIn={checkIn?.body} entries={entriesToday} {finished}
             link={ouraLink?.selectedDay === day || ouraLink?.failed ? ouraLink : null}
             open={()=>show="dailyReport"} active={show==="dailyReport"} {close}/>
         {/if}
@@ -1020,6 +1041,15 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
      <button class="cardPlus" title={action} aria-label={action} on:click={()=>planInCard(c)}><Plus/></button>
    {/if}
   </div>
+  {#if day<=today && (c===sleepCategory || c===2)}
+    {@const slot = c===sleepCategory ? "morning" : "evening"}
+    {#if day===today || checkIn?.body?.[slot]}
+      {#key day}
+        <CheckIn {slot} value={checkIn?.body} onanswer={recordAnswer} disabled={busy}
+          current={day===today && (slot==="evening" ? evening : !evening)}/>
+      {/key}
+    {/if}
+  {/if}
  </section>
  {/each}
 </div>
@@ -1303,6 +1333,18 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
             bind:value={settings.goal}
           />
         </label>
+        <details>
+          <summary>Personal streak goals</summary>
+          <p>Optional. Apply these targets to the past 12 weeks. Leave blank to track completed schedules and logged nights.</p>
+          {#each weeklyGoals as name}
+            <label>{name} sessions per week
+              <input type="number" min="1" max="28" placeholder="As scheduled" bind:value={settings.habitGoals[name]} />
+            </label>
+          {/each}
+          <label>Sleep hours per night
+            <input type="number" min="1" max="24" step="0.25" placeholder="Sleep logged" bind:value={settings.habitGoals.sleepHours} />
+          </label>
+        </details>
         <label>
           Weight unit<select bind:value={settings.unit}>
             <option>lb</option><option>kg</option>
