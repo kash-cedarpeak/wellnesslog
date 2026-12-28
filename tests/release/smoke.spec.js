@@ -181,3 +181,42 @@ test("Home mobility guides survive saving without relabelling classes", async ({
     await button("Close").click();
   }
 });
+
+test("Apps separates exercise browsing from tennis videos and planning", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Apps").click();
+  await button("Exercise library").click();
+  await expect(page.getByLabel("Filter group")).not.toContainText(/Tennis|Recovery|Cardio/);
+  await expect(button("Add Foam Roll · Quads")).toHaveCount(1);
+  await expect(button("Add Happy baby")).toHaveCount(1);
+  await expect(button("Add Steam Room")).toHaveCount(0);
+  await expect(button("Add Cycling")).toHaveCount(0);
+  await expect(button("Add Singles")).toHaveCount(0);
+  await button("Apps").click();
+  await button("Tennis Drills").click();
+  await expect(page.locator(".exerciseCards .moveCard")).toHaveCount(10);
+  await expect(button("Add exercise")).toHaveCount(0);
+  await button("Play Serve Practice on YouTube").click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.locator("iframe")).toHaveAttribute("src", /^https:\/\/www\.youtube-nocookie\.com\/embed\//);
+  await button("Close").click();
+  await button("Add Serve Practice").click();
+  await expect(modal.getByRole("combobox", { name: "Activity", exact: true })).toHaveValue("Tennis");
+  await expect(modal.getByLabel("Minutes", { exact: true })).toHaveValue("15");
+  await button("Add drill").click();
+  const picker = page.getByRole("dialog", { name: "Tennis Drills" });
+  await picker.getByRole("button", { name: "Add Volley Practice" }).click();
+  await button("Done (2)").click();
+  await expect(modal.locator(".editMove")).toHaveCount(2);
+  await button("Save activity").click();
+  await expect(modal).toHaveCount(0);
+  await page.reload();
+  const tennis = page.locator(".bucket4").getByTitle("Open Serve Practice");
+  await expect(tennis).toHaveText("Tennis");
+  await tennis.click();
+  await expect(modal.locator(".exerciseLog")).toHaveCount(2);
+  await expect(modal.getByLabel("Complete Serve Practice")).toBeVisible();
+  await expect(modal.getByLabel("Complete Volley Practice")).toBeVisible();
+});

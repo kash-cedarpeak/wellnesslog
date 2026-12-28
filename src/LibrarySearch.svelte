@@ -1,7 +1,7 @@
 <script>
   import { supplements } from "./supp.js";
 
-  let { label, caption = "", value = $bindable(""), exercises = null, add } = $props();
+  let { label, placeholder, caption = "", value = $bindable(""), exercises = null, add } = $props();
   const id = $props.id();
   const list = id + "-options";
   const name = (entry) => entry.displayName ?? entry.name;
@@ -94,7 +94,7 @@
     aria-controls={open ? list : undefined}
     aria-activedescendant={open && matches[active] ? list + "-" + active : undefined}
     autocomplete="off"
-    placeholder={exercises ? "Find an exercise or equipment" : "Supplement"}
+    placeholder={placeholder ?? (exercises ? "Find an exercise or equipment" : "Supplement")}
     required={!exercises}
     maxlength="120"
     bind:value

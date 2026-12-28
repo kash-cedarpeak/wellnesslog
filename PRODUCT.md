@@ -4,7 +4,7 @@ WellnessLog brings exercise, classes, supplement checklists, meditation and shor
 
 ## Start with Home
 
-Choose a date in the week strip. Use **+** on an activity card to add an entry or start from a template. Open the nine-dot menu to manage templates, browse both libraries or export data. The gear opens preferences.
+Choose a date in the week strip. Use **+** on an activity card to add an entry or start from a template. Open the nine-dot menu to manage templates, browse the libraries or export data. The gear opens preferences.
 
 Home starts with Sleep and Supplements, then Strength, Cardio, Mobility, Recovery, Journal and Meditation.
 
@@ -46,6 +46,10 @@ Home shows the plan. Log shows a dated feed with category filters. Progress comp
 ## Keep your records
 
 The [self-hosted installation](docs/self-hosting.md) saves entries to PostgreSQL. For a temporary walkthrough, [run the demo](README.md#try-the-demo). It uses the same screens and resets its data on reload.
+
+**Apps → Exercise library** contains strength exercises, warm-ups, foam rolling and mobility routines. Log Cardio and Recovery through their Home cards.
+
+**Apps → Tennis Drills** groups tennis videos by warm-up, strokes and match play. Choose a thumbnail to play the video or **+** to plan a tennis session. Use **Add drill** inside a tennis session or template to pick more drills. Tennis sessions still appear under Cardio.
 
 Each built-in exercise has one default library group. Users can add other groups without duplicating history. Strength workouts and templates can include Warm-up and Mobility exercises anywhere in the sequence, with their original time or repetition units. Foam roller exercises belong to Mobility. Device sessions remain in Recovery.
 

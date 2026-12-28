@@ -17,6 +17,7 @@
   } from "./data";
   import LibrarySearch from "./LibrarySearch.svelte";
   import Library from "./Library.svelte";
+  import TennisDrills from "./TennisDrills.svelte";
   import HomeGuide from "./HomeGuide.svelte";
   import { homeOnly, guideMinutes } from "./homeMobility.js";
   import Modal from "./Modal.svelte";
@@ -28,10 +29,14 @@
     template = draft.kind === "template",
     auto = true,
     problem = "";
+  $: tennis = item.kind === "Tennis";
   $: canAdd = ["Strength","Tennis","Yoga","Stretch Session","Tai Chi","Step Mobility"].includes(item.kind)
   $: available = [...catalog, ...(profile.custom ?? [])].filter(
     e => fitsSession(e, item.kind) && !item.exercises.some(x => x.name === e.name)
   )
+  function addExercise(exercise) {
+    item.exercises = [...item.exercises, exercise];
+  }
   if (item.kind === "Yoga") item.option ??= ""
   let sessions = sessionsFor(item)
   $: total = duration(sessions)
@@ -208,16 +213,17 @@
       </div>{/if}
     <HomeGuide activity={item} {useRoutine}/>
     <div class="row spread">
-      {#if item.exercises.length || canAdd}<h3>Exercises</h3>{/if}
+      {#if item.exercises.length || canAdd}<h3>{tennis ? "Drills" : "Exercises"}</h3>{/if}
       {#if canAdd}<button type="button" class="green" on:click={() => (picker = true)}>
-        <Plus /> Add exercise
+        <Plus /> {tennis ? "Add drill" : "Add exercise"}
       </button>{/if}
     </div>
     {#if canAdd}
       {#key item.kind}
         <div class="stack">
-          <LibrarySearch label="Find an exercise" exercises={available}
-            add={e => item.exercises = [...item.exercises, makeEx(e.name, undefined, undefined, e.mode)]} />
+          <LibrarySearch label={tennis ? "Find a drill" : "Find an exercise"}
+            placeholder={tennis ? "Find a tennis drill" : undefined} exercises={available}
+            add={e => addExercise(makeEx(e.name, undefined, undefined, e.mode))} />
         </div>
       {/key}
     {/if}
@@ -336,13 +342,12 @@
   </form>
 </Modal>
 {#if picker}
-  <Modal title="Choose exercises" close={() => (picker = false)}>
-    <Library allowed={item.kind}
-      {profile}
-      {video}
-      selected={item.exercises}
-      add={(e) => (item.exercises = [...item.exercises, e])}
-    />
+  <Modal title={tennis ? "Tennis Drills" : "Choose exercises"} close={() => (picker = false)}>
+    {#if tennis}
+      <TennisDrills {profile} {video} selected={item.exercises} add={addExercise} />
+    {:else}
+      <Library allowed={item.kind} {profile} {video} selected={item.exercises} add={addExercise} />
+    {/if}
     <div class="saveFoot">
       <button class="bright" on:click={() => (picker = false)}>
         Done ({item.exercises.length})
