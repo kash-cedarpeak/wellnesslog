@@ -1417,7 +1417,6 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {#if detail}
     <Modal title={detail.displayName ?? detail.name} close={()=>detailName=""}>
       <SwitchRow icon={Pill} label="In plan" checked={detail.inPlan}
-        hint="Set times separately in Templates."
         disabled={busy} onclick={()=>togglePlanned(detail)} />
       {#if planError}<small role="alert">{planError}</small>{/if}
       {#if detail.uses.length}
