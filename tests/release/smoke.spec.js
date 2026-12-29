@@ -257,6 +257,10 @@ test("Apps separates exercise browsing from tennis videos and planning", async (
   await expect(page.getByLabel("Filter group")).not.toContainText(/Tennis|Recovery|Cardio/);
   await expect(button("Add Foam Roll · Quads")).toHaveCount(1);
   await expect(button("Add Happy baby")).toHaveCount(1);
+  const exerciseCard = page.locator(".moveCard").filter({ has: button("Add Happy baby") });
+  await exerciseCard.click({ position: { x: 4, y: 4 } });
+  await expect(page.getByRole("dialog", { name:"Happy baby", exact:true })).toBeVisible();
+  await button("Close").click();
   await button("Play Happy baby on YouTube").click();
   const demo = page.getByRole("dialog", { name:"Happy baby", exact:true });
   await expect(demo).toContainText("tailbone");
@@ -269,6 +273,14 @@ test("Apps separates exercise browsing from tennis videos and planning", async (
   await button("Tennis Drills").click();
   await expect(page.locator(".exerciseCards .moveCard")).toHaveCount(10);
   await expect(button("Add exercise")).toHaveCount(0);
+  const drillCard = page.locator(".moveCard").filter({ has: button("Add Serve Practice") });
+  const description = drillCard.locator(".gearInfo small");
+  await description.scrollIntoViewIfNeeded();
+  // The card's guide button receives the tap at the description's coordinates.
+  const box = await description.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole("dialog", { name:"Serve Practice", exact:true })).toBeVisible();
+  await button("Close").click();
   await button("Play Serve Practice on YouTube").click();
   const modal = page.getByRole("dialog");
   await expect(modal.locator("iframe")).toHaveAttribute("src", /^https:\/\/www\.youtube-nocookie\.com\/embed\//);
@@ -328,6 +340,58 @@ test("check-ins survive reload without changing activity totals", async ({page})
   if(await button("Morning check-in").isVisible())await button("Morning check-in").click();
   await button("Okay").click();
   await expect(button("Morning · Okay")).toBeVisible();
+});
+
+test("library cards open details and the checkbox updates the saved schedule", async ({ page }) => {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const library = async () => {
+    await button("Apps").click();
+    await button("Supplement library").click();
+  };
+  const checkbox = page.locator(".reference").getByRole("checkbox", { name: "In plan · Vitamin C", exact: true });
+  const card = page.locator(".moveCard").filter({ has: button("Vitamin C") });
+  const modal = page.getByRole("dialog");
+  await page.setViewportSize({width: 390, height: 844});
+  await page.goto("/");
+  await expect(page.getByRole("navigation", {name:"Main"}).getByRole("button").first()).toHaveText("Home");
+  await library();
+  await expect(page.locator(".reference input:checked")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Out of Plan/ })).toBeVisible();
+  await expect(page.getByText(/For research only|Potential additions/)).toHaveCount(0);
+  await page.getByLabel("Find supplement").fill("Vitamin C");
+  for (const surface of [".mealIcon", ".miniTags span:first-child", ":scope > button > svg"]) {
+    await card.locator(surface).click();
+    await expect(modal).toHaveAccessibleName("Vitamin C");
+    await button("Close").click();
+  }
+  await checkbox.click();
+  await expect(modal).toHaveAccessibleName("Add Vitamin C to plan");
+  await button("Cancel").click();
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.press("Space");
+  await modal.getByLabel("Time window").selectOption({index: 2});
+  await modal.getByLabel("Amount (optional)").fill("1 tablet");
+  await button("Add to plan").click();
+  await expect(checkbox).toBeChecked();
+  await page.reload();
+  await expect(page.getByTitle(/^Open Lunch/)).toBeVisible();
+  await library();
+  await page.getByLabel("Library filter").selectOption({ label: "In Plan" });
+  await expect(checkbox).toBeChecked();
+  await expect(page.locator(".reference .moveCard")).toHaveCount(1);
+  for (const width of [320, 768, 1360]) {
+    await page.setViewportSize({width, height: 844});
+    expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+  }
+  await checkbox.click();
+  await expect(modal).toContainText("Lunch · Vitamin C 1 tablet");
+  await button("Remove from plan").click();
+  await expect(checkbox).toHaveCount(0);
+  await page.getByLabel("Library filter").selectOption({ label: "Out of Plan" });
+  await expect(checkbox).not.toBeChecked();
+  await page.reload();
+  await library();
+  await expect(checkbox).not.toBeChecked();
 });
 
 test("supplement history preserves a checkoff and a skipped repeat through a schedule edit", async ({page}) => {
