@@ -64,3 +64,24 @@ test("manual nutrient quantities survive a failed save without applying a preset
   await update();
   expect(button(/Vitamin C 83%/)).toBeTruthy();
 });
+
+test("the reference list works before setup and keeps plan targets separate from FDA values",async()=>{
+  const user=userEvent.setup();
+  const view=render(Coverage,{entries:[],today:"2026-04-01",persist:vi.fn(),close:vi.fn()});
+  await user.click(button("Daily Values"));
+  expect(screen.getByRole("heading",{name:"30 FDA Daily Values"})).toBeTruthy();
+  expect(screen.getAllByRole("rowheader")).toHaveLength(30);
+  expect(screen.getAllByText("—")).toHaveLength(30);
+  expect(screen.queryByText("Energy")).toBeNull();
+  const name="Whey protein";
+  const value={labels:[{name,units:1,daily:1,product:"Example",nutrients:{protein:25,calories:110}}]};
+  const health={birthYear:"1986",sex:"Female",activityLevel:"Low active",heightCm:"167.64",weightKg:"68.038855",
+    macroSettings:{protein:25,carbs:50,fat:25,reduction:250}};
+  await view.rerender({entries:supplementPlan(undefined,[name]),value,health});
+  expect(screen.getByText("Goal · 124 g")).toBeTruthy();
+  expect(screen.getByText("50 g")).toBeTruthy();
+  expect(screen.getByText("25 g")).toBeTruthy();
+  expect(screen.getAllByRole("rowheader")).toHaveLength(30);
+  await view.rerender({entries:[]});
+  expect(screen.getAllByText("—")).toHaveLength(30);
+});

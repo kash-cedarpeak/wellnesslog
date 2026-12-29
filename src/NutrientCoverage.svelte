@@ -5,7 +5,7 @@
   import MacroPlan from "./MacroPlan.svelte";
   import { macroPlan } from "./macros.js";
   import NutrientForm from "./NutrientForm.svelte";
-  import { coverage, dailyValues, primary, validNutrition } from "./nutrition.js";
+  import { coverage, dailyValueGroups, dailyValues, primary, validNutrition } from "./nutrition.js";
 
   let { entries, value, persist, close, health, today, unit, saveHealth, library } = $props();
   let tab = $state("Coverage");
@@ -76,7 +76,7 @@
   <div class="coverage" bind:this={root}>
     {#if !editing}
       <div class="seg" role="group" aria-label="Nutrient view">
-        {#each ["Coverage", "Labels"] as t}
+        {#each ["Coverage", "Daily Values", "Labels"] as t}
           <button aria-pressed={t===tab} disabled={busy} onclick={()=>open(t)}>{t}</button>
         {/each}
       </div>
@@ -88,6 +88,34 @@
     {#if editing}
       <NutrientForm name={editing} saved={labels.find(l=>l.name===editing)} {save} {busy}
         cancel={()=>open("Labels")}/>
+    {:else if tab === "Daily Values"}
+      <div class="referenceIntro">
+        <h3>{chart.rows.filter(row => row.dv != null).length} FDA Daily Values</h3>
+        <small><a href={dailyValues} target="_blank" rel="noreferrer">FDA Daily Values</a> are general label references.
+          In Plan totals use confirmed labels only. A dash means no amount is listed.</small>
+        {#if macros}
+          <small>Your Macro plan sets protein, carbs and fat goals for {number(macros.calories)} kcal/day.</small>
+        {/if}
+      </div>
+      {#each dailyValueGroups(chart.rows) as group (group.title)}
+        <table aria-label={group.title}>
+          <thead>
+            <tr><th scope="col">{group.title}</th><th scope="col">FDA DV</th><th scope="col">In Plan</th></tr>
+          </thead>
+          <tbody>
+            {#each group.items as row (row.key)}
+              <tr>
+                <th scope="row">{row.name}
+                  {#if macros?.[row.key]}<small>Goal · {amount(row.target,row.unit)}</small>{/if}
+                </th>
+                <td>{amount(row.dv, row.unit)}</td>
+                <td>{row.parts.length ? amount(row.total, row.unit) : "—"}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/each}
+      <small>Food and logged doses are excluded. Vitamin E is measured as alpha-tocopherol. RAE means retinol activity equivalents, NE means niacin equivalents and DFE means dietary folate equivalents.</small>
     {:else if !plan.length && (tab === "Coverage" || !paused.length)}
       <div class="empty">
         <ChartBar/>
@@ -198,6 +226,23 @@
   .coverage {display:flex; flex-direction:column; gap:14px; min-width:0; font-variant-numeric:tabular-nums}
   .coverage .seg {width:100%; display:flex}
   .seg button {flex:1; padding-inline:5px}
+  .referenceIntro small + small {margin-top:7px}
+  table {border-collapse:collapse; width:100%; table-layout:fixed; font-size:.9rem}
+  th,td {padding:11px 9px; text-align:right; overflow-wrap:anywhere}
+  th:first-child {text-align:left; width:42%}
+  thead {background:var(--bg); color:var(--sub); font-size:.83rem}
+  thead th:first-child {color:var(--accent)}
+  tbody tr {border-bottom:1px solid var(--edge)}
+  tbody th {font-weight:550}
+  tbody td:first-of-type {color:var(--sub)}
+  tbody small {color:var(--accent); font-size:.78rem; margin-top:3px}
+  @media(max-width:490px){
+    table {font-size:.82rem}
+    th,td {padding:10px 3px}
+    thead {font-size:.78rem}
+    th:first-child {width:40%}
+    .coverage .seg button {padding-inline:3px; font-size:.79rem}
+  }
   .titleLine,.product {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px}
   h3 {margin-bottom:4px}
   select {width:auto; font-size:.88rem; padding:9px 12px}

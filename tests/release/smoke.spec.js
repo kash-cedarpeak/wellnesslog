@@ -469,6 +469,11 @@ test("nutrient coverage uses confirmed labels and persists independently of the 
   };
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
+  await button("Plan Supplements").click();
+  await button("Nutrient coverage").click();
+  await button("Daily Values").click();
+  await expect(page.locator("dialog tbody tr")).toHaveCount(30);
+  await button("Close").click();
   await library();
   await expect(button("Creatine monohydrate")).toBeVisible();
   const toggle = page.getByRole("switch",{name:"In plan",exact:true});
@@ -511,6 +516,16 @@ test("nutrient coverage uses confirmed labels and persists independently of the 
   await button("Nutrient coverage").click();
   await dialog.getByText("Protein",{exact:true}).click();
   await expect(dialog.getByText("81 g left with this serving")).toBeVisible();
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  await button("Close").click();
+  await button("Log").click();
+  await page.locator(".feedFilters").getByRole("button",{name:"Supplements",exact:true}).click();
+  await button("Nutrient coverage").click();
+  await button("Daily Values").click();
+  const proteinRow=dialog.getByRole("row").filter({hasText:"Protein"});
+  await expect(proteinRow.getByText("Goal · 124 g")).toBeVisible();
+  await expect(proteinRow.getByText("50 g",{exact:true})).toBeVisible();
+  await expect(proteinRow.getByText("25 g",{exact:true})).toBeVisible();
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await button("Close").click();
   await library();

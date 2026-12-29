@@ -38,6 +38,21 @@ export const nutrients = [
   source: source.startsWith("https:") ? source : `https://ods.od.nih.gov/factsheets/${source}-HealthProfessional/`,
 }));
 
+// Keep FDA label references separate from a user's calculated macro targets.
+// Energy has a plan goal only and therefore stays out of the Daily Values table.
+const dvGroups = [
+  ["Macros & fiber", ["protein", "carbs", "fat", "fiber"]],
+  ["Vitamins & choline", ["vitaminA", "thiamin", "riboflavin", "niacin", "pantothenic", "vitaminB6",
+    "biotin", "folate", "vitaminB12", "vitaminC", "vitaminD", "vitaminE", "vitaminK", "choline"]],
+  ["Minerals", ["calcium", "chromium", "copper", "iodine", "iron", "magnesium", "manganese",
+    "molybdenum", "phosphorus", "potassium", "selenium", "zinc"]],
+];
+
+export function dailyValueGroups(rows) {
+  const byKey = new Map(rows.filter(n => n.dv != null).map(n => [n.key, n]));
+  return dvGroups.map(([title, keys]) => ({title, items: keys.map(key => byKey.get(key))}));
+}
+
 // Optional label templates. Only a user's saved quantities contribute to coverage.
 export const presets = {
   "Whey protein": {

@@ -1221,6 +1221,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       <span>{taken} {taken===1?"dose":"doses"} taken</span>
      </div>
      <div class="feedFilters">{#each [-1,...order] as c}<button class:active={tab===c} on:click={()=>tab=c}>{c===-1?'All':labels[c]}</button>{/each}</div>
+     {#if tab===3}
+       <button class="green" on:click={()=>coverageOpen=true}><ChartNoAxesCombined/>Nutrient coverage</button>
+     {/if}
      {#if savedNight && (tab===-1 || tab===sleepCategory)}
        <section class="panel"><strong>Oura sleep</strong><OuraNight night={savedNight}/></section>
      {/if}
@@ -1498,6 +1501,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if which===3}
       <button class="choice" on:click={()=>openDaily()}><Pill/><span>Daily supplements<small>Five windows · {profile.daily.repeat}</small></span><ChevronRight/></button>
       <button class="choice" on:click={()=>beginWell('Supplement',null,pickTemplate)}><Plus/>Separate supplement list</button>
+      <button class="choice" on:click={()=>{close();coverageOpen=true}} aria-label="Nutrient coverage"><ChartNoAxesCombined/><span>Nutrient coverage<small>Macro plan and FDA Daily Values</small></span></button>
       <button class="choice" on:click={()=>historyOpen=true}><Pill/><span>Supplement history<small>Intake and regimen changes</small></span></button>
     {:else if which===5||which===2}
       <button class="choice" on:click={()=>beginWell(which===5?'Meditation':'Journal',null,pickTemplate)}><Plus/>{which===5?'Meditation':'Journal entry'}</button>
