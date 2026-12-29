@@ -13,6 +13,32 @@ const open = names => {
   return {persist, saveHealth, health:()=>view.rerender({health:saveHealth.mock.lastCall[0]}), user:userEvent.setup(), update:()=>view.rerender({value:persist.mock.lastCall[0]})};
 };
 
+test("lunch outside the library plan prompts for a label, counts one scoop and follows the date", async () => {
+  const user=userEvent.setup(), persist=vi.fn(), today="2026-05-04";
+  const daily = {version:1,body:{type:"Supplement",date:today,title:"Lunch",
+    items:[{name:"Whey protein",amount:"1 scope",done:true}]}};
+  const supplements=vi.fn(async day=>day===today?[daily]:[]);
+  const view=render(Coverage,{entries:supplementPlan(),today,persist,close:vi.fn(),
+    foodJournal:{read:async()=>[],supplements}});
+  await user.click(await screen.findByRole("button",{name:/Whey protein.*Lunch.*Add label/}));
+  await user.click(button(/Isopure/));
+  expect(screen.getByLabelText(/How many scoops/).value).toBe("1");
+  expect(button("Save label").disabled).toBe(true);
+  await user.type(screen.getByLabelText("Serving size"),"1");
+  await user.type(screen.getByLabelText("Protein (g)"),"25");
+  await user.click(button("Save label"));
+  await view.rerender({value:persist.mock.lastCall[0]});
+  expect(button(/Protein 50%/)).toBeTruthy();
+  await user.click(button("Taken only"));
+  expect(button(/Protein 50%/)).toBeTruthy();
+  await user.click(button("Daily Values"));
+  expect(within(screen.getByRole("row",{name:/Protein/})).getByText("25 g")).toBeTruthy();
+  await fireEvent.change(screen.getByLabelText("Food date"),{target:{value:"2026-05-03"}});
+  expect(await screen.findByRole("row",{name:/Protein.*—/})).toBeTruthy();
+  expect(supplements.mock.calls).toEqual([[today],["2026-05-03"]]);
+  expect(persist).toHaveBeenCalledTimes(1);
+});
+
 test("without selections, guide the user to In plan without inventing a deficit", () => {
   open([]);
   expect(button("Back to library")).toBeTruthy();

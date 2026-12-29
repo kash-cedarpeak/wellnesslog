@@ -863,7 +863,7 @@ test("Upon Waking matches older Morning checkoffs and does not invent a regimen 
   assert.equal(regimenChanges(history).length,1);
 });
 
-import { coverage, dailyValueGroups, nutrients, dailyIngredients, validNutrition } from "./nutrition.js";
+import { coverage, dailyDoses, doseUnits, dailyValueGroups, nutrients, dailyIngredients, validNutrition } from "./nutrition.js";
 import { balanceMacros, defaultSplit, macroRanges, planDetails, validMacroSettings, macroPlan, withMeasurements, measurements, levels } from "./macros.js";
 
 // Snapshots from the earlier five-field format must retain their original amounts.
@@ -877,7 +877,51 @@ function perDay(name, daily) {
   return { name, product, units, daily, nutrients };
 }
 
-test("coverage includes only confirmed In Plan amounts, independent of scheduled or logged entries", () => {
+test("daily windows override label defaults once, with separate checked and planned totals", () => {
+  const date = "2026-04-12", name = "Whey protein";
+  const label = {name, product:"Test", units:1, unit:"scoop", daily:3, nutrients:{protein:25,calcium:300}, ingredients:[]};
+  const plan = defaultSchedule(date);
+  plan.repeat = "Daily";
+  plan.groups[2].items = [{name, amount:"3 scoops"}];
+  plan.groups[3].items = [{name, amount:"0.5 scoop"}];
+  const lunch = {kind:"wellness", id:"lunch", version:1, body:{
+    date, type:"Supplement", title:"Lunch", items:[
+      {name:"Whey", amount:"1 scope", done:true},
+      {name, amount:"2 scoops", skipped:true},
+    ],
+  }};
+  const doses = dailyDoses(withSchedule([lunch],plan,date,date),date);
+  const food = [{name:"Food",servings:1,nutrients:{protein:5}}];
+  const chart = (inPlan, takenOnly, day = doses) => coverage(
+    supplementPlan(plan, inPlan ? [name] : []), {labels:[label]}, null, food, day, takenOnly);
+  for (const inPlan of [false,true]) {
+    assert.equal(chart(inPlan,false).rows[0].total,42.5);
+    assert.equal(chart(inPlan,true).rows[0].total,30);
+    assert.equal(chart(inPlan,true).rows.find(r=>r.key==="calcium").total,300);
+    assert.equal(chart(inPlan,true).active.length,1);
+  }
+  assert.equal(label.daily,3);
+  assert.equal(coverage(supplementPlan(),undefined,null,[],doses).rows[0].total,0);
+  assert.equal(chart(true,true,dailyDoses([lunch],"2026-04-11")).active.length,0);
+  assert.equal(chart(true,false,new Map([[name,[{skipped:true}]]])).active.length,0);
+  assert.equal(chart(true,false,new Map()).rows[0].total,80);
+  const unmatched = new Map([[name,[{amount:"25 g",taken:true}]]]);
+  assert.equal(chart(true,true,unmatched).rows[0].total,5);
+  assert.equal(chart(true,false,unmatched).unmatched.get(name),true);
+  assert.equal(chart(false,false,unmatched).rows[0].total,5);
+});
+
+test("dose counts must match the confirmed unit or explicitly specify servings", () => {
+  const label={units:2,unit:"capsule"};
+  assert.equal(doseUnits("2 CAPSULES · 1,000 mg",label),2);
+  assert.equal(doseUnits("0.5 servings",label),1);
+  assert.equal(doseUnits("2 gummies",{unit:"gummy"}),2);
+  for(const amount of ["1", "250 mg", "1 scoop", "2 tablets", "0 capsules", "1-2 capsules", ""]) {
+    assert.equal(doseUnits(amount,label),undefined);
+  }
+});
+
+test("without dated entries coverage uses only confirmed In Plan amounts", () => {
   const whey = perDay("Whey protein", 1);
   const combo = perDay("Calcium magnesium zinc", 1);
   const names = [whey.name, combo.name, "Creatine monohydrate", "Vitamin C"];

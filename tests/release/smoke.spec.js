@@ -461,7 +461,7 @@ test("In plan is independent of the window selected later in Templates", async (
   await expect(details.getByText(/Scheduled · Lunch/)).toBeVisible();
 });
 
-test("nutrient coverage uses confirmed labels and persists independently of the schedule", async ({page})=>{
+test("nutrient coverage combines saved labels and dated scoops without changing library choices", async ({page})=>{
   const button = name => page.getByRole("button",{name,exact:true});
   const library = async () => {
     await button("Apps").click();
@@ -540,7 +540,44 @@ test("nutrient coverage uses confirmed labels and persists independently of the 
   await expect(toggle).not.toBeChecked();
   await button("Close").click();
   await button("Nutrient coverage").click();
+  await expect(dialog.getByRole("button",{name:"Labels",exact:true})).toBeVisible();
+  await expect(dialog.getByText("Loading daily entries…")).toHaveCount(0);
   await expect(dialog.getByText("100 g left")).toHaveCount(0);
+  await button("Close").click();
+
+  // A saved label outside the library plan still applies to a scheduled dose.
+  await button("Apps").click();
+  await button("Templates").click();
+  await button("Add to Breakfast").click();
+  await page.getByRole("combobox",{name:"Repeat"}).selectOption({label:"Daily"});
+  await button("Add supplement").click();
+  await page.getByRole("combobox",{name:"Item 1"}).fill("Whey protein");
+  await page.getByLabel("Amount 1",{exact:true}).fill("2 scoops");
+  await button("Save schedule").click();
+  await button("Home").click();
+  const openCoverage = async () => {
+    await button("Plan Supplements").click();
+    await button("Nutrient coverage").click();
+    await button("Daily Values").click();
+  };
+  await openCoverage();
+  await expect(proteinRow.getByText("48 g",{exact:true})).toBeVisible();
+  await button("Taken only").click();
+  await expect(proteinRow.getByText("—",{exact:true})).toBeVisible();
+  await button("Close").click();
+  await page.getByTitle(/^Open Breakfast/).click();
+  const whey = page.getByRole("checkbox",{name:"Taken Whey protein"});
+  await whey.check();
+  await expect(whey).toBeEnabled();
+  await button("Close").click();
+  await page.reload();
+  await openCoverage();
+  await button("Taken only").click();
+  await expect(proteinRow.getByText("48 g",{exact:true})).toBeVisible();
+  await button("Close").click();
+  await library();
+  await button("Whey protein").click();
+  await expect(toggle).not.toBeChecked();
 });
 
 test("a label with no Daily Value and an exact reduction over 1,000 survive reload", async({page})=>{
@@ -601,6 +638,10 @@ test("a food portion contributes across nutrients, persists on reload and can be
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
   await open();
+  // This suite shares a journal. Capture the supplement baseline before adding food.
+  const protein = chart.getByRole("row").filter({has:button("Protein food sources")});
+  const before = await protein.getByRole("cell").nth(1).innerText();
+  const baseline = before === "—" ? 0 : parseFloat(before);
   // Tap the reference amount at the opposite end of the row.
   const dv = chart.getByRole("row").filter({has:button("Fiber food sources")}).getByText("28 g",{exact:true});
   await dv.scrollIntoViewIfNeeded();
@@ -615,9 +656,10 @@ test("a food portion contributes across nutrients, persists on reload and can be
   await page.reload();
   await open();
   await expect(fiber.getByText("4 g",{exact:true})).toBeVisible();
+  await expect(protein.getByRole("cell").last()).toHaveText("0.74 g");
   await button("Coverage").click();
   await expect(chart.getByText("Logged food",{exact:true})).toBeVisible();
-  await expect(chart.getByText(/^0.74 \/ /)).toBeVisible();
+  await expect(chart.getByRole("button",{name:/^Protein \d+%/})).toContainText((baseline + 0.74).toFixed(2) + " / ");
   await button("Food").click();
   await chart.getByRole("button",{name:/Raspberries.*Edit/}).click();
   await button("Remove").click();

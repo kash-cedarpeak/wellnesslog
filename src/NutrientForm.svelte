@@ -2,9 +2,9 @@
   import { untrack, tick } from "svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { brandSuggestions } from "./brands.js";
-  import { dailyIngredients, ingredientUnits, nutrients, primary, validNutrition } from "./nutrition.js";
+  import { dailyIngredients, doseUnits, parseDose, ingredientUnits, nutrients, primary, validNutrition } from "./nutrition.js";
 
-  let { name, saved, save, cancel, busy } = $props();
+  let { name, saved, save, cancel, busy, doses = [] } = $props();
   const options = untrack(()=>brandSuggestions[name] ?? []);
   const existing = untrack(()=>saved);
   const format = new Intl.NumberFormat("en-US",{maximumFractionDigits:3});
@@ -47,8 +47,10 @@
     const label = item?.label;
     product = item ? item.brand + " · " + item.product : "";
     units = label?.units ?? (item ? undefined : 1);
-    unit = label?.unit ?? "unit";
-    daily = undefined;
+    const listedDoses = doses.filter(d => !d.skipped);
+    unit = label?.unit ?? parseDose(listedDoses[0]?.amount)?.unit ?? "unit";
+    const counts = listedDoses.map(d => doseUnits(d.amount, {unit, units}));
+    daily = counts.length && counts.every(n=>n>0) ? counts.reduce((a,b)=>a+b,0) : undefined;
     amounts = {...label?.nutrients};
     ingredients = (label?.ingredients ?? []).map(i=>({...i}));
     fields = Object.keys(amounts);
@@ -115,6 +117,9 @@
     </section>
     <div class="daily">
       <label for="plannedQty">How many {plural(unit,2)} do you take daily?</label>
+      {#if doses.length}
+        <small>Daily list · {doses.map(d=>[d.window,d.amount,d.skipped ? "Skipped" : ""].filter(Boolean).join(" ")).join(" / ")}. Matching list amounts take priority for this date.</small>
+      {/if}
       <div class="stepper">
         <button type="button" class="outline" aria-label="Decrease daily amount" disabled={busy || !daily} onclick={()=>change(-1)}>−</button>
         <input id="plannedQty" required type="number" inputmode="decimal" min="0.0001" max="1000000" step="any"
