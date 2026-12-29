@@ -1,3 +1,4 @@
+import { validHealth } from "./health.js"
 import { homeMobilityExercises, guideMinutes, homeGuides } from "./homeMobility.js"
 import {validPlan as validSchedule, recoverySummary} from "./recovery.js"
 import { category, labels, restCategories, clearWorkoutRest, toggleCategoryRest } from "./categories.js"
@@ -798,6 +799,7 @@ export function validDb(db) {
   try {
     return !!(
       db?.schema === 1 &&
+      (db.health === undefined || validHealth(db.health)) &&
       str(db.name, 50) &&
       Number.isInteger(db.goal) &&
       num(db.goal, 1, 28) &&

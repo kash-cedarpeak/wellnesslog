@@ -125,6 +125,9 @@ func summary(kind, id string, b obj) (string, obj, error) {
 	day := str(b["date"])
 	bad := func() (string, obj, error) { return "", nil, invalid }
 	if kind == "profile" {
+		if raw, present := b["health"]; present && !validHealth(raw) {
+			return bad()
+		}
 		if raw, present := b["restByCategory"]; present && !validCategoryRest(raw) {
 			return bad()
 		}
@@ -312,6 +315,13 @@ func (a *app) save(ctx context.Context, owner string, list []mutation) ([]obj, e
 			stored = body
 			if version%20 == 19 {
 				checkpoint = body
+			}
+		}
+		// Profile undo is disabled. Keep sensitive history out of journal change records.
+		if m.Kind == "profile" {
+			delete(undo.Body, "health")
+			if checkpoint != nil {
+				checkpoint = profileCheckpoint(body)
 			}
 		}
 		var stamp time.Time

@@ -41,11 +41,27 @@ Choose **Sleep → +** on the day you woke up. Enter hours slept, such as 7.5 fo
 
 The descriptions draw on the [Consensus Sleep Diary](https://pmc.ncbi.nlm.nih.gov/articles/PMC3250369/) and a [morning survey of sleep depth and quality](https://pmc.ncbi.nlm.nih.gov/articles/PMC8636379/). They describe your experience. A manual entry cannot measure [clinical sleep stages](https://www.nhlbi.nih.gov/health/sleep/stages-of-sleep).
 
-Home shows the plan. Log shows a dated feed with category filters. Progress compares completed training across 1, 4, 8 or 12 weeks. Choose a completed day on Home and open its daily log to review the details.
+Dashboard shows the daily plan. Log shows a dated feed with category filters. Progress compares completed training across 1, 4, 8 or 12 weeks. Choose a completed day on Dashboard and open its daily log to review the details.
 
 ## Keep your records
 
 The [self-hosted installation](docs/self-hosting.md) saves entries to PostgreSQL. For a temporary walkthrough, [run the demo](README.md#try-the-demo). It uses the same screens and resets its data on reload.
+
+Open **Health Profile** next to **Dashboard** in the header. **My Health** holds optional information about your goals, medications, allergies, conditions, family history and prior exams. Lab results can be recorded independently.
+
+In **Lab history**, choose **View as table** to compare tests across dates, newest first. Each test and unit has its own row. A dash means no result was recorded. Choose a test name for its chart or a value to edit the reading.
+
+Choose **Add lab results** at the bottom, then choose **Enter manually** or **Upload a report**.
+
+**Enter manually** opens a form for a single collection date. Enter a year, month or full date (YYYY, YYYY-MM or YYYY-MM-DD). Use **Add another test on this date** to save a whole panel together. Leave an unknown unit blank. You can confirm that unit for the matching series later.
+
+**Upload a report** opens a file picker for English PDFs, including scanned pages, or PNG, JPEG or WebP screenshots. Each batch can contain up to 12 pages, 20 MiB and 500 detected readings. The browser downloads the recognition tools from WellnessLog when needed. Files and page previews stay on your device.
+
+The **Report summary** lists detected readings. Choose **View original** to compare them with the report. Text recognition can miss rows, misread decimal points or confuse results with reference ranges. Check dates carefully, especially numeric dates interpreted in US month/day/year order. Choose **Edit** beside a reading to correct it, or uncheck it to skip it. Existing results are protected from replacement. Confirm each page with selected readings, then choose **Save**. Use **Enter manually** for any readings the scan missed. **Cancel** discards the draft.
+
+Select a test and unit to review its history or edit a reading. Dots show measured results, spaced by collection date. Partial dates use the start of the month or year for positioning. Dashed curves span gaps longer than one year. The curves are visual guides and do not add readings. Results with limits such as `<5` appear as text. WellnessLog does not infer clinical significance or convert between lab units.
+
+**Export profile** saves only these details and results. **Import profile** previews the combined records, skips exact duplicates and stops on conflicting values. A full JSON journal backup also includes the profile. Clearing a profile leaves activities, settings, other entries and previous backups intact. Keep both kinds of download private.
 
 **Apps → Exercise library** contains strength exercises, warm-ups, foam rolling and mobility routines. Log Cardio and Recovery through their Home cards.
 

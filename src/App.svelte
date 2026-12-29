@@ -68,6 +68,8 @@
 
   $: supplements = supplementPlan(profile?.daily);
   import BrandSuggestions from "./BrandSuggestions.svelte";
+  import HealthProfile from "./HealthProfile.svelte";
+  import HeartPulse from "@lucide/svelte/icons/heart-pulse";
   import {supplementPlan, supplementSummary, topics, matchesSupplement, intakeMatches} from "./guide"; let topic="";
   const palette=["#c4a4ff","#76caff","#ff909c","#bcdf73","#ffbe78","#68dfc8","#9faeff","#f3a4dd","#f6d762","#bac8d6"]
   function paint(tag){return palette[topics.indexOf(tag)]||"var(--accent)"}
@@ -196,6 +198,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   const ouraPage = pages.length;
   pages.push("Oura Integration");
   intro.push("Manage your ring connection and automatic sync.");
+  const healthPage = pages.length;
+  pages.push("Health profile");
+  icons.push(HeartPulse);
+  intro.push("Keep your medical history and lab results together.");
   let picks={}
   const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||b.title||b.type)
   function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
@@ -708,6 +714,21 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     if (r && !editWell.body.status) editWell.body.status = "done";
     show = "well";
   }
+  async function saveHealth(health) {
+    if (busy || !(await flush()) || busy) throw Error("Finish pending changes before saving.");
+    busy = true;
+    try {
+      const body = { ...profile };
+      if (health) body.health = health;
+      else delete body.health;
+      const [ack] = await save([{ ...key(base), body }]);
+      base = { ...base, ...ack, body };
+      profile = body;
+      notify(demo ? "Saved in preview" : "Saved");
+    } finally {
+      busy = false;
+    }
+  }
   async function preferences() {
     try {
       const updated = { ...settings, name: settings.name.trim() };
@@ -797,8 +818,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   <div class="topline">
    <div class="rail">
     <button class="word" on:click={()=>go(0)}>{@render logo()}</button>
-    <div class="primaryNav">{#each [0,6,5] as n}
-     <button class:active={page===n} on:click={()=>{if(n===6)tab=-1;go(n)}}><svelte:component this={icons[n]}/>{pages[n]}</button>
+    <div class="primaryNav" role="navigation" aria-label="Main">{#each [0,healthPage,6,5] as n}
+     <button class:active={page===n} aria-current={page===n ? "page" : undefined} on:click={()=>{if(n===6)tab=-1;go(n)}}><svelte:component this={icons[n]}/>{n===0 ? "Dashboard" : n===healthPage ? "Health Profile" : pages[n]}</button>
     {/each}</div>
     <div class="row actions">
      <button title="Settings" aria-label="Settings" on:click={()=>go(8)}><Settings/></button>
@@ -810,8 +831,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
      <div class="popover">
       {#if menu==='apps'}
         {#if ouraEnabled}<button on:click={() => go(ouraPage)}><Watch/>Oura Integration</button>{/if}
-        {#each [3,2,tennisPage,9,7] as n}<button on:click={()=>go(n)}><svelte:component this={icons[n]}/>{pages[n]}</button>{/each}
+        {#each [healthPage,3,2,tennisPage,9,7] as n}<button on:click={()=>go(n)}><svelte:component this={icons[n]}/>{pages[n]}</button>{/each}
       {:else}
+       <button on:click={() => go(healthPage)}><HeartPulse/>Health profile</button>
        {#if demo}
        <button on:click={()=>location.reload()}><History/>Reset demo</button>
        {:else}
@@ -871,6 +893,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         </button>
       </div>{/if}
     {#if loading}<p>Loading…</p>
+    {:else if page === healthPage}
+      <HealthProfile health={profile.health} {today} persist={saveHealth} />
     {:else if page === ouraPage && ouraEnabled}
       <OuraIntegration link={ouraLink} reload={loadOura} removed={removeOura}
         connect={() => connectOura(true, true)} busy={ouraBusy} message={ouraMessage}
@@ -1239,7 +1263,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
           ).toFixed(2)} MiB of change history
         </p>
         <p>
-          JSON includes your activities, settings, templates and wellness
+          JSON includes your health profile, activities, settings, templates and wellness
           entries. Keep your downloads private. CSV contains training history
           only.
         </p>

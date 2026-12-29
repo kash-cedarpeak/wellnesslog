@@ -8,6 +8,66 @@ import { exerciseSource, exercisePlayer, sources, videoNotes } from "./sources.j
 import { duplicate, journalOption, journalOptions, journalLog } from "./six.js";
 import { chartBuckets } from "./progress.js";
 import { diff, displayName, planImport, unpack } from "./api.js";
+import { checkHealth, emptyHealth, mergeHealth, seriesFor } from "./health.js";
+import { labTrend } from "./labTrend.js";
+
+test("lab dates determine spacing and long gaps without inventing results or extrema", () => {
+  const trend = labTrend([
+    {date:"2024-02", value:"4"},
+    {date:"2024", value:"6"},
+    {date:"2021", value:"1"},
+    {date:"2020", value:"8"},
+  ]);
+  assert.equal(trend.points.length, 4);
+  assert.equal(trend.partial, true);
+  assert.deepEqual(trend.segments.map(s=>s.gap), [false,true,false]);
+  assert.ok(trend.points[2][0] - trend.points[1][0] > 2.9 * (trend.points[1][0] - trend.points[0][0]));
+  assert.ok(trend.points[3][0] - trend.points[2][0] < 11);
+  for (const values of [[2,3,40,41],[5,5,5,5],[11,3,9,4]]) {
+    const rows = values.map((v,i)=>({date:String(2020-i),value:String(v)}));
+    const {points,segments} = labTrend(rows);
+    for (const [i,{d}] of segments.entries()) {
+      const coords=d.replace(/[MC]/g,"").split(" ").map(Number);
+      assert.deepEqual(coords.slice(0,2),points[i]);
+      assert.deepEqual(coords.slice(-2),points[i+1]);
+      const low = Math.min(coords[1],coords[7]), high = Math.max(coords[1],coords[7]);
+      for(const y of [coords[3],coords[5]]) assert.ok(low <= y && y <= high);
+    }
+  }
+  for(const value of ["<3","≥4"]) assert.equal(labTrend([{date:"2021",value},{date:"2010",value:"2"}]),null);
+  assert.equal(labTrend([{date:"2020-01-01",value:"3"},{date:"2020",value:"2"}]),null);
+});
+
+test("health stays optional, survives backups, and prevents accidental journal replacement", () => {
+  const db = { ...starter("2024-03-14"), rest: [] };
+  assert.ok(validDb(db));
+  const sample = { name:"Lab A", date:"2024-02", value:"7.00", unit:"mg/L" };
+  db.health = { goals:"Walk outside", labs:[sample, {...sample,date:"2023"}, {...sample,unit:"nmol/L"}] };
+  const rows = planImport(JSON.parse(JSON.stringify(db)), []);
+  assert.deepEqual(unpack(rows).health, db.health);
+  assert.throws(() => planImport(db, rows.filter(r=>r.kind==="profile")), /health profile/);
+  const series = seriesFor(db.health.labs);
+  assert.equal(series.length,2);
+  assert.deepEqual(series[0].results.map(r=>r.date),["2024-02","2023"]);
+  for (const bad of [{date:"2023-02-29"},{value:"1.2.3"},{unit:3},{name:""},{note:"a".repeat(501)}]) {
+    assert.throws(()=>planImport({...db,health:{labs:[{...sample,...bad}]}},[]));
+  }
+});
+
+test("health imports merge without mutating, duplicating or overwriting results", () => {
+  const row = {name:"Test",unit:"",value:"<3",date:"2024-02-29"};
+  const file = {format:"WellnessLog.health.v1",health:{labs:[row],goals:"Example"}};
+  const initial = {...emptyHealth(),family:"Private"};
+  const merged = mergeHealth(initial,file);
+  assert.equal(merged.family, initial.family);
+  assert.equal(initial.labs.length,0);
+  assert.deepEqual(mergeHealth(merged,file),merged);
+  assert.throws(()=>mergeHealth({...merged,goals:"Other"},file),/differs/);
+  file.health.labs = [{...row,value:"9"}];
+  assert.throws(()=>mergeHealth(merged,file),/conflicts/);
+  assert.throws(()=>checkHealth({labs:[row,{...row,name:"TEST"}]}), /already/);
+  assert.throws(()=>mergeHealth(initial,{}), /JSON/);
+});
 test("every exercise has a publisher page or written guide, never a bundled player", () => {
   const assets = readdirSync(new URL("../public/", import.meta.url), {recursive: true});
   const forbidden = /^(demos|thumbs)(\/|$)|\.(mp4|webm|mov|m3u8|m4v)$/i;

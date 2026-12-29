@@ -8,6 +8,52 @@ test.beforeEach(async ({ page, baseURL }) => {
   );
 });
 
+test("a PDF and screenshot can be reviewed locally before saving", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setContent(`
+    <main style="font:24px Arial;padding:40px;width:610px">
+      <p>Date collected: 06/11/2024</p>
+      <p>Glucose 91 mg/dL</p>
+    </main>
+  `);
+  const pdf = await page.pdf();
+  const png = await page.locator("main").screenshot();
+  await page.goto("/");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("Health Profile").click();
+  const transfers = [];
+  page.on("request", (r) => {
+    if (r.method() !== "GET" || new URL(r.url()).origin !== baseURL)
+      transfers.push(r.url());
+  });
+  for (const [name, mimeType, buffer] of [
+    ["report.pdf", "application/pdf", pdf],
+    ["report.png", "image/png", png],
+  ]) {
+    await button("Add lab results").click();
+    const choosing = page.waitForEvent("filechooser");
+    await button("Upload a report").click();
+    await (await choosing).setFiles({
+      name, mimeType, buffer,
+    });
+    const reading = page.getByRole("group", { name: "Reading 1" });
+    await expect(reading).toContainText("Glucose", { timeout: 15000 });
+    await expect(reading.getByRole("textbox")).toHaveCount(0);
+    await button("Edit result 1").click();
+    await expect(reading.getByLabel("Test name")).toHaveValue("Glucose", {
+      timeout: 15000,
+    });
+    await expect(reading.getByLabel("Result", { exact: true })).toHaveValue("91");
+    await expect(reading.getByLabel("Unit")).toHaveValue("mg/dL");
+    await expect(reading.getByLabel("Collection date")).toHaveValue("2024-06-11");
+    await expect(button("Save 1 result")).toBeDisabled();
+    await button("Cancel").click();
+  }
+  expect(transfers).toEqual([]);
+});
+
 test("journal autosave survives a reload and appears in Log", async ({
   page,
 }) => {

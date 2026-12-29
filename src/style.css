@@ -2796,6 +2796,9 @@ hr {
 .sparkModal:has(.exerciseCards) {
   width: min(1220px, 96vw);
 }
+.sparkModal:has(.report .summaryGrid.compare) {
+  width: min(1160px, 96vw);
+}
 .modalTop,
 .saveFoot {
   position: sticky;
