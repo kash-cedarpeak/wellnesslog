@@ -1,3 +1,4 @@
+import { intakeHistory } from "./regimen.js";
 import { homeMobilityExercises, guideMinutes, homeGuides } from "./homeMobility.js"
 import {validPlan as validSchedule, recoverySummary} from "./recovery.js"
 import { category, labels, restCategories, clearWorkoutRest, toggleCategoryRest } from "./categories.js"
@@ -919,6 +920,10 @@ export function csv(db) {
       while (rows[i].length < 14) rows[i].push("");
       rows[i].push(s.time || "", s.kind === "Recovery" ? recoverySummary(s) : "");
     }
+  }
+  for (const i of intakeHistory((db.wellness || []).map(body => ({ body, kind: "wellness" })))) {
+    rows.push([i.date, i.window, "Supplement", i.state, "", i.name, "", i.amount, "", "",
+      i.state === "Taken" ? "Yes" : i.state === "Skipped" ? "No" : "", "", "", "", i.time, ""]);
   }
   for (const d of db.rest) rows.push([d, "Rest day", "", "rest"]);
   for (const name of restCategories) {

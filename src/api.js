@@ -78,8 +78,10 @@ export function download(name, data) {
 export function unpack(rows) {
   const body = (kind) => rows.filter((r) => r.kind === kind).map((r) => r.body);
   const checkIns = body("checkin");
+  const history = body("regimen")[0]?.plans;
   return {
     ...body("profile")[0],
+    ...(history?.length ? {regimenHistory:history} : {}),
     ...(checkIns.length ? { checkIns } : {}),
     templates: body("template"),
     sessions: body("activity"),
@@ -98,7 +100,7 @@ export function planImport(db, old) {
     new Set(db.templates.map((t) => t.id)).size !== db.templates.length
   )
     throw Error("Choose a WellnessLog JSON backup.");
-  if (old.some((r) => ["activity", "wellness", "checkin"].includes(r.kind)))
+  if (old.some((r) => ["activity", "wellness", "checkin", "regimen"].includes(r.kind)))
     throw Error(
       "Import requires an empty journal to protect existing entries.",
     );

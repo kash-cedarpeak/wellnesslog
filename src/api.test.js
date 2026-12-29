@@ -694,3 +694,64 @@ test("streaks exclude future activities, pause rest, distinguish doses and ignor
   profile.daily={start:onDay(-1),repeat:"Daily",groups:[{type:"Supplement",title:"Evening",items:[{name:"Sample"}],status:"planned"}]};
   assert.equal(counts().Supplements,0);
 });
+
+import { studyGuide, evidenceTypes } from "./evidence.js";
+import { intakeHistory, changeIntake, regimenChanges, matchesHistory, demoPlans } from "./regimen.js";
+
+test("all supplement studies have an explicit interpretation and safe tracking limits", () => {
+  for(const entry of supplements) {
+    const study=studyGuide(entry.name);
+    assert.ok(study.outcome && evidenceTypes[study.evidence] && entry.refs.length, entry.name);
+    if(study.signal) assert.ok(study.measure && study.context && study.guidance);
+    else assert.equal(study.reviewDays,null);
+  }
+  assert.equal(studyGuide("Magnesium glycinate").reviewDays,28);
+  assert.equal(studyGuide("SIRT6").evidence,"verify");
+  assert.equal(studyGuide("Vitamin D-3").signal,null);
+});
+
+test("dated records retain repeated doses, explicit skips, unknowns and legacy one-offs", () => {
+  const date = "2026-01-01";
+  const list = {date,type:"Supplement",items:[{name:"Vitamin C",done:true},{name:"Vitamin C",done:false}]};
+  const skipped = changeIntake(list,1,"Skipped");
+  assert.equal(skipped.status,"planned");
+  assert.equal(changeIntake(skipped,1,"Taken").status,"done");
+  assert.deepEqual(changeIntake(skipped,1,"Unlogged").items,list.items);
+  const copy = duplicate(skipped,"2026-01-02");
+  assert.ok(copy.items.every(i=>!i.done&&!i.skipped));
+  const rows=[skipped,{date,type:"Supplement",text:"Old powder",status:"done",dose:"1 scoop"},
+    {date,type:"Supplement",text:"Unconfirmed"},{date,type:"Supplement",skipped:true,text:"Skipped"},
+    {date,type:"Journal",text:"private"},copy].map(body=>({kind:"wellness",body,version:1}));
+  rows.push({...rows[0],version:0});
+  const saved = intakeHistory(rows,date);
+  assert.deepEqual(saved.map(i=>i.state),["Taken","Skipped","Taken","Unlogged"]);
+  assert.equal(saved[2].amount,"1 scoop");
+  assert.ok(matchesHistory("Magnesium (glycinate) 100 mg · Example","magnesium glycinate"));
+  assert.match(csv({...starter(date),wellness:[skipped]}),/"Supplement","Skipped"/);
+});
+
+test("timeline pairs unchanged repeats first, identifies amount, timing and pause edits and round-trips JSON", () => {
+  const start="2026-01-01";
+  const first={...defaultSchedule(start),repeat:"Daily"};
+  first.groups[0].items=[{name:"Lysine",amount:"a"},{name:"Lysine",amount:"b"}];
+  const h=demoPlans([],first,null);
+  const edited=structuredClone(first);
+  edited.groups[0].items.reverse();
+  assert.equal(demoPlans(h,edited,null).length,1);
+  edited.groups[0].items[1].amount="c";
+  const h2=demoPlans(h,edited,start);
+  const moved=structuredClone(edited);
+  moved.groups[3].items.push(moved.groups[0].items.pop());
+  const h3=demoPlans(h2,moved,start);
+  const history=demoPlans(h3,{...moved,repeat:"Paused"},start);
+  const changes=regimenChanges(history);
+  assert.match(changes[0].lines[0].text,/Daily.*Paused/);
+  assert.match(changes[1].lines[0].text,/Morning.*Dinner/);
+  assert.equal(changes[2].lines.length,1);
+  assert.match(changes[2].lines[0].text,/Lysine · a.*Lysine · c/);
+  assert.equal(changes[3].baseline,true);
+  const rows=planImport({...starter(start),daily:moved},[]);
+  const db=unpack([...rows,{kind:"regimen",body:{plans:history}}]);
+  assert.deepEqual(planImport(db,[])[0].body.regimenHistory,history);
+  assert.throws(()=>planImport(db,[{kind:"regimen"}]),/empty journal/);
+});

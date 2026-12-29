@@ -1,6 +1,7 @@
 import {starter,uid,scheduled,dateKey,shift,completeSession} from './data'
 import {groups} from './supp'
 import {freshRecovery} from './six'
+import {demoPlans} from './regimen.js'
 const today=dateKey()
 const {sessions,templates,...person}=starter(today)
 const store=new Map(),changes=[]
@@ -10,6 +11,7 @@ function seed(kind,body){
  store.set(kind+id,{kind,id,body:kind==='profile'?body:{...body,id},version:1})
 }
 seed('profile',{...person,name:'Alex',rest:[],theme:'dark',routines:[],daily:{groups,start:today,end:"",repeat:"Daily"}})
+let plans=demoPlans([],store.get('profileme').body.daily,null)
 templates.forEach(t=>{
  if(t.kind==='Stretch Zone'){t.kind='Stretch Session';t.option='Stretch Zone'}
  if(t.kind==='Pilates')t.option='LifeTime'
@@ -30,6 +32,11 @@ export async function request(path,post){
  const [action,s]=path.split('?'),p=Object.fromEntries(new URLSearchParams(s)),rows=[...store.values()]
  if(action==='me')return 'preview'
  if(action==='list'){
+ if(p.kind==='export'||p.kind==='supplements'){
+   const data=p.kind==='export'?rows:rows.filter(r=>r.kind==='wellness'&&r.body.type==='Supplement')
+   if(plans.length)data.push({kind:'regimen',id:'daily',body:{plans}})
+   return structuredClone(data)
+ }
  if(p.kind==='week'||p.kind==='habits')return structuredClone(rows.filter(r=>(r.kind==='activity'||r.kind==='wellness'||p.kind==='week'&&r.kind==='checkin')&&r.body.date>=p.from&&r.body.date<=p.to))
  if(p.kind==='changes')return changes.slice(0,30).map(({old,...r})=>r)
  let a=rows.filter(r=>p.kind==='export'||(p.kind==='base'?['template','profile'].includes(r.kind):p.kind===r.kind)).filter(({body:b})=>!p.from||b.date>=p.from&&b.date<=p.to).filter(r=>!p.q||JSON.stringify(r.body).toLowerCase().includes(p.q.toLowerCase())).sort((x,y)=>((y.body.date||'')+(y.body.time||'')).localeCompare((x.body.date||'')+(x.body.time||'')))
@@ -53,6 +60,10 @@ export async function request(path,post){
  let {kind,id}=m,k=kind+id,old=store.get(k),body=structuredClone(m.body||old?.body),version=(old?.version||0)+1,updated=new Date().toISOString()
  if(m.undo){let prev=changes.find(c=>c.id===id&&c.kind===kind&&c.version===m.version);if(!prev||old&&old.version!==m.version)throw Error('This version has changed.');body=prev.old}
  for(let {p,v} of m.patch||[]){let parent=p.slice(0,-1).reduce((x,y)=>x[y],body);if(v==null)delete parent[p.at(-1)];else parent[p.at(-1)]=v}
+ if(kind==='profile') {
+   plans=demoPlans(body.regimenHistory||plans,body.daily,updated)
+   delete body.regimenHistory
+ }
  if(m.delete||!body)store.delete(k);else store.set(k,{kind,id,version,body,updated})
  if(kind!=='profile'){changes.unshift({kind,id,version,saved:updated,title:body?.title||old?.body.title||kind,deleted:!store.has(k),old:old?.body});changes.length=Math.min(changes.length,30)}
  return {version,updated}

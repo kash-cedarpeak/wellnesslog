@@ -39,7 +39,13 @@ export function withSchedule(rows, plan, from, to) {
     plan.groups.forEach((group, i) => {
       const id = "daily-" + date + "-" + i;
       if (!group.items.length || ids.has(id) || slots.has(date + "/" + group.title)) return;
-      visible.push({id, kind:"wellness", version:0, body:{...structuredClone(group), id, date}});
+      const body = {...structuredClone(group), id, date, status:"planned"};
+      // Recurring windows describe the plan, never a previous day's choice.
+      for (const item of body.items) {
+        if (item.done) item.done = false;
+        delete item.skipped;
+      }
+      visible.push({id, kind:"wellness", version:0, body});
     });
   }
   return visible;
