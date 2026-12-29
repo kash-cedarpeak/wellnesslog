@@ -126,16 +126,31 @@ export function validNutrition(value) {
   return true;
 }
 
-export function coverage(entries, { labels = [] } = {}, macros = null) {
+export function validFoodLog(log) {
+  if (!record(log) || Object.keys(log).length !== 3 || log.id !== log.date ||
+      typeof log.date !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(log.date) ||
+      !Number.isFinite(Date.parse(log.date)) || new Date(log.date).toISOString().slice(0, 10) !== log.date ||
+      !Array.isArray(log.items) || log.items.length > 100) return false;
+  return log.items.every(item => record(item) && Object.keys(item).length === 4 &&
+    text(item.name) && item.name && text(item.portion) && item.portion &&
+    quantity(item.servings) && item.servings <= 1000 &&
+    amounts(item.nutrients) && Object.keys(item.nutrients).length > 0);
+}
+
+export function coverage(entries, { labels = [] } = {}, macros = null, foods = []) {
   const plan = new Set(entries.filter(s => s.inPlan).map(s => s.name));
   const active = labels.filter(label => plan.has(label.name));
   const rows = nutrients.filter(n => n.dv || macros).map(n => {
     const target = macros?.[n.key] ?? n.dv;
     const parts = active.flatMap(({name, product, daily, units, nutrients}, index) =>
       nutrients[n.key] ? [{name, product, index, amount: nutrients[n.key] * daily / units}] : []);
-    const total = parts.reduce((sum, p) => sum + p.amount, 0);
+    const supplementTotal = parts.reduce((sum, p) => sum + p.amount, 0);
+    const meals = foods.flatMap(({name,servings,nutrients}) => nutrients[n.key]
+      ? [{name, amount:servings * nutrients[n.key]}] : []);
+    const foodTotal = meals.reduce((sum, p) => sum + p.amount, 0);
+    const total = supplementTotal + foodTotal;
     const delta = Math.abs(target - total) < target * 1e-10 ? 0 : target - total;
-    return { ...n, target, parts, total, left: Math.max(0, delta), over: Math.max(0, -delta) };
+    return { ...n, target, parts, meals, supplementTotal, foodTotal, total, left: Math.max(0, delta), over: Math.max(0, -delta) };
   });
   return { active, rows };
 }

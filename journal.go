@@ -164,6 +164,12 @@ func summary(kind, id string, b obj) (string, obj, error) {
 	if b["id"] != id || kind != "template" && !date(day) {
 		return bad()
 	}
+	if kind == "food" {
+		if id != day || !validFoodLog(b) {
+			return bad()
+		}
+		return day, obj{}, nil
+	}
 	if kind == "checkin" {
 		if id != day || !validCheckIn(b) {
 			return bad()
@@ -292,7 +298,7 @@ func (a *app) save(ctx context.Context, owner string, list []mutation) ([]obj, e
 			return nil, invalid
 		}
 		switch m.Kind {
-		case "profile", "template", "activity", "wellness", "checkin":
+		case "profile", "template", "activity", "wellness", "checkin", "food":
 		default:
 			return nil, invalid
 		}
@@ -392,14 +398,14 @@ func (a *app) list(ctx context.Context, owner string, q url.Values) (json.RawMes
 		return a.insightRows(ctx, owner, kind, q.Get("from"), q.Get("to"))
 	}
 	if q.Get("kind") == "changes" {
-		e := a.db.QueryRow(ctx, `SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT c.kind,c.id,c.version,c.saved,coalesce(e.body->>'title',e.body->>'type',CASE WHEN e.kind='checkin' THEN 'Check-in · '||e.id ELSE e.kind END) AS title,e.body is null as deleted FROM changes c JOIN entries e USING(owner,kind,id,version) JOIN journal_usage u ON c.owner=u.owner WHERE c.owner=$1 AND c.kind<>'profile' AND (u.unit_change is null OR c.kind IN ('wellness','checkin') OR c.saved>u.unit_change) ORDER BY saved DESC LIMIT 30)x`, owner).Scan(&data)
+		e := a.db.QueryRow(ctx, `SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT c.kind,c.id,c.version,c.saved,coalesce(e.body->>'title',e.body->>'type',CASE WHEN e.kind='food' THEN 'Food · '||e.id WHEN e.kind='checkin' THEN 'Check-in · '||e.id ELSE e.kind END) AS title,e.body is null as deleted FROM changes c JOIN entries e USING(owner,kind,id,version) JOIN journal_usage u ON c.owner=u.owner WHERE c.owner=$1 AND c.kind<>'profile' AND (u.unit_change is null OR c.kind IN ('wellness','checkin') OR c.saved>u.unit_change) ORDER BY saved DESC LIMIT 30)x`, owner).Scan(&data)
 		return data, e
 	}
 	kind := q.Get("kind")
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	limit := 25
 	switch kind {
-	case "activity", "wellness":
+	case "activity", "wellness", "food":
 	case "base":
 		limit = 15000
 	case "export":

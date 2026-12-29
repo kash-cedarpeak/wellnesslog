@@ -1,6 +1,6 @@
 import "./dialog.js";
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, render, screen, fireEvent } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import Coverage from "../../src/NutrientCoverage.svelte";
 import { supplementPlan } from "../../src/guide.js";
@@ -84,4 +84,44 @@ test("the reference list works before setup and keeps plan targets separate from
   expect(screen.getAllByRole("rowheader")).toHaveLength(30);
   await view.rerender({entries:[]});
   expect(screen.getAllByText("—")).toHaveLength(30);
+});
+
+test("food sources open without a plan, portions can be edited, repeated, or removed and writes recover", async()=>{
+  const user=userEvent.setup();
+  const rows={};
+  const read=vi.fn(async(from,to)=>Object.values(rows).filter(r=>r.id>=from && r.id<=to));
+  const write=vi.fn(async(body,version)=>{
+    rows[body.id]={id:body.id,body,version:version+1};
+    return version+1;
+  });
+  render(Coverage,{entries:[],today:"2026-05-04",foodJournal:{read,write},persist:vi.fn(),close:vi.fn()});
+  await user.click(button("Daily Values"));
+  await user.click(button("Choline food sources"));
+  await user.click(button(/Hard-boiled egg/));
+  write.mockRejectedValueOnce(Error("Save failed"));
+  await user.click(button("Log food"));
+  expect(screen.getByRole("alert").textContent).toBe("Save failed");
+  await user.click(button("Log food"));
+  expect(screen.getByText("146.9 mg")).toBeTruthy();
+  await user.click(button("Food"));
+  await user.click(button(/Hard-boiled egg/));
+  await user.clear(screen.getByLabelText("Servings"));
+  await user.type(screen.getByLabelText("Servings"),"2");
+  await user.click(button("Save food"));
+  expect(rows["2026-05-04"].body.items[0].servings).toBe(2);
+  await user.click(button(/Hard-boiled egg/));
+  await user.click(button("Remove"));
+  expect(rows["2026-05-04"].body.items).toHaveLength(0);
+  await fireEvent.change(screen.getByLabelText("Food date"),{target:{value:"2026-05-03"}});
+  await user.click(button("+ Add food"));
+  await user.click(button("Use label"));
+  await user.type(screen.getByLabelText("Food name"),"Snack");
+  await user.type(screen.getByLabelText("One serving"),"1 pack");
+  await user.type(screen.getByLabelText("Protein (g)"),"12");
+  await user.click(button("Log food"));
+  await user.click(button("Today"));
+  await user.click(button(/Snack.*Repeat/));
+  await user.click(button("Log food"));
+  expect(rows["2026-05-04"].body.items).toEqual(rows["2026-05-03"].body.items);
+  expect(write.mock.lastCall[1]).toBe(3);
 });

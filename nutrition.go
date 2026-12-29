@@ -55,3 +55,23 @@ func validAmounts(raw any) bool {
 	}
 	return true
 }
+
+// One versioned record per date. Persist label snapshots so future catalog
+// changes cannot silently change the nutrients logged on an earlier date.
+func validFoodLog(log obj) bool {
+	items, ok := log["items"].([]any)
+	if !ok || len(log) != 3 || len(items) > 100 || len(str(log["date"])) != 10 || str(log["date"])[0] == '0' {
+		return false
+	}
+	for _, raw := range items {
+		item, ok := raw.(obj)
+		nutrients, nutrientsOK := item["nutrients"].(obj)
+		if !ok || len(item) != 4 || str(item["name"]) == "" || !healthText(item["name"], 120) ||
+			str(item["portion"]) == "" || !healthText(item["portion"], 120) ||
+			!validQuantity(item["servings"]) || num(item["servings"]) > 1000 ||
+			!nutrientsOK || len(nutrients) == 0 || !validAmounts(nutrients) {
+			return false
+		}
+	}
+	return true
+}

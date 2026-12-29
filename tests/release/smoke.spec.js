@@ -536,3 +536,35 @@ test("nutrient coverage uses confirmed labels and persists independently of the 
   await button("Nutrient coverage").click();
   await expect(dialog.getByText("99 g left")).toHaveCount(0);
 });
+
+test("a food portion contributes across nutrients, persists on reload and can be removed",async({page})=>{
+  const button = name=>page.getByRole("button",{name,exact:true});
+  const chart = page.getByRole("dialog",{name:"Nutrient coverage",exact:true});
+  const open = async()=>{
+    await button("Home").click();
+    await button("Plan Supplements").click();
+    await button("Nutrient coverage").click();
+    await button("Daily Values").click();
+    await expect(button("+ Add food")).toBeEnabled();
+  };
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await open();
+  await button("Fiber food sources").click();
+  await page.getByRole("button",{name:/^Raspberries/}).click();
+  await page.getByLabel("Servings",{exact:true}).fill("0.5");
+  await button("Log food").click();
+  const fiber = chart.getByRole("row").filter({has:button("Fiber food sources")});
+  await expect(fiber.getByText("4 g",{exact:true})).toBeVisible();
+  expect(await chart.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  await page.reload();
+  await open();
+  await expect(fiber.getByText("4 g",{exact:true})).toBeVisible();
+  await button("Coverage").click();
+  await expect(chart.getByText("Logged food",{exact:true})).toBeVisible();
+  await expect(chart.getByText(/^0.74 \/ /)).toBeVisible();
+  await button("Food").click();
+  await chart.getByRole("button",{name:/Raspberries.*Edit/}).click();
+  await button("Remove").click();
+  await expect(chart.getByText("No food logged for this date.")).toBeVisible();
+});

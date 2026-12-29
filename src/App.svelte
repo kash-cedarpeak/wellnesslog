@@ -745,6 +745,13 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     if (r && !editWell.body.status) editWell.body.status = "done";
     show = "well";
   }
+  const foodJournal = {
+    read: (from, to) => list("food", {from, to}),
+    async write(body, version) {
+      const [ack] = await save([{kind:"food", id:body.date, body, version}]);
+      return ack.version;
+    },
+  };
   const saveHealth = health => saveProfileField("health", health)
   async function togglePlanned(entry) {
     planError = "";
@@ -1420,7 +1427,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if demo}<footer>Demo · Changes reset on reload</footer>{/if}
   </main>
   {#if coverageOpen}
-    <NutrientCoverage entries={supplements} value={profile.nutrition} {today}
+    <NutrientCoverage {foodJournal} entries={supplements} value={profile.nutrition} {today}
       health={profile.health} unit={profile.unit} {saveHealth} library={()=>{coverageOpen=false;go(9)}}
       persist={value=>saveProfileField("nutrition", value)} close={()=>coverageOpen=false}/>
   {/if}

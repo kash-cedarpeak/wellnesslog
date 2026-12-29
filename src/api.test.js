@@ -990,3 +990,29 @@ test("Daily Values lists every FDA reference once and excludes plan-only calorie
   assert.equal(displayed.find(n=>n.key==="protein").target,100);
   assert.equal(displayed.some(n=>n.key==="calories"),false);
 });
+
+import { foods } from "./foodData.js";
+import { validFoodLog } from "./nutrition.js";
+
+test("each FDA reference has multiple food sources and food amounts stay separate from the current plan",()=>{
+  for(const n of nutrients) assert.ok(foods.filter(f=>f.nutrients[n.key]>0).length>=3,n.key);
+  const items=foods.map(({name,portion,nutrients})=>({name,portion,nutrients,servings:1}));
+  const day="2026-06-01";
+  const log={id:day,date:day,items};
+  assert.ok(validFoodLog(log));
+  const db={...starter(day),foodLogs:[log]};
+  const rows=planImport(db,[]);
+  assert.deepEqual(unpack(rows).foodLogs,[log]);
+  assert.equal(rows.find(r=>r.kind==="profile").body.foodLogs,undefined);
+  assert.throws(()=>planImport(db,rows));
+  assert.throws(()=>planImport({...db,foodLogs:[log,log]},[]));
+  assert.throws(()=>planImport({...db,foodLogs:[{...log,id:"2026-06-02"}]},[]));
+  assert.throws(()=>planImport({...db,foodLogs:[{...log,items:[{...items[0],servings:-1}]}]},[]));
+  const almonds=items.find(f=>f.name==="Almonds, raw");
+  const label=perDay("Whey protein",1);
+  const get=inPlan=>coverage([{name:label.name,inPlan}],{labels:[label]},null,[{...almonds,servings:4}]).rows[0];
+  assert.equal(get(true).supplementTotal,25);
+  assert.equal(get(true).foodTotal,1.0152);
+  assert.equal(get(false).total,get(true).foodTotal);
+  assert.equal(get(true).total,26.0152);
+});
