@@ -51,6 +51,27 @@ test("edit a supplement window, preserve the amount and allow a custom second na
   expect(items[0].name).toBe("Vitamin C");
 });
 
+test("dated list uses the saved unit, accounts for another window, and permits an override", async()=>{
+  const user=userEvent.setup(), options=props(), date="2026-07-14";
+  const label={name:"Whey protein",product:"Example",unit:"scoop",units:2,daily:1,nutrients:{protein:40}};
+  const body={type:"Supplement",date,time:"12:00",items:[{name:"",amount:""}]};
+  const windows=[{id:"earlier",body:{date,type:"Supplement",items:[{name:"Whey",amount:"0.5 scoop"}]}}];
+  render(WellEditor,{...options,windows,base:{body:{nutrition:{labels:[label]}}},
+    draft:{id:"lunch",version:1,body}});
+  await user.type(input("Name"),"whey");
+  await user.click(screen.getByRole("option",{name:"Whey protein"}));
+  const amount=screen.getByLabelText("Amount");
+  expect(amount.value).toBe("0.5 scoops");
+  await user.clear(amount);
+  await user.tab();
+  expect(amount.value).toBe("0.5 scoops");
+  await user.clear(amount);
+  await user.type(amount,"1.5");
+  await user.tab();
+  expect(amount.value).toBe("1.5 scoops");
+  expect(body.items[0].amount).toBe("");
+});
+
 test("supplement list editor matches library aliases and saves the display name", async () => {
   const user = userEvent.setup();
   const options = props();

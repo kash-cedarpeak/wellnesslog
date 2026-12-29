@@ -2,14 +2,13 @@
   import { untrack, tick } from "svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { brandSuggestions } from "./brands.js";
-  import { dailyIngredients, doseUnits, parseDose, ingredientUnits, nutrients, primary, validNutrition } from "./nutrition.js";
+  import { dailyIngredients, doseUnits, parseDose, ingredientUnits, labelUnit, unitText as plural, nutrients, primary, validNutrition } from "./nutrition.js";
 
   let { name, saved, save, cancel, busy, doses = [] } = $props();
   const options = untrack(()=>brandSuggestions[name] ?? []);
   const existing = untrack(()=>saved);
   const format = new Intl.NumberFormat("en-US",{maximumFractionDigits:3});
   const number = value=>value>0 && value<0.001 ? "<0.001" : format.format(value);
-  const plural = (unit,count)=>count===1 ? unit : unit==="gummy" ? "gummies" : unit+"s";
   const unitOptions = ["capsule","tablet","softgel","caplet","scoop","packet","gummy","drop","rounded teaspoon","serving","unit"];
   const ordered = untrack(()=>nutrients.toSorted((a,b)=>
     Number(b.key===primary[name])-Number(a.key===primary[name])));
@@ -17,7 +16,7 @@
   let selected = $state.raw();
   let product = $state(existing?.product ?? "");
   let units = $state(existing?.units ?? 1);
-  let unit = $state(existing?.unit ?? "unit");
+  let unit = $state(labelUnit(existing));
   let daily = $state(existing?.daily);
   let amounts = $state({ ...existing?.nutrients });
   let ingredients = $state((existing?.ingredients ?? []).map(i=>({...i})));

@@ -1,6 +1,6 @@
 <script>
   import {entryTitle, markIntake} from "./regimen.js";
-  import LibrarySearch from "./LibrarySearch.svelte";
+  import SupplementFields from "./SupplementFields.svelte";
   import Modal from "./Modal.svelte";
   import Plus from "@lucide/svelte/icons/plus";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -11,6 +11,7 @@
   const journalSave = autosaver();
   import { journalOptions, journalOption } from "./six";
   export let draft, close, submit, busy, error, base;
+  export let windows = [];
   const routine = draft.routine,
     existing = draft.version > 0;
   let b = structuredClone(draft.body),
@@ -29,6 +30,9 @@
     done = b.status === "done",
     problem = "";
   $: supp = b.type === "Supplement";
+  $: otherWindows = !supp || routine ? [] : windows.filter(r =>
+    r.id !== draft.id && r.body.date === b.date && r.body.type === "Supplement" && !r.body.skipped
+  ).flatMap(r=>r.body.items ?? []);
   const journal = b.type==="Journal" && !routine && b.date<=dateKey()
   const placeholders = {
     Thoughts: "What’s on your mind?",
@@ -212,16 +216,11 @@
     {#if b.type==="Meditation"}<label>Method<select bind:value={b.option}><option>Self Guided</option><option>Meditation App</option></select></label>{/if}
     {#if supp}
       <h3>Supplements</h3>
-      {#each items as item, i}
+      {#each items as item, i (item)}
         <div class="doseLine">
-          <LibrarySearch label="Name" caption="Name" planned={base.body.plannedSupplements} bind:value={item.name} />
-          <label>
-            Amount<input
-              maxlength="100"
-              bind:value={item.amount}
-              placeholder="e.g. 1 capsule"
-            />
-          </label>
+          <SupplementFields profile={base.body} captions
+            otherItems={[...otherWindows,...items.filter(other=>other!==item)]}
+            bind:name={item.name} bind:amount={item.amount}/>
           <button
             type="button"
             aria-label="Remove supplement"

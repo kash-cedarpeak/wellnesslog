@@ -46,6 +46,7 @@
   import SwitchRow from "./SwitchRow.svelte"
   import SupplementHistory from "./SupplementHistory.svelte"
   import NutrientCoverage from "./NutrientCoverage.svelte"
+  import { displayAmount } from "./nutrition.js"
   import StudyGuide from "./StudyGuide.svelte"
   import {studyGuide} from "./evidence.js"
   import {changeIntake, entryTitle, intakeState, windowLabel} from "./regimen.js"
@@ -237,6 +238,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     ]),
   );
   $: entriesToday = browsingWeek?[]:byDay[day] || [];
+  $: daySupplements = entriesToday.filter(r=>r.body.type==="Supplement").flatMap(r=>r.body.items ?? []);
   $: dailyLog =
     logDay === day && entriesToday.length > 0 && entriesToday.every(finished);
   $: routines = profile?.routines || [];
@@ -1125,7 +1127,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
      <div class="row" class:taken={item.done}>
       <input type="checkbox" disabled={busy} aria-label={"Taken "+item.name} checked={item.done} on:change={()=>checkWell(row,i,item.done?"Unlogged":"Taken")}/>
       <button on:click={()=>{const found=supplements.find(x=>matchesSupplement(x,item.name));if(found)detailName=found.name;else {wellness('Supplement',row);expanded=''}}}>{item.name}{item.flag?' *':''}</button>
-      <small>{item.amount||'Unspecified'}</small>
+      <small>{displayAmount(item,profile.nutrition,daySupplements) || 'Unspecified'}</small>
       {#if b.date<=today}
         <button class="skipIntake" disabled={busy} aria-label={(item.skipped?"Undo skip ":"Skip ")+item.name}
           aria-pressed={!!item.skipped} on:click={()=>checkWell(row,i,item.skipped?"Unlogged":"Skipped")}>{item.skipped?"Skipped":"Skip"}</button>
@@ -1561,7 +1563,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {:else if show === "sleep"}
     <SleepEditor draft={editWell} {today} {close} {submit} {busy} {error} remove={erase}/>
   {:else if show === "well"}
-    <WellEditor afterJournal={async date=>{day=date;page=0;await refresh()}} draft={editWell} {close} {submit} {busy} {error} {base} />
+    <WellEditor afterJournal={async date=>{day=date;page=0;await refresh()}} draft={editWell} windows={page===6 ? logRows : well} {close} {submit} {busy} {error} {base} />
   {:else if show === "custom"}
     <Modal title="Add exercise" {close}>
       <form
