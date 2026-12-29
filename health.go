@@ -3,11 +3,13 @@ package main
 import (
 	"maps"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
+var profileMeasurement = regexp.MustCompile(`^[1-9][0-9]{0,2}(\.[0-9]{1,6})?$`)
 var healthYear = regexp.MustCompile("^[1-9][0-9]{3}$")
 var labValue = regexp.MustCompile("^(?:[<>]=?|[≤≥])?-?[0-9]+(?:[.][0-9]+)?$")
 
@@ -30,6 +32,23 @@ func validHealth(raw any) bool {
 	}
 	for key, field := range profile {
 		switch key {
+		case "heightCm", "weightKg":
+			n, err := strconv.ParseFloat(str(field), 64)
+			if err != nil || !profileMeasurement.MatchString(str(field)) ||
+				(key == "heightCm" && (n < 50 || n > 300)) ||
+				(key == "weightKg" && (n < 10 || n > 800)) {
+				return false
+			}
+		case "sex":
+			if field != "Male" && field != "Female" {
+				return false
+			}
+		case "activityLevel":
+			switch str(field) {
+			case "Inactive", "Low active", "Active", "Very active":
+			default:
+				return false
+			}
 		case "birthYear":
 			if !healthYear.MatchString(str(field)) {
 				return false

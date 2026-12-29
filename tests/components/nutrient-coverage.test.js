@@ -8,9 +8,9 @@ import { supplementPlan } from "../../src/guide.js";
 afterEach(cleanup);
 const button = name => screen.getByRole("button",{name});
 const open = names => {
-  const persist = vi.fn();
-  const view = render(Coverage,{entries:supplementPlan(undefined,names),persist,close:vi.fn()});
-  return {persist, user:userEvent.setup(), update:()=>view.rerender({value:persist.mock.lastCall[0]})};
+  const persist = vi.fn(), saveHealth = vi.fn();
+  const view = render(Coverage,{entries:supplementPlan(undefined,names),persist,saveHealth,today:"2026-05-04",close:vi.fn()});
+  return {persist, saveHealth, health:()=>view.rerender({health:saveHealth.mock.lastCall[0]}), user:userEvent.setup(), update:()=>view.rerender({value:persist.mock.lastCall[0]})};
 };
 
 test("without selections, guide the user to In plan without inventing a deficit", () => {
@@ -19,8 +19,8 @@ test("without selections, guide the user to In plan without inventing a deficit"
   expect(screen.queryByText("0%")).toBeNull();
 });
 
-test("confirm label, adjust target and explore food amounts, keeping creatine separate", async () => {
-  const {persist,user,update}=open(["Whey protein","Creatine monohydrate"]);
+test("confirm label, generate macros from health profile and explore food amounts, keeping creatine separate", async () => {
+  const {persist,user,update,saveHealth,health}=open(["Whey protein","Creatine monohydrate"]);
   await user.click(button(/Whey protein/));
   await user.click(button("Use label"));
   await user.type(screen.getByLabelText("Units per day"),"1");
@@ -28,18 +28,28 @@ test("confirm label, adjust target and explore food amounts, keeping creatine se
   await update();
   expect(button(/Protein 50%/)).toBeTruthy();
   expect(button(/No tracked amounts.*Creatine monohydrate/)).toBeTruthy();
-  await user.click(button("Targets"));
-  await user.type(screen.getByLabelText("Protein (g)"),"100");
-  await user.click(button("Save targets"));
-  await update();
-  await user.click(button(/Protein 25%/));
-  expect(screen.getByText("75 g left")).toBeTruthy();
-  expect(screen.getByText("57 g left with this serving")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Targets"})).toBeNull();
+  await user.click(button("Set up macro plan"));
+  await user.type(screen.getByLabelText("Height (ft)"),"5");
+  await user.type(screen.getByLabelText("Inches"),"6");
+  await user.type(screen.getByLabelText("Weight (lb)"),"150");
+  await user.click(button("Metric"));
+  expect(screen.getByLabelText("Height (cm)").value).toBe("167.64");
+  await user.type(screen.getByLabelText("Year of birth"),"1986");
+  await user.selectOptions(screen.getByLabelText("Sex for estimate"),"Female");
+  await user.selectOptions(screen.getByLabelText("Usual activity"),"Low active");
+  expect(screen.getByText("111 g")).toBeTruthy();
+  await user.click(button("Save to Health Profile"));
+  expect(saveHealth.mock.lastCall[0].weightKg).toBe("68.038855");
+  await health();
+  await user.click(button(/Protein 23%/));
+  expect(screen.getByText("86 g left")).toBeTruthy();
+  expect(screen.getByText("68 g left with this serving")).toBeTruthy();
   expect(persist.mock.lastCall[0].labels).toHaveLength(1);
   await user.click(button("Labels"));
   await user.click(button(/Whey protein/));
   await user.click(button("Remove label"));
-  expect(persist.mock.lastCall[0]).toEqual({labels:[], targets:{protein:100}});
+  expect(persist.mock.lastCall[0]).toBeNull();
 });
 
 test("manual nutrient quantities survive a failed save without applying a preset", async () => {

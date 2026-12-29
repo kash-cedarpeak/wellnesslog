@@ -8,6 +8,8 @@
     Download,
     Upload,
   } from "@lucide/svelte";
+  import MacroPlan from "./MacroPlan.svelte";
+  import { macroFields } from "./macros.js";
   import Modal from "./Modal.svelte";
   import LabTrend from "./LabTrend.svelte";
   import LabTable from "./LabTable.svelte";
@@ -24,6 +26,8 @@
   } from "./health.js";
 
   export let health = undefined,
+    unit = "lb",
+    openCoverage = undefined,
     today,
     persist;
   let dialog = "",
@@ -91,9 +95,10 @@
     open(row ? "Edit lab result" : "Enter lab results");
   }
   function saveDetails() {
-    const next = { labs: data.labs };
+    const next = { ...data };
     for (const [key] of profileFields)
       if (draft[key].trim()) next[key] = draft[key].trim();
+      else delete next[key];
     if (Object.keys(next).length === 1 && !health) {
       error = "Fill in at least one field to create your profile.";
       return;
@@ -209,6 +214,7 @@
             </button>{/if}
         {/if}
       </section>
+      <MacroPlan {health} {today} {unit} {persist} {openCoverage} />
       <section class="panel stack storage">
         <h3>Profile data</h3>
         <p>
@@ -349,7 +355,7 @@
         {#if preview}
           <h3>Review profile</h3>
           <dl>
-            {#each profileFields as [key, label]}
+            {#each [...profileFields, ...macroFields] as [key, label]}
               {#if preview[key]}<dt>{label}</dt>
                 <dd>{preview[key]}</dd>{/if}
             {/each}

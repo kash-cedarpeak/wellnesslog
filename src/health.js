@@ -1,3 +1,5 @@
+import { macroFields, validMeasurement } from "./macros.js";
+
 export const profileFields = [
   ["birthYear", "Year of birth"],
   ["goals", "Health goals"],
@@ -34,6 +36,10 @@ export function checkHealth(data) {
     throw Error("Use a health profile with up to 5,000 lab results.");
   for (const [key, value] of Object.entries(data)) {
     if (key === "labs") continue;
+    if (macroFields.some(([k]) => k === key)) {
+      if (!validMeasurement(key, value)) throw Error("Check the measurements, sex and activity level in your profile.");
+      continue;
+    }
     if (!profileFields.some(([k]) => k === key) || !clean(value, 4000))
       throw Error("Use up to 4,000 characters per health profile field.");
     if (key === "birthYear" && !/^[1-9]\d{3}$/.test(value))
@@ -99,7 +105,7 @@ export function mergeHealth(current, file) {
     throw Error("Choose a WellnessLog health profile JSON file.");
   const incoming = checkHealth(file.health);
   const next = { ...current, labs: [...current.labs] };
-  for (const [key, label] of profileFields) {
+  for (const [key, label] of [...profileFields, ...macroFields]) {
     if (!incoming[key]) continue;
     if (current[key] && current[key] !== incoming[key])
       throw Error(

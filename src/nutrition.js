@@ -1,7 +1,11 @@
 // Selected FDA Daily Values for adults and children 4+. Each food is an independent example.
 export const dailyValues = "https://www.fda.gov/food/nutrition-facts-label/daily-value-nutrition-and-supplement-facts-labels";
+const fruitSource = "https://www.fda.gov/food/nutrition-food-labeling-and-critical-foods/raw-fruits-poster-text-version-accessible-version";
 export const nutrients = [
   ["protein", "Protein", "g", 50, "6 oz Greek yogurt", 18, "https://extension.okstate.edu/fact-sheets/family-caregiving-tips-cooking-for-your-loved-one"],
+  ["carbs", "Carbs", "g", 275, "1 medium banana", 30, fruitSource],
+  ["fat", "Fat", "g", 78, "30 g avocado", 4.5, fruitSource],
+  ["calories", "Energy", "kcal", null, "1 medium banana", 110, fruitSource],
   ["calcium", "Calcium", "mg", 1300, "1 cup nonfat milk", 299, "Calcium"],
   ["magnesium", "Magnesium", "mg", 420, "1 oz roasted pumpkin seeds", 156, "Magnesium"],
   ["zinc", "Zinc", "mg", 11, "1 oz roasted pumpkin seeds", 2.2, "Zinc"],
@@ -40,7 +44,7 @@ export const presets = {
     product: "Isopure Zero Carb · Simply Vanilla", units: 1, unit: "scoop (30.5 g)",
     source: "https://www.directionsforme.org/product/463618",
     nutrients: {
-      protein: 25, calcium: 370, magnesium: 115, zinc: 4, potassium: 100,
+      protein: 25, fat: 0.5, calories: 110, calcium: 370, magnesium: 115, zinc: 4, potassium: 100,
       vitaminA: 370, vitaminC: 15, vitaminE: 5, vitaminK: 20, thiamin: 0.37,
       riboflavin: 0.43, niacin: 5, vitaminB6: 0.5, folate: 165, vitaminB12: 2.43,
       biotin: 75, pantothenic: 2.5, phosphorus: 280, iodine: 37, selenium: 17,
@@ -93,7 +97,9 @@ const amounts = v => record(v) && Object.entries(v).every(([key, n]) => keys.has
 const text = v => typeof v === "string" && v.trim() === v && !v.includes("\0") && [...v].length <= 120;
 
 export function validNutrition(value) {
-  if (!record(value) || Object.keys(value).length !== 2 || !amounts(value.targets) ||
+  // Older drafts may carry manual targets. Never use them in the chart.
+  if (!record(value) || Object.keys(value).some(k => !["targets", "labels"].includes(k)) ||
+      ("targets" in value && !amounts(value.targets)) ||
       !Array.isArray(value.labels) || value.labels.length > 500) return false;
   const seen = new Set();
   for (const label of value.labels) {
@@ -105,11 +111,11 @@ export function validNutrition(value) {
   return true;
 }
 
-export function coverage(entries, { labels = [], targets = {} } = {}) {
+export function coverage(entries, { labels = [] } = {}, macros = null) {
   const plan = new Set(entries.filter(s => s.inPlan).map(s => s.name));
   const active = labels.filter(label => plan.has(label.name));
-  const rows = nutrients.map(n => {
-    const target = targets[n.key] ?? n.dv;
+  const rows = nutrients.filter(n => n.dv || macros).map(n => {
+    const target = macros?.[n.key] ?? n.dv;
     const parts = active.flatMap(({name, product, daily, units, nutrients}, index) =>
       nutrients[n.key] ? [{name, product, index, amount: nutrients[n.key] * daily / units}] : []);
     const total = parts.reduce((sum, p) => sum + p.amount, 0);

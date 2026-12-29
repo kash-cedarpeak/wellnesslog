@@ -184,3 +184,22 @@ test("preview before import and keep different units in distinct histories", asy
   await user.click(button("Save imported profile"));
   expect(persist.mock.calls[0][0].labs).toHaveLength(3);
 });
+
+test("editing health notes keeps body measurements, imported labs and derived macros", async () => {
+  const persist = vi.fn();
+  const user = userEvent.setup();
+  const health = {birthYear:"1986",sex:"Female",activityLevel:"Low active",heightCm:"167.64",weightKg:"68.038855",labs:[sample]};
+  render(HealthProfile,{health,persist,today:"2026-05-04"});
+  expect(screen.getByText("111 g")).toBeTruthy();
+  await user.click(button("Edit profile"));
+  await user.type(screen.getByLabelText("Health goals"), "Example");
+  await user.click(button("Save profile"));
+  expect(persist.mock.lastCall[0]).toEqual({...health,goals:"Example"});
+  await user.click(button("Edit measurements"));
+  const weight=screen.getByLabelText("Weight (lb)");
+  await user.clear(weight);
+  await user.type(weight,"160");
+  await user.click(button("Save to Health Profile"));
+  expect(persist.mock.lastCall[0]).toEqual({...health,weightKg:"72.574779"});
+  expect(health.weightKg).toBe("68.038855");
+});

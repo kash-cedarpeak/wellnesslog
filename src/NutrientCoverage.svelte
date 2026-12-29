@@ -2,10 +2,12 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChartBar from "@lucide/svelte/icons/chart-bar";
   import Modal from "./Modal.svelte";
+  import MacroPlan from "./MacroPlan.svelte";
+  import { macroPlan } from "./macros.js";
   import NutrientForm from "./NutrientForm.svelte";
   import { coverage, dailyValues, primary, validNutrition } from "./nutrition.js";
 
-  let { entries, value, persist, close } = $props();
+  let { entries, value, persist, close, health, today, unit, saveHealth, library } = $props();
   let tab = $state("Coverage");
   let editing = $state("");
   let filter = $state("Highlights");
@@ -15,8 +17,8 @@
   let root;
   let plan = $derived(entries.filter(s => s.inPlan));
   let labels = $derived(value?.labels ?? []);
-  let targets = $derived(value?.targets ?? {});
-  let chart = $derived(coverage(plan, value));
+  let macros = $derived(macroPlan(health, today));
+  let chart = $derived(coverage(plan, value, macros));
   let products = $derived(plan.map(s => ({ ...s, label: included(s.name) })));
   let missing = $derived(products.filter(s => primary[s.name] && !s.label));
   let other = $derived(plan.filter(s => !primary[s.name] && !included(s.name)));
@@ -24,7 +26,7 @@
   let visible = $derived(chart.rows.filter((row, i) => {
     if (filter === "All nutrients") return true;
     if (filter === "Below target") return row.left > 0;
-    return i < 7 || row.key in targets || row.parts.length && row.parts.some(p => primary[p.name] === row.key);
+    return i < 10 || row.parts.length && row.parts.some(p => primary[p.name] === row.key);
   }));
   const colors = ["var(--accent)", "var(--purple)", "#50cbbb", "#f7a966", "#7bb6fa", "#f58eae"];
   const color = i => colors[i % colors.length];
@@ -48,14 +50,11 @@
   }
   async function save(data) {
     if (busy) return;
-    const next = { labels, targets };
-    if (editing) {
-      const index = labels.findIndex(l => l.name === editing);
-      next.labels = [...labels];
-      if (index < 0) next.labels.push(data);
-      else if (data) next.labels[index] = data;
-      else next.labels.splice(index, 1);
-    } else next.targets = data;
+    const next = { labels: [...labels] };
+    const index = labels.findIndex(l => l.name === editing);
+    if (index < 0) next.labels.push(data);
+    else if (data) next.labels[index] = data;
+    else next.labels.splice(index, 1);
     if (!validNutrition(next)) {
       error = "Check the quantities and product name.";
       return;
@@ -63,8 +62,8 @@
     busy = true;
     error = "";
     try {
-      await persist(next.labels.length || Object.keys(next.targets).length ? next : null);
-      open(editing && !data ? "Labels" : "Coverage");
+      await persist(next.labels.length ? next : null);
+      open(!data ? "Labels" : "Coverage");
     } catch (e) {
       error = e.message || "Couldn’t save these changes. Try again.";
     } finally {
@@ -77,21 +76,24 @@
   <div class="coverage" bind:this={root}>
     {#if !editing}
       <div class="seg" role="group" aria-label="Nutrient view">
-        {#each ["Coverage", "Labels", "Targets"] as t}
+        {#each ["Coverage", "Labels"] as t}
           <button aria-pressed={t===tab} disabled={busy} onclick={()=>open(t)}>{t}</button>
         {/each}
       </div>
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
-    {#if editing || tab === "Targets"}
-      <NutrientForm name={editing} saved={labels.find(l=>l.name===editing)} {targets} {save} {busy}
-        cancel={()=>open(editing ? "Labels" : "Coverage")}/>
+    {#if !editing && tab === "Coverage" && saveHealth}
+      <MacroPlan compact {health} {today} {unit} persist={saveHealth}/>
+    {/if}
+    {#if editing}
+      <NutrientForm name={editing} saved={labels.find(l=>l.name===editing)} {save} {busy}
+        cancel={()=>open("Labels")}/>
     {:else if !plan.length && (tab === "Coverage" || !paused.length)}
       <div class="empty">
         <ChartBar/>
         <h3>Build your plan</h3>
         <p>Open a supplement in the library and switch on <b>In plan</b>. Then confirm its label here to see how much it contributes.</p>
-        <button class="green" onclick={close}>Back to library</button>
+        <button class="green" onclick={library ?? close}>Back to library</button>
       </div>
     {:else if tab === "Labels" || !chart.active.length}
       <div>
@@ -124,7 +126,7 @@
     {:else}
       <div class="titleLine">
         <div>
-          <h3>Daily targets</h3>
+          <h3>Daily coverage</h3>
           <small>{chart.active.length} confirmed {chart.active.length === 1 ? "label" : "labels"} · Food and intake logs excluded</small>
         </div>
         <select aria-label="Show nutrients" bind:value={filter}>
@@ -158,7 +160,7 @@
             {#if expanded === row.key}
               <div class="details">
                 <div class="sources">
-                  <strong>{row.key in targets ? "Personal target" : "FDA Daily Value"} · {amount(row.target,row.unit)}</strong>
+                  <strong>{macros?.[row.key] ? "Macro plan" : "FDA Daily Value"} · {amount(row.target,row.unit)}</strong>
                   {#each row.parts as p}
                     <div><i style:background={color(p.index)}></i><span>{p.product || p.name}</span><b>{amount(p.amount,row.unit)}</b></div>
                   {:else}
@@ -185,7 +187,7 @@
       {#if other.length}
         <button class="other" onclick={()=>open("Labels")}>No tracked amounts · {other.map(s=>s.displayName ?? s.name).join(", ")}</button>
       {/if}
-      <small><a href={dailyValues} target="_blank" rel="noreferrer">FDA Daily Values</a> are general label references. Set personal goals in Targets. A value above 100% alone doesn’t establish safety or risk.</small>
+      <small><a href={dailyValues} target="_blank" rel="noreferrer">FDA Daily Values</a> are general label references. Macro estimates use your Health Profile when complete. A value above 100% alone doesn’t establish safety or risk.</small>
     {/if}
   </div>
 </Modal>

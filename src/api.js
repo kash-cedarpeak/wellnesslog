@@ -105,7 +105,7 @@ export function planImport(db, old) {
   if (old.some((r) => r.kind === "profile" && r.body.plannedSupplements?.length))
     throw Error("Export your journal and clear your supplement selections before replacing this journal.");
   if (old.some((r) => r.kind === "profile" && r.body.nutrition))
-    throw Error("Export your journal and clear your nutrient labels and targets before replacing this journal.");
+    throw Error("Export your journal and clear your nutrient labels before replacing this journal.");
   if (old.some((r) => ["activity", "wellness", "checkin", "regimen"].includes(r.kind)))
     throw Error(
       "Import requires an empty journal to protect existing entries.",

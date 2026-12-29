@@ -4,7 +4,12 @@ package main
 // creates regimen entries, scheduled doses or intake events.
 func validNutrition(raw any) bool {
 	profile, ok := raw.(obj)
-	if !ok || len(profile) != 2 || !validAmounts(profile["targets"]) {
+	if !ok {
+		return false
+	}
+	// Accept legacy drafts with manual targets on import.
+	legacy, hasTargets := profile["targets"]
+	if (hasTargets && (len(profile) != 2 || !validAmounts(legacy))) || (!hasTargets && len(profile) != 1) {
 		return false
 	}
 	labels, ok := profile["labels"].([]any)
@@ -37,7 +42,7 @@ func validAmounts(raw any) bool {
 	}
 	for key, amount := range amounts {
 		switch key {
-		case "protein", "calcium", "magnesium", "zinc", "vitaminD", "vitaminC", "vitaminB12",
+		case "carbs", "fat", "calories", "protein", "calcium", "magnesium", "zinc", "vitaminD", "vitaminC", "vitaminB12",
 			"iron", "fiber", "potassium", "vitaminA", "vitaminE", "vitaminK", "thiamin",
 			"riboflavin", "niacin", "pantothenic", "vitaminB6", "biotin", "folate",
 			"selenium", "copper", "phosphorus", "iodine", "manganese", "chromium", "molybdenum", "choline":

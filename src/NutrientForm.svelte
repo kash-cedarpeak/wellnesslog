@@ -1,18 +1,17 @@
 <script>
   import { untrack } from "svelte";
-  import { dailyValues, nutrients, presets, primary } from "./nutrition.js";
+  import { nutrients, presets, primary } from "./nutrition.js";
 
-  let { name, saved, targets, save, cancel, busy } = $props();
+  let { name, saved, save, cancel, busy } = $props();
   let template = $derived(presets[name]);
   let product = $state(untrack(() => saved?.product ?? ""));
   let units = $state(untrack(() => saved?.units ?? 1));
   let daily = $state(untrack(() => saved?.daily));
-  let amounts = $state(untrack(() => ({ ...(name ? saved?.nutrients : targets) })));
+  let amounts = $state(untrack(() => ({ ...saved?.nutrients })));
   let usingTemplate = $state(false);
-  let ordered = $derived(name ? nutrients.toSorted((a,b) =>
-    Number(b.key === primary[name]) - Number(a.key === primary[name])) : nutrients);
-  let selected = $derived(Object.fromEntries(Object.entries(amounts).filter(([k,n]) =>
-    n != null && (name || n !== nutrients.find(row => row.key === k).dv))));
+  let ordered = $derived(nutrients.toSorted((a,b) =>
+    Number(b.key === primary[name]) - Number(a.key === primary[name])));
+  let selected = $derived(Object.fromEntries(Object.entries(amounts).filter(([,n]) => n != null && n > 0)));
 
   function useTemplate() {
     product = template.product;
@@ -23,41 +22,35 @@
   }
   function submit(event) {
     event.preventDefault();
-    if (name) save({ name, product: product.trim(), units, daily, nutrients: selected });
-    else save(selected);
+    save({ name, product: product.trim(), units, daily, nutrients: selected });
   }
 </script>
 
 <form onsubmit={submit}>
-  {#if name}
-    <h3>{name}</h3>
-    {#if template}
-      <div class="example">
-        <div>
-          <a href={template.source} target="_blank" rel="noreferrer">{template.product}</a>
-          <small>{template.units} {template.unit} per serving · Check against your label</small>
-        </div>
-        <button type="button" class="outline" onclick={useTemplate} disabled={usingTemplate}>Use label</button>
+  <h3>{name}</h3>
+  {#if template}
+    <div class="example">
+      <div>
+        <a href={template.source} target="_blank" rel="noreferrer">{template.product}</a>
+        <small>{template.units} {template.unit} per serving · Check against your label</small>
       </div>
-    {/if}
-    <label>Product name (optional)<input maxlength="120" bind:value={product}/></label>
-    <div class="quantities">
-      <label>Units per serving<input type="number" min="0.0001" max="1000000" step="any" required bind:value={units}/></label>
-      <label>Units per day<input type="number" min="0.0001" max="1000000" step="any" required placeholder="Enter amount" bind:value={daily}/></label>
+      <button type="button" class="outline" onclick={useTemplate} disabled={usingTemplate}>Use label</button>
     </div>
-    <small>Use the same unit for both. For a 3-caplet serving and 1 caplet a day, enter 3 and 1.</small>
-    <h3>Amounts per serving</h3>
-    <small>Copy the nutrient amounts on the label. Leave unlisted nutrients blank. For vitamin D, 40 IU equals 1 mcg.</small>
-  {:else}
-    <h3>Daily targets</h3>
-    <p>Blank fields use the <a href={dailyValues} target="_blank" rel="noreferrer">FDA Daily Values</a> shown. Enter a personal goal to override a value.</p>
   {/if}
+  <label>Product name (optional)<input maxlength="120" bind:value={product}/></label>
+  <div class="quantities">
+    <label>Units per serving<input type="number" min="0.0001" max="1000000" step="any" required bind:value={units}/></label>
+    <label>Units per day<input type="number" min="0.0001" max="1000000" step="any" required placeholder="Enter amount" bind:value={daily}/></label>
+  </div>
+  <small>Use the same unit for both. For a 3-caplet serving and 1 caplet a day, enter 3 and 1.</small>
+  <h3>Amounts per serving</h3>
+  <small>Copy the nutrient amounts on the label. Leave unlisted nutrients blank. For vitamin D, 40 IU equals 1 mcg.</small>
   <div class="amounts">
     {#each ordered as n (n.key)}
       <label>{n.name}
         <span class="unit">
-          <input aria-label={n.name + " (" + n.unit + ")"} type="number" step="any" min="0.0001" max="1000000"
-            placeholder={name ? "—" : String(n.dv)} bind:value={amounts[n.key]}/>
+          <input aria-label={n.name + " (" + n.unit + ")"} type="number" step="any" min="0" max="1000000"
+            placeholder="—" bind:value={amounts[n.key]}/>
           <span>{n.unit}</span>
         </span>
       </label>
@@ -66,12 +59,10 @@
   <div class="saveFoot">
     {#if saved}
       <button type="button" disabled={busy} onclick={()=>save(null)}>Remove label</button>
-    {:else if !name}
-      <button type="button" disabled={busy} onclick={()=>amounts={}}>Reset defaults</button>
     {/if}
     <button type="button" disabled={busy} onclick={cancel}>Cancel</button>
-    <button type="submit" class="green" disabled={busy || (name && !Object.keys(selected).length)}>
-      {name ? "Save label" : "Save targets"}
+    <button type="submit" class="green" disabled={busy || !Object.keys(selected).length}>
+      Save label
     </button>
   </div>
 </form>

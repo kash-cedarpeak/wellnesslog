@@ -856,6 +856,7 @@ test("Upon Waking matches older Morning checkoffs and does not invent a regimen 
 });
 
 import { coverage, presets, validNutrition } from "./nutrition.js";
+import { macroPlan, withMeasurements, measurements, levels } from "./macros.js";
 
 function perDay(name, daily) {
   const { product, units, nutrients } = presets[name];
@@ -868,10 +869,16 @@ test("coverage includes only confirmed In Plan amounts, independent of scheduled
   const names = [whey.name, combo.name, "Creatine monohydrate", "Vitamin C"];
   const entries = supplementPlan(undefined, names);
   const value = {labels:[whey, combo, perDay("Vitamin D-3", 1)], targets:{protein:100}};
-  const {rows,active} = coverage(entries, value);
+  const macros = macroPlan({birthYear:"1986", sex:"Female", activityLevel:"Low active",
+    heightCm:"167.64", weightKg:"68.038855"}, "2026-01-12");
+  const {rows,active} = coverage(entries, value, macros);
   const get = k => rows.find(r=>r.key===k);
   assert.deepEqual(active,[whey,combo]);
-  assert.equal(get("protein").left,75);
+  assert.equal(get("protein").left,86);
+  assert.equal(get("calories").left,2118);
+  assert.equal(get("carbs").left,278);
+  assert.equal(get("fat").left,73.5);
+  assert.equal(coverage(entries, value).rows[0].target,50); // Old overrides are ignored.
   assert.equal(get("calcium").total,370+1000/3);
   assert.equal(get("magnesium").total,115+400/3);
   assert.equal(get("zinc").over,4+25/3-11);
@@ -889,7 +896,7 @@ test("coverage includes only confirmed In Plan amounts, independent of scheduled
 
 test("nutrition survives a full backup and invalid doses and duplicate labels are rejected", () => {
   const labels = Object.keys(presets).map(name=>perDay(name, 1));
-  const nutrition = {labels,targets:{protein:88}};
+  const nutrition = {labels};
   const db = {...starter(dateKey()), nutrition};
   const rows = planImport(db,[]);
   assert.deepEqual(unpack(rows).nutrition,nutrition);
@@ -900,4 +907,33 @@ test("nutrition survives a full backup and invalid doses and duplicate labels ar
     assert.equal(validNutrition(bad),false);
     assert.equal(validDb({...db,nutrition:bad}),false);
   }
+});
+
+test("adult maintenance equations use age, activity, sex, height and weight", () => {
+  const today = "2026-06-01";
+  const profile = {heightCm:"170",weightKg:"70",birthYear:"1986",sex:"Female",activityLevel:"Inactive",labs:[]};
+  for (const [sex,expected] of [
+    ["Male",[2412,2605,2794,3040]],["Female",[2097,2267,2405,2653]],
+  ]) {
+    assert.deepEqual(levels.map(activityLevel=>macroPlan({...profile,sex,activityLevel},today).calories),expected);
+  }
+  for (const key of ["sex","heightCm","weightKg","birthYear","activityLevel"]) {
+    assert.equal(macroPlan({...profile,[key]:undefined},today),null);
+  }
+  for (const [field,v] of [["weightKg","-80"],["heightCm","5 ft"],["activityLevel","unknown"],["sex",""]]) {
+    assert.throws(()=>checkHealth({...profile,[field]:v}));
+  }
+  assert.equal(macroPlan({...profile,birthYear:"2008"},today),null);
+  assert.ok(macroPlan({...profile,birthYear:"2007"},today));
+  assert.deepEqual(mergeHealth(emptyHealth(),{format:"WellnessLog.health.v1",health:profile}),profile);
+  assert.throws(()=>mergeHealth(profile,{format:"WellnessLog.health.v1",health:{...profile,heightCm:"172"}}),/Height/);
+});
+
+test("metric and imperial measurements round-trip without changing estimates", () => {
+  const h=withMeasurements({sex:"Female",birthYear:"1986",activityLevel:"Low active"},{feet:5,inches:6,weight:150},false);
+  assert.equal(h.heightCm,"167.64");
+  assert.equal(h.weightKg,"68.038855");
+  for(const metric of [true,false]) assert.deepEqual(withMeasurements(h, measurements(h,metric),metric),h);
+  assert.deepEqual(macroPlan(h,"2026-06-30"),{calories:2228,protein:111,carbs:278,fat:74});
+  assert.equal(macroPlan({...h,weightKg:"80"},"2026-06-30").protein,119);
 });

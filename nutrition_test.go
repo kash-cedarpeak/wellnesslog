@@ -29,3 +29,17 @@ func TestNutrientCoverageProfile(t *testing.T) {
 		label[field] = old
 	}
 }
+
+func TestMacroProfile(t *testing.T) {
+	profile := healthFixture()
+	profile["health"] = obj{"labs": []any{}, "sex": "Female", "birthYear": "1986", "activityLevel": "Low active", "heightCm": "167.64", "weightKg": "68.038855"}
+	profile["nutrition"] = obj{"labels": []any{obj{"name": "Whey protein", "product": "", "daily": 1.0, "units": 1.0, "nutrients": obj{"calories": 110.0, "fat": 0.5, "protein": 25.0, "carbs": 1.0}}}}
+	if _, _, err := summary("profile", "me", profile); err != nil {
+		t.Fatal(err)
+	}
+	for key, invalid := range (obj{"heightCm": "0", "weightKg": "-70", "sex": "", "activityLevel": "unset", "calories": 2200.0}) {
+		if validHealth(obj{"labs": []any{}, key: invalid}) {
+			t.Errorf("accepted invalid %s", key)
+		}
+	}
+}

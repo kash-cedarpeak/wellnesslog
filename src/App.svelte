@@ -938,7 +938,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       </div>{/if}
     {#if loading}<p>Loading…</p>
     {:else if page === healthPage}
-      <HealthProfile health={profile.health} {today} persist={saveHealth} />
+      <HealthProfile health={profile.health} {today} unit={profile.unit} persist={saveHealth} openCoverage={()=>coverageOpen=true} />
     {:else if page === ouraPage && ouraEnabled}
       <OuraIntegration link={ouraLink} reload={loadOura} removed={removeOura}
         connect={() => connectOura(true, true)} busy={ouraBusy} message={ouraMessage}
@@ -1417,7 +1417,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if demo}<footer>Demo · Changes reset on reload</footer>{/if}
   </main>
   {#if coverageOpen}
-    <NutrientCoverage entries={supplements} value={profile.nutrition}
+    <NutrientCoverage entries={supplements} value={profile.nutrition} {today}
+      health={profile.health} unit={profile.unit} {saveHealth} library={()=>{coverageOpen=false;go(9)}}
       persist={value=>saveProfileField("nutrition", value)} close={()=>coverageOpen=false}/>
   {/if}
   {#if historyOpen}
