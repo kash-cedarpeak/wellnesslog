@@ -34,12 +34,14 @@ export const macroRanges = [
   { key: "fat", name: "Fat", min: 20, max: 35, color: "var(--macro-fat, #50cbbb)" },
 ];
 export const reductionStep = 25;
+export const minimumPlan = 1000;
 
 export function validMacroSettings(value) {
   return !!value && typeof value === "object" && !Array.isArray(value) &&
     Object.keys(value).length === 4 &&
-    Number.isInteger(value.reduction) && value.reduction >= 0 && value.reduction <= 500 &&
-    value.reduction % reductionStep === 0 &&
+    // Allow exact daily targets. This storage bound covers every supported
+    // height/weight combination. The actual ceiling depends on maintenance.
+    Number.isInteger(value.reduction) && value.reduction >= 0 && value.reduction <= 20000 &&
     macroRanges.every(({key, min, max}) =>
       Number.isInteger(value[key]) && value[key] >= min && value[key] <= max) &&
     value.protein + value.carbs + value.fat === 100;
@@ -71,7 +73,7 @@ export function planDetails(health, today) {
   if (kcal <= 0) return null;
   const maintenance = Math.round(kcal);
   // The editor never lowers a goal below the NIDDK Body Weight Planner floor.
-  const maxReduction = Math.min(500, Math.max(0, Math.floor((maintenance - 1000) / reductionStep) * reductionStep));
+  const maxReduction = Math.max(0, maintenance - minimumPlan);
   const settings = health.macroSettings;
   const split = settings
     ? { protein: settings.protein, carbs: settings.carbs, fat: settings.fat }

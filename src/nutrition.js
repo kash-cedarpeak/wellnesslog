@@ -53,52 +53,6 @@ export function dailyValueGroups(rows) {
   return dvGroups.map(([title, keys]) => ({title, items: keys.map(key => byKey.get(key))}));
 }
 
-// Optional label templates. Only a user's saved quantities contribute to coverage.
-export const presets = {
-  "Whey protein": {
-    product: "Isopure Zero Carb · Simply Vanilla", units: 1, unit: "scoop (30.5 g)",
-    source: "https://www.directionsforme.org/product/463618",
-    nutrients: {
-      protein: 25, fat: 0.5, calories: 110, calcium: 370, magnesium: 115, zinc: 4, potassium: 100,
-      vitaminA: 370, vitaminC: 15, vitaminE: 5, vitaminK: 20, thiamin: 0.37,
-      riboflavin: 0.43, niacin: 5, vitaminB6: 0.5, folate: 165, vitaminB12: 2.43,
-      biotin: 75, pantothenic: 2.5, phosphorus: 280, iodine: 37, selenium: 17,
-      copper: 0.54, manganese: 0.5, chromium: 30, molybdenum: 18,
-    },
-  },
-  "Calcium magnesium zinc": {
-    product: "Nature’s Bounty · Calcium Magnesium Zinc with D3", units: 3, unit: "caplets",
-    source: "https://naturesbounty.com/products/calcium-magnesium-zinc-100-coated-tablets/1000",
-    nutrients: { calcium: 1000, magnesium: 400, zinc: 25, vitaminD: 15 },
-  },
-  "Vitamin B complex": {
-    product: "Nature Made · Super B Complex", units: 1, unit: "tablet",
-    source: "https://www.naturemade.com/products/super-b-complex-tablets",
-    nutrients: { vitaminC: 150, thiamin: 100, riboflavin: 20, niacin: 25, vitaminB6: 2, folate: 665,
-      vitaminB12: 15, biotin: 30, pantothenic: 5.5, calcium: 35 },
-  },
-  "Vitamin D-3": {
-    product: "Nature Made · D3 2,000 IU", units: 1, unit: "softgel",
-    source: "https://www.naturemade.com/products/vitamin-d3-50-mcg-2000-iu-softgels",
-    nutrients: { vitaminD: 50 },
-  },
-  "Vitamin C": {
-    product: "Nature Made · Extra Strength C", units: 1, unit: "tablet",
-    source: "https://www.naturemade.com/products/vitamin-c-1000-mg-tablets",
-    nutrients: { vitaminC: 1000 },
-  },
-  "Vitamin E": {
-    product: "Nature Made · Vitamin E 400 IU", units: 1, unit: "softgel",
-    source: "https://www.naturemade.com/products/nature-made-vitamin-e-180-mg-400-iu-dl-alpha-softgels",
-    nutrients: { vitaminE: 180 },
-  },
-  "Magnesium glycinate": {
-    product: "Nature Made · Magnesium glycinate", units: 2, unit: "capsules",
-    source: "https://www.naturemade.com/blogs/knowledge-hub/the-serving-size-for-the-magnesium-glycinate-200-mg-capsules-says-two-capsules-how-much-magnesium-is-in-each-capsule",
-    nutrients: { magnesium: 200 },
-  },
-};
-
 export const primary = {
   "Whey protein": "protein", "Calcium magnesium zinc": "calcium", "Vitamin B complex": "vitaminB6",
   "Magnesium glycinate": "magnesium", "Vitamin D-3": "vitaminD", "Vitamin C": "vitaminC",
@@ -110,6 +64,20 @@ const record = v => !!v && typeof v === "object" && !Array.isArray(v);
 const quantity = v => Number.isFinite(v) && v >= 0.0001 && v <= 1000000;
 const amounts = v => record(v) && Object.entries(v).every(([key, n]) => keys.has(key) && quantity(n));
 const text = v => typeof v === "string" && v.trim() === v && !v.includes("\0") && [...v].length <= 120;
+export const ingredientUnits = ["g", "mg", "mcg", "IU", "FU"];
+
+function validDetails(label) {
+  const count = Object.keys(label.nutrients).length;
+  if (Object.keys(label).length === 5) return count > 0;
+  return Object.keys(label).length === 7 && text(label.unit) && !!label.unit && [...label.unit].length <= 32 &&
+    Array.isArray(label.ingredients) && label.ingredients.length <= 20 && count + label.ingredients.length > 0 &&
+    label.ingredients.every(i=>record(i) && Object.keys(i).length === 3 &&
+      text(i.name) && !!i.name && quantity(i.amount) && ingredientUnits.includes(i.unit));
+}
+
+export function dailyIngredients(label) {
+  return (label.ingredients ?? []).map(i=>({...i, amount:i.amount * label.daily / label.units}));
+}
 
 export function validNutrition(value) {
   // Older drafts may carry manual targets. Never use them in the chart.
@@ -118,9 +86,9 @@ export function validNutrition(value) {
       !Array.isArray(value.labels) || value.labels.length > 500) return false;
   const seen = new Set();
   for (const label of value.labels) {
-    if (!record(label) || Object.keys(label).length !== 5 || !text(label.name) || !label.name ||
+    if (!record(label) || !text(label.name) || !label.name ||
         seen.has(label.name) || !text(label.product) || !quantity(label.units) || !quantity(label.daily) ||
-        !amounts(label.nutrients) || !Object.keys(label.nutrients).length) return false;
+        !amounts(label.nutrients) || !validDetails(label)) return false;
     seen.add(label.name);
   }
   return true;

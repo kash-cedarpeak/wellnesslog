@@ -20,7 +20,7 @@ test("the editor previews, cancels and resets without changing stored measuremen
   await change("Protein",35);
   await change("Protein",25);
   await change("Calorie reduction",250);
-  expect(screen.getByText("1,978")).toBeTruthy();
+  expect(screen.getByDisplayValue("1978")).toBeTruthy();
   await user.click(button("Cancel"));
   expect(persist).not.toHaveBeenCalled();
   await user.click(button("Edit plan"));
@@ -41,4 +41,25 @@ test("the editor previews, cancels and resets without changing stored measuremen
   await user.click(button("Save plan"));
   expect(persist.mock.lastCall[0]).toEqual(health);
   expect(health.macroSettings).toBeUndefined();
+});
+
+test("the slider reaches the plan floor and allows exact whole-calorie targets",async()=>{
+  const user=userEvent.setup(), persist=vi.fn();
+  render(MacroPlan,{health,today:"2026-06-01",persist});
+  await user.click(button("Edit plan"));
+  const cut=screen.getByRole("slider",{name:"Calorie reduction"});
+  const goal=screen.getByLabelText("Daily target");
+  expect(cut.max).toBe("1228");
+  await change("Calorie reduction",1000);
+  expect(goal.value).toBe("1228");
+  await change("Calorie reduction",1228);
+  expect(goal.value).toBe("1000");
+  await user.clear(goal);
+  await user.type(goal,"999");
+  expect(button("Save plan").disabled).toBe(true);
+  await user.clear(goal);
+  await user.type(goal,"1101");
+  expect(cut.value).toBe("1127");
+  await user.click(button("Save plan"));
+  expect(persist.mock.lastCall[0].macroSettings.reduction).toBe(1127);
 });

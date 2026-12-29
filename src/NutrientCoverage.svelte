@@ -7,7 +7,7 @@
   import { onMount, untrack } from "svelte";
   import FoodEntry from "./FoodEntry.svelte";
   import NutrientForm from "./NutrientForm.svelte";
-  import { coverage, dailyValueGroups, dailyValues, primary, validNutrition, validFoodLog } from "./nutrition.js";
+  import { coverage, dailyIngredients, dailyValueGroups, dailyValues, primary, validNutrition, validFoodLog } from "./nutrition.js";
 
   let { entries, value, persist, close, health, today, unit, saveHealth, library, foodJournal } = $props();
   let tab = $state("Coverage");
@@ -27,6 +27,8 @@
   let readError = $state(""), writeError = $state("");
   let foods = $derived(dayLog?.body.items ?? []);
   let chart = $derived(coverage(plan, value, macros, foods));
+  let actives = $derived(chart.active.filter(label=>label.ingredients?.length));
+  let showAllIngredients = $state(false);
   let selectedNutrient = $derived(foodDraft?.key && chart.rows.find(row=>row.key===foodDraft.key));
   const foodColor = "#50cbbb";
 
@@ -236,7 +238,7 @@
       {#if other.length}
         <div>
           <h3>Other supplements</h3>
-          <p>These ingredients have no matching daily target here. Add a label only if it lists tracked nutrients.</p>
+          <p>Track daily amounts even when an ingredient has no Daily Value.</p>
         </div>
         {#each other as s (s.name)}
           <button class="product" onclick={()=>open("Labels", s.name)}><b>{s.displayName ?? s.name}</b><span>Add label</span></button>
@@ -261,9 +263,33 @@
       {#if missing.length}
         <button class="notice" onclick={()=>open("Labels")}>{missing.length} {missing.length === 1 ? "product needs a label" : "products need labels"} · Review</button>
       {/if}
+      {#if actives.length}
+        <section class="actives" aria-label="Other active ingredients">
+          <h3>Other active ingredients</h3>
+          <small>Planned per day · No Daily Value assigned</small>
+          {#each showAllIngredients ? actives : actives.slice(0,3) as label (label.name)}
+            <button class="product" onclick={()=>open("Labels",label.name)}>
+              <span>
+                <small>{label.product || label.name}</small>
+                {#each dailyIngredients(label) as item}
+                  <span class="ingredient"><span>{item.name}</span><b>{amount(item.amount,item.unit)}</b></span>
+                {/each}
+              </span>
+              <ChevronRight size={16} aria-hidden="true"/>
+            </button>
+          {/each}
+          {#if actives.length>3}
+            <button aria-expanded={showAllIngredients} onclick={()=>showAllIngredients=!showAllIngredients}>
+              {showAllIngredients ? "Show fewer products" : "Show all " + actives.length + " products"}
+            </button>
+          {/if}
+        </section>
+      {/if}
       <div class="legend">
         {#each chart.active as l, i}
-          <button onclick={()=>open("Labels",l.name)}><i style:background={color(i)}></i>{l.name}</button>
+          {#if Object.keys(l.nutrients).length}
+            <button onclick={()=>open("Labels",l.name)}><i style:background={color(i)}></i>{l.name}</button>
+          {/if}
         {/each}
         {#if foods.length}<button onclick={()=>open("Food")}><i style:background={foodColor}></i>Logged food</button>{/if}
         <span><i class="stripe"></i>Left to target</span>
@@ -305,6 +331,10 @@
 {/if}
 
 <style>
+  .actives {display:grid; gap:6px}
+  .actives .product>span {flex:1; min-width:0; overflow-wrap:anywhere}
+  .ingredient {display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-top:4px}
+  .ingredient b {color:var(--accent); white-space:nowrap}
   :global(.sparkModal:has(.coverage)) {width:min(840px,96vw)}
   :global(.sparkModal:has(.coverage) .modalTop) {flex-wrap:nowrap}
   .coverage {display:flex; flex-direction:column; gap:14px; min-width:0; font-variant-numeric:tabular-nums}
@@ -345,7 +375,7 @@
   select {width:auto; font-size:.88rem; padding:9px 12px}
   .product {text-align:left; flex-wrap:nowrap; padding:14px; background:var(--bg); border:1px solid var(--edge); overflow-wrap:anywhere}
   .product:hover,.barRow:hover {background:var(--hover)}
-  .product span:last-child {color:var(--accent); flex:none}
+  .product > span:last-child {color:var(--accent); flex:none}
   .product small {margin-top:4px}
   a {color:inherit; text-underline-offset:3px}
   .notice,.other {color:var(--sub); min-height:34px; padding:7px; font-size:.84rem; text-align:left; background:var(--bg)}
