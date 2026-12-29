@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+// Model a separate client per scenario so reloads in earlier tests cannot
+// exhaust the next browser's request budget on the shared loopback server.
+let nextClient = 1;
 test.beforeEach(async ({ page, baseURL }) => {
+  await page.setExtraHTTPHeaders({ "X-Real-IP": `192.0.2.${nextClient++}` });
   await page.route("**/*", (route) =>
     new URL(route.request().url()).origin === baseURL
       ? route.continue()
@@ -286,4 +290,85 @@ test("Apps separates exercise browsing from tennis videos and planning", async (
   await expect(modal.locator(".exerciseLog")).toHaveCount(2);
   await expect(modal.getByLabel("Complete Serve Practice")).toBeVisible();
   await expect(modal.getByLabel("Complete Volley Practice")).toBeVisible();
+});
+
+test("check-ins survive reload without changing activity totals", async ({page}) => {
+  await page.setViewportSize({width:375,height:820});
+  await page.goto("/");
+  const sleep=page.locator(".bucket7");
+  const report=page.getByRole("button",{name:/Daily wellness report/});
+  const progress=report.locator(".summaryStats");
+  const count=await progress.textContent();
+  const button=name=>sleep.getByRole("button",{name,exact:true});
+  if(await button("Morning check-in").isVisible())await button("Morning check-in").click();
+  await button("Rested").press("Enter");
+  await expect(button("Morning · Rested")).toBeVisible();
+  await page.locator(".dateRail button:not(.currentDay)").first().click();
+  await expect(button("Morning · Rested")).toHaveCount(0);
+  await page.locator(".dateRail button.currentDay").click();
+  await expect(button("Morning · Rested")).toBeVisible();
+  await page.reload();
+  await expect(button("Morning · Rested")).toBeVisible();
+  expect(await progress.textContent()).toBe(count);
+  const preview=report.locator(".previewText");
+  await expect(preview).toContainText("felt rested");
+  await preview.click();
+  const dialog=page.getByRole("dialog",{name:"Daily wellness report"});
+  await expect(dialog.locator(".fullBrief")).toHaveText(await preview.textContent());
+  await expect(dialog).toContainText("Morning · Rested");
+  await dialog.locator("summary").filter({hasText:"Streaks"}).click();
+  await expect(dialog.locator(".streaks .line")).toHaveCount(8);
+  await page.keyboard.press("Escape");
+  await button("Morning · Rested").click();
+  await button("Clear answer").click();
+  await expect(button("Morning · Rested")).toHaveCount(0);
+  await page.reload();
+  await expect(sleep).toBeVisible();
+  await expect(button("Morning · Rested")).toHaveCount(0);
+  if(await button("Morning check-in").isVisible())await button("Morning check-in").click();
+  await button("Okay").click();
+  await expect(button("Morning · Okay")).toBeVisible();
+});
+
+test("supplement history preserves a checkoff and a skipped repeat through a schedule edit", async ({page}) => {
+  const button = name => page.getByRole("button",{name,exact:true});
+  const openPlan=async()=>{
+    await button("Plan Supplements").click();
+    await page.getByRole("button",{name:/^Daily supplements/}).click();
+  };
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await openPlan();
+  for (let i=1;i<=2;i++){
+    await button("Add supplement").click();
+    await page.getByRole("combobox",{name:"Item "+i}).fill("Vitamin C");
+    await page.getByLabel("Amount "+i,{exact:true}).fill(i+" tablets");
+  }
+  await button("Save schedule").click();
+  await page.getByTitle(/^Open Morning/).click();
+  await page.getByRole("checkbox",{name:"Taken Vitamin C"}).first().check();
+  await expect(page.getByRole("checkbox",{name:"Taken Vitamin C"}).first()).toBeEnabled();
+  await button("Skip Vitamin C").last().click();
+  await expect(button("Undo skip Vitamin C")).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await openPlan();
+  await page.getByLabel("Amount 1",{exact:true}).fill("new amount");
+  await button("Save schedule").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await page.getByTitle(/^Open Morning/).click();
+  await expect(page.getByRole("checkbox",{name:"Taken Vitamin C"}).first()).toBeChecked();
+  await expect(button("Undo skip Vitamin C")).toBeVisible();
+  await button("Vitamin C").first().click();
+  await expect(page.getByText("What the studies looked at")).toBeVisible();
+  await button("View intake and regimen changes").click();
+  const history=page.getByRole("dialog",{name:"Supplement history"});
+  await expect(history.getByRole("article")).toHaveCount(2);
+  await expect(history.getByText("1 tablets",{exact:true})).toBeVisible();
+  await history.getByRole("button",{name:"Regimen changes"}).click();
+  await expect(history.getByText(/1 tablets.*→.*new amount/)).toBeVisible();
+  for(const width of [390,768,1360]){
+    await page.setViewportSize({width,height:844});
+    expect(await history.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  }
 });

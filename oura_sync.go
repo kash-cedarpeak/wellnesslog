@@ -302,14 +302,16 @@ func (p *ouraPilot) syncAPI(w http.ResponseWriter, r *http.Request, session stri
 			return
 		}
 		var raw json.RawMessage
+		metrics := r.URL.Query().Get("metrics")
 		err := s.db.QueryRow(ctx, `SELECT json_build_object('connected',c.credentials IS NOT NULL,'retained',c.credentials IS NULL AND NOT c.erasing,
    'erasing',c.erasing,'protected',c.recovery_id IS NOT NULL AND NOT c.erasing,'synced',c.synced,'problem',c.problem,
    'expanded',c.expanded,'scopes',c.scopes,'coverage',c.coverage,
    'metrics',CASE WHEN $4 THEN coalesce((SELECT json_agg(json_build_object('day',day,'scope',scope,'collection',collection,'samples',samples) ORDER BY day, collection)
-   FROM oura_metrics WHERE account=c.account AND day BETWEEN $2 AND $3),'[]') END,
+   FROM oura_metrics WHERE account=c.account AND day BETWEEN $2 AND $3
+   AND (NOT $5 OR collection='daily_stress')),'[]') END,
    'days',coalesce((SELECT json_agg(json_build_object('day',day,'source',source,'periods',periods,'score',score) ORDER BY day DESC)
    FROM oura_sleep WHERE account=c.account AND day BETWEEN $2 AND $3),'[]'))
-   FROM oura_connections c WHERE c.account=$1`, p.account, from, to, r.URL.Query().Get("metrics") == "1").Scan(&raw)
+   FROM oura_connections c WHERE c.account=$1`, p.account, from, to, metrics == "1" || metrics == "baseline", metrics == "baseline").Scan(&raw)
 		if errors.Is(err, pgx.ErrNoRows) {
 			reply(w, obj{"connected": false})
 			return

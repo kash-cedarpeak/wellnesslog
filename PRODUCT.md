@@ -75,6 +75,14 @@ Templates are grouped by activity. Each section shows up to five cards per row a
 
 The daily supplement schedule starts paused. Open **Templates → Supplements → Schedule**, choose a start date and add items only to the windows you use. Each window shows the pill total when every amount includes an explicit count such as `2 capsules`. Otherwise it shows the number of items. Saving or pausing the schedule changes unedited occurrences. A checkoff saves a dated copy. Editing the schedule later leaves that copy intact.
 
+### Supplement history and research
+
+Open **Supplements → + → Supplement history** or use **Apps → Supplement library**. Choose a product to see its own history, or search the full history for a custom item. **Intake** lists dated entries through today. Check an item to record it as taken, or choose **Skip** to record an explicit skip. Select **Skipped** again to undo it. Unchecked entries without an explicit skip stay unlogged. A scheduled time is not a verified time of ingestion. Each repeated intake keeps its own status.
+
+**Regimen changes** compares saved daily schedules, including additions, removals, recorded amounts, timing, date ranges, pauses and resumptions. The earliest available plan is a baseline. Older changes may be unavailable. Past checkoffs keep the names and amounts recorded that day. Changing the schedule cannot establish past intake.
+
+The library summarizes the research question and limitations beside each entry’s references. When a journal entry, sleep record or check-in offers relevant context, the guide suggests what to observe and other factors to consider. Four weeks is a suggested time to review records, not a minimum duration or proof a supplement worked. No model or external service receives this history.
+
 ## A week in practice
 
 **Sunday · Plan ahead.** Schedule Upper Body at home, a Pilates class and a recovery session. Create a supplement list with the names and amounts you already use. Reuse the list for the coming week. Each occurrence has its own checkboxes.

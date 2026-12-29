@@ -59,6 +59,8 @@ For a persistent personal log, the root project bundles a Svelte interface into 
 
 Self-hosted installations need neither Resend nor Google Secret Manager. Use a local credentials file or the optional [OpenBao bundle](docs/openbao.md) with your own server or a loopback-only companion. Google OAuth still provides sign-in.
 
+Use [daily insights](docs/local-insights.md) to compare sleep and daytime stress with your recent history, follow eight streaks and check in under Sleep and Journal. Comparisons run in the browser and need no AI key.
+
 The optional [Oura integration](docs/oura.md) supports opt-in sync across eight permissions for one account. Manage access under **Apps → Oura Integration**. Without a sync key, only the one-time preview is available. Both are disabled by default.
 
 Server backups include encrypted Oura history separately from the journal. [Configure independent recovery keys](docs/oura.md#recover-oura-history) to survive a host loss. Disconnecting can keep history. Permanent deletion retires its key across snapshots.

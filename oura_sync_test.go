@@ -322,6 +322,10 @@ func TestOuraSleepSync(t *testing.T) {
 		}
 	}
 	validate(11, "ok")
+	baseline := api("GET", read+"&metrics=baseline", 200)
+	if !strings.Contains(baseline, "stress_high") || strings.Contains(baseline, "tag_walking") || strings.Contains(baseline, "bpm") {
+		t.Fatal("baseline must exclude unrelated metrics")
+	}
 	for _, tc := range []struct {
 		mode, want, status string
 		n                  int

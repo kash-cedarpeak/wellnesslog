@@ -1234,8 +1234,12 @@ function ingredient(name) {
   return label;
 }
 
+export function libraryEntry(name) {
+  return typeof name === "string" ? byName.get(ingredient(name)) : undefined;
+}
+
 export function matchesSupplement(supplement, name) {
-  return byName.get(ingredient(name))?.name === supplement.name;
+  return libraryEntry(name)?.name === supplement.name;
 }
 
 // Count each check-off once, even when a serving contains several pills.

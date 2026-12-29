@@ -20,6 +20,8 @@
   import { duration as ouraDuration, sleepDay, beginOura, finishOura } from "./oura.js"
   import OuraNight from "./OuraNight.svelte"
   import DailyReport from "./DailyReport.svelte"
+  import CheckIn from "./CheckIn.svelte"
+  import { answer, weeklyGoals } from "./checkIn.js"
   import { reportRange } from "./dayReport.js"
   import { sleepDuration } from "./sleep.js"
   import RecoveryList from "./RecoveryList.svelte"
@@ -41,6 +43,11 @@
   import CopyDay from "./CopyDay.svelte"
   import TemplateLane from "./TemplateLane.svelte"
   import Daily from "./Daily.svelte"
+  import SupplementHistory from "./SupplementHistory.svelte"
+  import StudyGuide from "./StudyGuide.svelte"
+  import {studyGuide} from "./evidence.js"
+  import {changeIntake, intakeState} from "./regimen.js"
+  let historyOpen = false
   import { homeOrder, restCategories, toggleCategoryRest, clearWorkoutRest } from "./categories.js"
   import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,sleepCategory,journalOption,journalLog,templateLanes} from "./six"
   const order=[0,4,1,recoveryCategory,5,sleepCategory,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf,BedDouble]
@@ -204,7 +211,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   intro.push("Keep your medical history and lab results together.");
   let picks={}
   const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||b.title||b.type)
-  function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
+  function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,studyGuide(s.name)?.outcome,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
   let detail=null, scope="All items", opened="",tab=-1,logRows=[]
   const tabs=["Workouts","Wellness Activities","Journal Entries","Supplement Intake"]
   $: records=logRows.filter(r=>r.body.date===day&&intakeMatches(r.body,query))
@@ -254,15 +261,12 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         },
       ]);
   }
-  function checkWell(row, index) {
+  function checkWell(row, index, state) {
     let body = structuredClone(row.body);
     if (index != null) {
-      body.items[index].done = !body.items[index].done;
-      body.status = body.items.every((i) => i.done) ? "done" : "planned";
+      body = changeIntake(body, index, state);
     } else {
       body.status = finished(row) ? "planned" : "done";
-      if (body.items)
-        body.items.forEach((i) => (i.done = body.status === "done"));
     }
     submit([{ ...key(row), body }]);
   }
@@ -277,6 +281,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     }
     go(0, d);
   }
+  let evening = new Date().getHours() >= 17, checkIns = new Map();
+  $: checkIn = checkIns.get(day);
   let today = dateKey(),
     day = today,
     page = demo ? ({"#templates": 3, "#supplements": 9}[location.hash] ?? 0) : 0,
@@ -435,6 +441,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       if (!document.hidden && (ouraLink?.connected || ouraLink?.retained || ouraLink?.erasing)) loadOura();
     }, 5 * 60 * 1000);
     const timer = setInterval(() => {
+      evening = new Date().getHours() >= 17;
       const nextDate = dateKey();
       if (today !== nextDate) {
         const rollover =
@@ -518,6 +525,25 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     writing = false;
     return ok;
   }
+  async function recordAnswer(field, choice) {
+    if (busy || loading) throw Error("Please try again.");
+    const date = day;
+    const update = answer(date,checkIn,field,choice);
+    busy = true;
+    try {
+      const [result] = await save([update]);
+      checkIns = new Map(checkIns).set(date, {...update,version:result.version});
+    } catch (e) {
+      if (e.message.startsWith("Changed")) {
+        await refresh();
+        if (!error) error = "This check-in changed elsewhere. Review it and try again.";
+        return;
+      }
+      throw Error("Couldn’t confirm this check-in. Please try again.");
+    } finally {
+      busy = false;
+    }
+  }
   async function refresh() {
     let g = ++generation;
     if(!expanded) loading = true;
@@ -528,8 +554,11 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       if ([0, 1].includes(page)) {
         const days = dates(browsingWeek||day);
         tasks.push(
-          list("activity", { from: days[0], to: days[6] }).then((rows) => {
+          list("week", { from: days[0], to: days[6] }).then((weekRows) => {
             if (g !== generation) return;
+            const rows = weekRows.filter(r=>r.kind==="activity");
+            well = withSchedule(weekRows.filter(r=>r.kind==="wellness"), profile.daily, days[0], days[6]);
+            checkIns = new Map(weekRows.filter(r=>r.kind==="checkin").map(r=>[r.id,r]));
             sessions = rows;
             original = new Map(
               rows.map((r) => [r.id, structuredClone(r.body)]),
@@ -546,21 +575,14 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         tasks.push(request("stats?today=" + (dates(day)[6]<today?dates(day)[6]:today)).then((v) => {if(g===generation)stats=v}));
       if (page === 6)
         tasks.push(Promise.all(['activity','wellness'].map(kind=>entries(kind,{from:day,to:day}))).then(a=>{if(g===generation)logRows=a.flat().sort((x,y)=>(x.body.time||"99").localeCompare(y.body.time||"99"))}));
-      if ([0, 1, 4].includes(page))
-        tasks.push(
-          entries(
-            "wellness",
-            page < 2 ? { from: dates(browsingWeek||day)[0], to: dates(browsingWeek||day)[6] } : params,
-          ).then((v) => {
-            if (g === generation) well = v;
-          }),
-        );
+      if (page === 4)
+        tasks.push(entries("wellness", params).then(v => { if (g === generation) well = v; }));
       if (page === 7)
         tasks.push(
           list("changes").then((v) => (changes = v)),
           request("usage").then((v) => (usage = v)),
         );
-      if (page === 8) settings = { ...structuredClone(profile), name: displayName(profile) };
+      if (page === 8) settings = { habitGoals:{}, ...structuredClone(profile), name: displayName(profile) };
       await Promise.all(tasks);
     } catch (e) {
       error = e.message;
@@ -732,6 +754,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   async function preferences() {
     try {
       const updated = { ...settings, name: settings.name.trim() };
+      updated.habitGoals = Object.fromEntries(Object.entries(settings.habitGoals).filter(([,n])=>n!=null));
       if (!updated.name) throw Error("Enter a name.");
       if (updated.name !== displayName(profile)) updated.customName = true;
       else updated.name = profile.name;
@@ -950,7 +973,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
           <button title="Copy day" aria-label="Copy day" class="outline copyDay" on:click={()=>show="copy"}><Copy/></button>
         </div>
         {#if day <= today}
-          <DailyReport {day} entries={entriesToday} {finished}
+          <DailyReport {day} {today} {profile} checkIn={checkIn?.body} entries={entriesToday} {finished}
             link={ouraLink?.selectedDay === day || ouraLink?.failed ? ouraLink : null}
             open={()=>show="dailyReport"} active={show==="dailyReport"} {close}/>
         {/if}
@@ -1006,12 +1029,13 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {@const done=rr.filter(finished)}
     <small>{done.length} of {rr.length} complete · {done.reduce((m,r)=>m+r.body.minutes,0)} / {totalMin} min</small>
   {:else if c===3}
+    {@const skipped=rr.reduce((n,r)=>n+(r.body.items?.filter(i=>i.skipped).length||0),0)}
     {@const summary=supplementSummary(rr.flatMap(r=>r.body.items ?? [{name:r.body.text, done:finished(r)}]))}
     {#if summary.scheduled}
       <small class="intakeSummary">
         {summary.unique} unique {summary.unique===1?'supplement':'supplements'} <span class="divider">·</span>
         <span class="scheduled">{summary.scheduled} scheduled {summary.scheduled===1?'intake':'intakes'}</span>
-        <strong>{summary.taken} of {summary.scheduled} taken</strong>
+        <strong>{summary.taken} of {summary.scheduled} taken{#if skipped} · {skipped} skipped{/if}</strong>
       </small>
     {:else}
       <small>Nothing scheduled</small>
@@ -1044,6 +1068,15 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
      <button class="cardPlus" title={action} aria-label={action} on:click={()=>planInCard(c)}><Plus/></button>
    {/if}
   </div>
+  {#if day<=today && (c===sleepCategory || c===2)}
+    {@const slot = c===sleepCategory ? "morning" : "evening"}
+    {#if day===today || checkIn?.body?.[slot]}
+      {#key day}
+        <CheckIn {slot} value={checkIn?.body} onanswer={recordAnswer} disabled={busy}
+          current={day===today && (slot==="evening" ? evening : !evening)}/>
+      {/key}
+    {/if}
+  {/if}
  </section>
  {/each}
 </div>
@@ -1061,13 +1094,17 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
    <div class="checkList">
     {#each b.items as item,i}
      <div class="row" class:taken={item.done}>
-      <input type="checkbox" disabled={busy} aria-label={"Taken "+item.name} checked={item.done} on:change={()=>checkWell(row,i)}/>
+      <input type="checkbox" disabled={busy} aria-label={"Taken "+item.name} checked={item.done} on:change={()=>checkWell(row,i,item.done?"Unlogged":"Taken")}/>
       <button on:click={()=>{const found=supplements.find(x=>matchesSupplement(x,item.name));if(found)detail=found;else {wellness('Supplement',row);expanded=''}}}>{item.name}{item.flag?' *':''}</button>
       <small>{item.amount||'Unspecified'}</small>
+      {#if b.date<=today}
+        <button class="skipIntake" disabled={busy} aria-label={(item.skipped?"Undo skip ":"Skip ")+item.name}
+          aria-pressed={!!item.skipped} on:click={()=>checkWell(row,i,item.skipped?"Unlogged":"Skipped")}>{item.skipped?"Skipped":"Skip"}</button>
+      {/if}
      </div>
     {/each}
    </div>
-   <small>Check each item separately. Select its name for details. Times are examples. Check amounts against the product label.</small>
+   <small>Check taken items or mark a skip. An empty box alone means unlogged. Select a name for details. Check amounts against the product label.</small>
    {#if b.notes}<p>{b.notes}</p>{/if}
   {:else}<p class="entryCopy">{b.text}</p>{/if}
   <div class="row wrap">
@@ -1118,6 +1155,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         />
       {/each}
     {:else if page===9}
+      <button class="green" on:click={()=>historyOpen=true}>Supplement history</button>
       <div class="row filters"><input type="search" placeholder="Search supplements or functions" aria-label="Find supplement" bind:value={query}/>
       <select aria-label="Library filter" bind:value={scope}><option>All items</option><option>In plan</option><option>Potential additions</option></select></div>
       <div class="topicGrid" role="group" aria-label="Browse by function">
@@ -1184,7 +1222,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         </summary>
         <div class="feedDetail">
          {#if b.recovery}<RecoveryList rows={b.recovery} start={b.time}/>{/if}
-         {#each b.items||[] as i}<p>{i.done?'✓':'○'} {i.name} · {i.amount||'Amount unspecified'}</p>{/each}
+         {#each b.items||[] as i}<p>{intakeState(i)} · {i.name} · {i.amount||'Amount unspecified'}</p>{/each}
          {#each b.exercises||[] as ex}<p><b>{ex.name}</b> · {ex.sets.map(t=>(t.done?'✓ ':'○ ')+t.qty+' '+ex.mode+(t.weight?' × '+t.weight+' '+profile.unit:'')).join(' / ')}</p>{#if ex.note}<p>{ex.note}</p>{/if}{/each}
          {#if c===sleepCategory}
            <button class="outline" on:click={()=>logSleep(r)}><Pencil/>Edit sleep</button>
@@ -1327,6 +1365,18 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
             bind:value={settings.goal}
           />
         </label>
+        <details>
+          <summary>Personal streak goals</summary>
+          <p>Optional. Apply these targets to the past 12 weeks. Leave blank to track completed schedules and logged nights.</p>
+          {#each weeklyGoals as name}
+            <label>{name} sessions per week
+              <input type="number" min="1" max="28" placeholder="As scheduled" bind:value={settings.habitGoals[name]} />
+            </label>
+          {/each}
+          <label>Sleep hours per night
+            <input type="number" min="1" max="24" step="0.25" placeholder="Sleep logged" bind:value={settings.habitGoals.sleepHours} />
+          </label>
+        </details>
         <label>
           Weight unit<select bind:value={settings.unit}>
             <option>lb</option><option>kg</option>
@@ -1341,12 +1391,17 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {/if}
     {#if demo}<footer>Demo · Changes reset on reload</footer>{/if}
   </main>
+  {#if historyOpen}
+    <SupplementHistory entry={detail} {today} close={()=>historyOpen=false}/>
+  {/if}
   {#if detail}
     <Modal title={detail.displayName ?? detail.name} close={()=>detail=null}>
       <small>{detail.uses.length?"In your plan":"Potential addition"}</small>
       <div class="guideTopics">{#each detail.tags as tag}<button style:--hue={paint(tag)} title={"Show all · "+tag} on:click={()=>filterFunction(tag)}>{tag}</button>{/each}</div>
       <section class="guideText"><h3>Potential benefits</h3><p>{detail.benefit}</p></section>
       <section class="guideText guideCaution"><h3>Cautions</h3><p>{detail.caution}</p></section>
+      <button class="green" on:click={()=>historyOpen=true}>View intake and regimen changes</button>
+      <StudyGuide entry={detail}/>
       <BrandSuggestions name={detail.name}/>
       <section class="guideRefs"><h3>Research</h3>
        {#each detail.refs as source}
@@ -1413,6 +1468,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if which===3}
       <button class="choice" on:click={()=>openDaily()}><Pill/><span>Daily supplements<small>Five windows · {profile.daily.repeat}</small></span><ChevronRight/></button>
       <button class="choice" on:click={()=>beginWell('Supplement',null,pickTemplate)}><Plus/>Separate supplement list</button>
+      <button class="choice" on:click={()=>historyOpen=true}><Pill/><span>Supplement history<small>Intake and regimen changes</small></span></button>
     {:else if which===5||which===2}
       <button class="choice" on:click={()=>beginWell(which===5?'Meditation':'Journal',null,pickTemplate)}><Plus/>{which===5?'Meditation':'Journal entry'}</button>
     {:else if which===recoveryCategory}
