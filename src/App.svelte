@@ -204,6 +204,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   intro.push("Watch a drill or use + to plan a tennis session.");
   const ouraPage = pages.length;
   pages.push("Oura Integration");
+  icons.push(Watch);
   intro.push("Manage your ring connection and automatic sync.");
   const healthPage = pages.length;
   pages.push("Health profile");
@@ -213,6 +214,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||b.title||b.type)
   function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,studyGuide(s.name)?.outcome,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
   let detail=null, scope="All items", opened="",tab=-1,logRows=[]
+  const planSections = ["In Plan", "Out of Plan"]
+  const planSection = s => s.uses.length ? planSections[0] : planSections[1]
   const tabs=["Workouts","Wellness Activities","Journal Entries","Supplement Intake"]
   $: records=logRows.filter(r=>r.body.date===day&&intakeMatches(r.body,query))
   $: document.documentElement.dataset.theme=(page===8&&settings?settings.theme:profile?.theme)||"dark"
@@ -816,9 +819,11 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         ? "strength"
         : "cardio";
   }
-  let dailySlot = null
-  function openDaily(slot = null) {
+  let dailySlot = null, dailyEntry = null
+  function openDaily(slot = null, entry = null) {
     dailySlot = slot
+    dailyEntry = entry
+    detail = null
     show = "daily"
   }
   $: lanes = templateLanes(templates, routines, profile?.daily?.groups || [])
@@ -829,6 +834,14 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
 </script>
 
 <svelte:window on:keydown={e=>{if(e.key==="Escape")menu=false}}/><svelte:head><title>{brand} · Activity Planner</title></svelte:head>
+{#snippet planCheckbox(entry)}
+  <label class="planCheck">
+    <input type="checkbox" checked={entry.uses.length > 0} disabled={busy}
+      aria-label={"In plan · " + (entry.displayName ?? entry.name)}
+      on:click|preventDefault={()=>openDaily(null, entry)}/>
+    In plan
+  </label>
+{/snippet}
 {#snippet logo()}<div class="logo">
     <img width="33" src="/logo.svg" alt="" />{brand}
   </div>{/snippet}
@@ -842,7 +855,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
    <div class="rail">
     <button class="word" on:click={()=>go(0)}>{@render logo()}</button>
     <div class="primaryNav" role="navigation" aria-label="Main">{#each [0,healthPage,6,5] as n}
-     <button class:active={page===n} aria-current={page===n ? "page" : undefined} on:click={()=>{if(n===6)tab=-1;go(n)}}><svelte:component this={icons[n]}/>{n===0 ? "Dashboard" : n===healthPage ? "Health Profile" : pages[n]}</button>
+     <button class:active={page===n} aria-current={page===n ? "page" : undefined} on:click={()=>{if(n===6)tab=-1;go(n)}}><svelte:component this={icons[n]}/>{n===healthPage ? "Health Profile" : pages[n]}</button>
     {/each}</div>
     <div class="row actions">
      <button title="Settings" aria-label="Settings" on:click={()=>go(8)}><Settings/></button>
@@ -1157,29 +1170,31 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {:else if page===9}
       <button class="green" on:click={()=>historyOpen=true}>Supplement history</button>
       <div class="row filters"><input type="search" placeholder="Search supplements or functions" aria-label="Find supplement" bind:value={query}/>
-      <select aria-label="Library filter" bind:value={scope}><option>All items</option><option>In plan</option><option>Potential additions</option></select></div>
+      <select aria-label="Library filter" bind:value={scope}><option>All items</option>{#each planSections as section}<option>{section}</option>{/each}</select></div>
       <div class="topicGrid" role="group" aria-label="Browse by function">
        {#each ["",...topics] as tag}
-       <button style:--hue={paint(tag)} aria-pressed={topic===tag} on:click={()=>topic=tag===topic?"":tag}>{tag||'All Functions'} <span>{supplements.filter(s=>(!tag||s.tags.includes(tag)) && (scope==='All items'||(s.uses.length?'In plan':'Potential additions')===scope) && searchSupp(s,query)).length}</span></button>
+       <button style:--hue={paint(tag)} aria-pressed={topic===tag} on:click={()=>topic=tag===topic?"":tag}>{tag||'All Functions'} <span>{supplements.filter(s=>(!tag||s.tags.includes(tag)) && (scope==='All items'||planSection(s)===scope) && searchSupp(s,query)).length}</span></button>
        {/each}
       </div>
       <small class="guideHint">Topics include areas of research. A match doesn’t guarantee a benefit.</small>
-      {#each ['In plan','Potential additions'] as category}
-       {@const matches=supplements.filter(s=>(s.uses.length?'In plan':'Potential additions')===category && (!topic||s.tags.includes(topic)) && searchSupp(s,query))}
+      {#each planSections as category}
+       {@const matches=supplements.filter(s=>planSection(s)===category && (!topic||s.tags.includes(topic)) && searchSupp(s,query))}
        {#if scope==='All items'||scope===category}
         <h2 class="laneTitle">{category} <small>{matches.length}</small></h2>
-        {#if category==='Potential additions'}<p>For research only. These items are unscheduled.</p>{/if}
         <div class="exerciseCards reference">
-        {#each matches as s}
+        {#each matches as s (s.name)}
           <div class="moveCard">
-            <span class="mealIcon"><Pill/></span>
-            <div class="grow">
-              <button class="suppName" on:click={()=>detail=s}>{s.displayName ?? s.name}</button>
-              <div class="guideTopics miniTags">{#each s.tags as tag}
-                <button style:--hue={paint(tag)} title={"Show all · "+tag} on:click={()=>filterFunction(tag)}>{tag}</button>
-              {/each}</div>
-            </div>
-            <ChevronRight/>
+            <button type="button" class="suppDetails" aria-label={s.displayName ?? s.name} aria-haspopup="dialog" on:click={()=>detail=s}>
+              <span class="mealIcon"><Pill/></span>
+              <span class="grow">
+                <span class="suppName">{s.displayName ?? s.name}</span>
+                <span class="guideTopics miniTags">{#each s.tags as tag}
+                  <span style:--hue={paint(tag)}>{tag}</span>
+                {/each}</span>
+              </span>
+              <ChevronRight/>
+            </button>
+            {@render planCheckbox(s)}
           </div>
         {:else}<p>No matches.</p>{/each}
         </div>
@@ -1396,7 +1411,11 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {/if}
   {#if detail}
     <Modal title={detail.displayName ?? detail.name} close={()=>detail=null}>
-      <small>{detail.uses.length?"In your plan":"Potential addition"}</small>
+      {#if page===9}
+        {@render planCheckbox(detail)}
+      {:else}
+        <small>{planSection(detail)}</small>
+      {/if}
       <div class="guideTopics">{#each detail.tags as tag}<button style:--hue={paint(tag)} title={"Show all · "+tag} on:click={()=>filterFunction(tag)}>{tag}</button>{/each}</div>
       <section class="guideText"><h3>Potential benefits</h3><p>{detail.benefit}</p></section>
       <section class="guideText guideCaution"><h3>Cautions</h3><p>{detail.caution}</p></section>
@@ -1436,7 +1455,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {#if show==='copy'}
    <CopyDay {profile} {day} entries={entriesToday} {templates} {routines} {close} {submit} {busy} {error}/>
   {:else if show==='daily'}
-   <Daily initialSlot={dailySlot} {base} {day} {close} {submit} {busy} {error}/>
+   <Daily initialSlot={dailySlot} entry={dailyEntry} {base} day={dailyEntry ? today : day} {close} {submit} {busy} {error}/>
   {:else if show==='choose'}
    <Modal title={pickTemplate?'New template':'Plan activity'} {close}>
    <div class="sixChoices">

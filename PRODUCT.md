@@ -41,13 +41,13 @@ Choose **Sleep → +** on the day you woke up. Enter hours slept, such as 7.5 fo
 
 The descriptions draw on the [Consensus Sleep Diary](https://pmc.ncbi.nlm.nih.gov/articles/PMC3250369/) and a [morning survey of sleep depth and quality](https://pmc.ncbi.nlm.nih.gov/articles/PMC8636379/). They describe your experience. A manual entry cannot measure [clinical sleep stages](https://www.nhlbi.nih.gov/health/sleep/stages-of-sleep).
 
-Dashboard shows the daily plan. Log shows a dated feed with category filters. Progress compares completed training across 1, 4, 8 or 12 weeks. Choose a completed day on Dashboard and open its daily log to review the details.
+Home shows the daily plan. Log shows a dated feed with category filters. Progress compares completed training across 1, 4, 8 or 12 weeks. Choose a completed day on Home and open its daily log to review the details.
 
 ## Keep your records
 
 The [self-hosted installation](docs/self-hosting.md) saves entries to PostgreSQL. For a temporary walkthrough, [run the demo](README.md#try-the-demo). It uses the same screens and resets its data on reload.
 
-Open **Health Profile** next to **Dashboard** in the header. **My Health** holds optional information about your goals, medications, allergies, conditions, family history and prior exams. Lab results can be recorded independently.
+Open **Health Profile** next to **Home** in the header. **My Health** holds optional information about your goals, medications, allergies, conditions, family history and prior exams. Lab results can be recorded independently.
 
 In **Lab history**, choose **View as table** to compare tests across dates, newest first. Each test and unit has its own row. A dash means no result was recorded. Choose a test name for its chart or a value to edit the reading.
 
@@ -76,6 +76,8 @@ Templates are grouped by activity. Each section shows up to five cards per row a
 The daily supplement schedule starts paused. Open **Templates → Supplements → Schedule**, choose a start date and add items only to the windows you use. Each window shows the pill total when every amount includes an explicit count such as `2 capsules`. Otherwise it shows the number of items. Saving or pausing the schedule changes unedited occurrences. A checkoff saves a dated copy. Editing the schedule later leaves that copy intact.
 
 ### Supplement history and research
+
+In **Apps → Supplement library**, open a card for details or use its **In plan** checkbox to change your schedule. New accounts start with everything unchecked under **Out of Plan**. Choose a time window, optionally enter an amount, then select **Add to plan**. Unchecking a supplement lets you review all matching entries before removing them. Saved intake stays in your log. Use **Templates** to edit just one window or adjust the schedule dates.
 
 Open **Supplements → + → Supplement history** or use **Apps → Supplement library**. Choose a product to see its own history, or search the full history for a custom item. **Intake** lists dated entries through today. Check an item to record it as taken, or choose **Skip** to record an explicit skip. Select **Skipped** again to undo it. Unchecked entries without an explicit skip stay unlogged. A scheduled time is not a verified time of ingestion. Each repeated intake keeps its own status.
 
