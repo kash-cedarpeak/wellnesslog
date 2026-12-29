@@ -7,10 +7,10 @@
 </script>
 
 <button type="button" role="switch" class="choice"
-  aria-label={accessibleName} aria-checked={checked} aria-describedby={hintId}
+  aria-label={accessibleName} aria-checked={checked} aria-describedby={hint ? hintId : undefined}
   {disabled} {onclick}>
   <Icon />
-  <span>{label}<small id={hintId}>{hint}</small></span>
+  <span>{label}{#if hint}<small id={hintId}>{hint}</small>{/if}</span>
   <span class="track" aria-hidden="true"></span>
 </button>
 

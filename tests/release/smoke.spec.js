@@ -405,7 +405,8 @@ test("In plan is independent of the window selected later in Templates", async (
   for (const surface of [".mealIcon", ".miniTags span:first-child", ":scope > button > svg"]) {
     await card.locator(surface).click();
     await expect(toggle).not.toBeChecked();
-    await expect(toggle).toHaveAccessibleDescription(/separately/);
+    await expect(toggle).toHaveText("In plan");
+    await expect(toggle).toHaveAccessibleDescription("");
     await button("Close").click();
   }
   await button("Vitamin E").click();
