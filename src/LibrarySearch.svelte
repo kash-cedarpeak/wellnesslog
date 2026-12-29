@@ -1,7 +1,8 @@
 <script>
+  import { tick } from "svelte";
   import { supplements } from "./supp.js";
 
-  let { label, placeholder, caption = "", value = $bindable(""), exercises = null, add } = $props();
+  let { label, placeholder, caption = "", value = $bindable(""), exercises = null, planned = [], add } = $props();
   const id = $props.id();
   const list = id + "-options";
   const name = (entry) => entry.displayName ?? entry.name;
@@ -15,9 +16,11 @@
   let active = $state(-1);
   let options = $state();
   const query = $derived(normalize(value));
-  const open = $derived(editing && !!query);
+  const shortlist = $derived(exercises ? [] : supplements.filter(entry => planned.includes(entry.name)));
+  const open = $derived(editing && (!!query || shortlist.length > 0));
   const matches = $derived.by(() => {
     if (!open) return [];
+    if (!query) return shortlist;
     const words = query.split(" ");
     return (exercises ?? supplements)
       .map((entry) => {
@@ -45,6 +48,14 @@
     active = -1;
   }
 
+  async function showPlanned() {
+    if (query || !shortlist.length) return;
+    editing = true;
+    await tick();
+    // Keep the choices above the schedule editor's sticky Save bar.
+    options?.parentElement?.scrollIntoView?.({ block: "nearest" });
+  }
+
   function choose(entry) {
     dismiss();
     if (exercises) {
@@ -66,7 +77,7 @@
       event.preventDefault();
       event.stopPropagation();
       dismiss();
-    } else if (["ArrowDown", "ArrowUp"].includes(event.key) && query) {
+    } else if (["ArrowDown", "ArrowUp"].includes(event.key) && (query || shortlist.length)) {
       event.preventDefault();
       editing = true;
       if (!matches.length) return;
@@ -98,6 +109,7 @@
     required={!exercises}
     maxlength="120"
     bind:value
+    onfocus={showPlanned}
     oninput={() => {
       editing = true;
       active = -1;
@@ -108,6 +120,7 @@
 </label>
 {#if open}
   <div class="suggestions">
+    {#if !query}<small>In Plan</small>{/if}
     <ul role="listbox" id={list} aria-label={label + " suggestions"} bind:this={options}>
       {#each matches as entry, index}
         <li
@@ -143,6 +156,7 @@
     min-width: 0;
   }
   .suggestions {
+    scroll-margin-bottom: 5rem;
     grid-column: 1 / -1;
     order: 1;
     min-width: 0;

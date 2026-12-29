@@ -801,6 +801,11 @@ export function validDb(db) {
     return !!(
       db?.schema === 1 &&
       (db.health === undefined || validHealth(db.health)) &&
+      (db.plannedSupplements === undefined || (
+        Array.isArray(db.plannedSupplements) && db.plannedSupplements.length <= 500 &&
+        new Set(db.plannedSupplements).size === db.plannedSupplements.length &&
+        db.plannedSupplements.every(name => str(name) && name && name === name.trim() && !name.includes("\0"))
+      )) &&
       str(db.name, 50) &&
       Number.isInteger(db.goal) &&
       num(db.goal, 1, 28) &&

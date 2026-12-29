@@ -6,7 +6,7 @@ import TemplateLane from "../../src/TemplateLane.svelte";
 import RecoveryList from "../../src/RecoveryList.svelte";
 
 function supplements(items = []) {
-  const cards = ["Morning", "Breakfast", "Lunch", "Dinner", "Evening"].map(
+  const cards = ["Upon Waking", "Breakfast", "Lunch", "Dinner", "Evening"].map(
     (title, slot) => ({
       slot,
       body: {

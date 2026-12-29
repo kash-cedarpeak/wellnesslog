@@ -12,6 +12,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2"
   import { recoverySummary } from "./recovery.js"
   import { supplementQuantity } from "./schedule.js"
+  import { windowLabel } from "./regimen.js"
   import { fmt } from "./data.js"
 
   let { name, icon: Icon, category, cards, plan, openDaily, previewTemplate,
@@ -22,7 +23,7 @@
   const entries = $derived(cards.map(card => ({
     minutes: !card.body.items && card.body.minutes ? card.body.minutes + " min" : "",
     card, b:card.body, phase:card.slot !== undefined, count:card.body.items?.length || 0,
-    title:card.body.title || card.body.type || card.body.kind,
+    title:(card.slot !== undefined ? windowLabel(card.body.title) : card.body.title) || card.body.type || card.body.kind,
     PhaseIcon:light[card.slot] || Icon
   })))
   function description(b, title, minutes) {

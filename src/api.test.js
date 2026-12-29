@@ -311,7 +311,7 @@ test("Templates group by Home activity and put all five daily slots before custo
   const plan = scheduleWithWindows(undefined,day)
   const lanes = templateLanes(rows,routines,plan.groups)
   assert.deepEqual(lanes.map(lane=>lane.length),[1,1,1,6,1,1,1,0])
-  assert.deepEqual(lanes[3].map(c=>c.body.title),["Morning","Breakfast","Lunch","Dinner","Evening","Supplement"])
+  assert.deepEqual(lanes[3].map(c=>c.body.title),["Upon Waking","Breakfast","Lunch","Dinner","Evening","Supplement"])
   assert.deepEqual(lanes[3].slice(0,5).map(c=>c.slot),[0,1,2,3,4])
   assert.equal(lanes[3][1].body,plan.groups[1])
   assert.equal(lanes[3][5].body,routines[1])
@@ -806,7 +806,7 @@ test("timeline pairs unchanged repeats first, identifies amount, timing and paus
   const history=demoPlans(h3,{...moved,repeat:"Paused"},start);
   const changes=regimenChanges(history);
   assert.match(changes[0].lines[0].text,/Daily.*Paused/);
-  assert.match(changes[1].lines[0].text,/Morning.*Dinner/);
+  assert.match(changes[1].lines[0].text,/Upon Waking.*Dinner/);
   assert.equal(changes[2].lines.length,1);
   assert.match(changes[2].lines[0].text,/Lysine · a.*Lysine · c/);
   assert.equal(changes[3].baseline,true);
@@ -814,4 +814,43 @@ test("timeline pairs unchanged repeats first, identifies amount, timing and paus
   const db=unpack([...rows,{kind:"regimen",body:{plans:history}}]);
   assert.deepEqual(planImport(db,[])[0].body.regimenHistory,history);
   assert.throws(()=>planImport(db,[{kind:"regimen"}]),/empty journal/);
+});
+
+test("library choices are independent of scheduled times and survive backup import", () => {
+  const day = "2026-03-10", daily = defaultSchedule(day);
+  daily.repeat = "Daily";
+  daily.groups[0].items = [{name:"Vitamin C", amount:"1 tablet", done:false}];
+  const original = structuredClone(daily);
+  for (const plan of [daily, {...daily,repeat:"Paused"}, undefined]) {
+    assert.equal(supplementPlan(plan).some(s=>s.inPlan), false);
+    const choices = supplementPlan(plan, ["Vitamin E"]);
+    assert.deepEqual(choices.filter(s=>s.inPlan).map(s=>s.name), ["Vitamin E"]);
+    assert.equal(choices.find(s=>s.name==="Vitamin E").uses.length, 0);
+    assert.equal(choices.find(s=>s.name==="Vitamin C").uses.length, plan===daily ? 1 : 0);
+  }
+  assert.deepEqual(daily, original);
+  const db = {...starter(day), daily, plannedSupplements:["Vitamin E"]};
+  const [profile] = planImport(db, []);
+  assert.deepEqual(profile.body.plannedSupplements, ["Vitamin E"]);
+  assert.deepEqual(profile.body.daily, original);
+  assert.throws(()=>planImport(db, [profile]), /supplement selections/);
+  for (const bad of ["Vitamin E", ["Vitamin E","Vitamin E"], [""], [42], [" a "]])
+    assert.throws(()=>planImport({...db,plannedSupplements:bad},[]));
+});
+
+test("Upon Waking matches older Morning checkoffs and does not invent a regimen change", () => {
+  const day="2026-03-10", daily=defaultSchedule(day);
+  daily.repeat="Daily";
+  daily.groups[0].items=[{name:"Vitamin C", amount:"", done:false}];
+  const legacy=structuredClone(daily);
+  legacy.groups[0].title="Morning";
+  const [saved]=withSchedule([],legacy,day,day);
+  saved.version=1;
+  saved.id="custom";
+  saved.body.items[0].done=true;
+  assert.deepEqual(withSchedule([saved],daily,day,day),[saved]);
+  assert.equal(intakeHistory([saved])[0].window,"Upon Waking");
+  assert.equal(saved.body.title,"Morning");
+  const history=demoPlans(demoPlans([],legacy,null),daily,day);
+  assert.equal(regimenChanges(history).length,1);
 });
