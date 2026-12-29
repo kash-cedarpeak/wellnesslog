@@ -1,5 +1,5 @@
 <script>
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChartBar from "@lucide/svelte/icons/chart-bar";
   import Modal from "./Modal.svelte";
   import MacroPlan from "./MacroPlan.svelte";
@@ -13,7 +13,6 @@
   let tab = $state("Coverage");
   let editing = $state("");
   let filter = $state("Highlights");
-  let expanded = $state("");
   let busy = $state(false);
   let error = $state("");
   let root;
@@ -28,6 +27,7 @@
   let readError = $state(""), writeError = $state("");
   let foods = $derived(dayLog?.body.items ?? []);
   let chart = $derived(coverage(plan, value, macros, foods));
+  let selectedNutrient = $derived(foodDraft?.key && chart.rows.find(row=>row.key===foodDraft.key));
   const foodColor = "#50cbbb";
 
   onMount(()=>{if(foodJournal) loadFood(date)});
@@ -187,7 +187,7 @@
       <div class="referenceIntro">
         <h3>{chart.rows.filter(row => row.dv != null).length} FDA Daily Values</h3>
         <small><a href={dailyValues} target="_blank" rel="noreferrer">FDA Daily Values</a> are general label references.
-          Select a nutrient for food sources. In Plan uses confirmed labels. A dash means no amount is listed.</small>
+          Tap any row to see foods ranked by amount per serving. In Plan uses confirmed labels. A dash means no amount is listed.</small>
         {#if macros}
           <small>Your Macro plan sets protein, carbs and fat goals for {number(macros.calories)} kcal/day.</small>
         {/if}
@@ -201,7 +201,7 @@
             {#each group.items as row (row.key)}
               <tr>
                 <th scope="row">
-                  <button class="sourceLink" aria-label={row.name+" food sources"} onclick={()=>chooseFood({source:row})}>{row.name}</button>
+                  <button class="sourceLink" aria-label={row.name+" food sources"} aria-haspopup="dialog" onclick={()=>chooseFood({key:row.key})}>{row.name}</button>
                   {#if macros?.[row.key]}<small>Goal · {amount(row.target,row.unit)}</small>{/if}
                 </th>
                 <td>{amount(row.dv, row.unit)}</td>
@@ -268,10 +268,11 @@
         {#if foods.length}<button onclick={()=>open("Food")}><i style:background={foodColor}></i>Logged food</button>{/if}
         <span><i class="stripe"></i>Left to target</span>
       </div>
+      <small>Tap a nutrient to see food sources and your breakdown.</small>
       <div class="graph" role="group" aria-label="Supplement plan and food by nutrient">
         {#each visible as row (row.key)}
-          <div class={["line", {show: expanded === row.key}]}>
-            <button class="barRow" aria-expanded={expanded === row.key} onclick={()=>expanded=expanded === row.key ? "" : row.key}>
+          <div class="line">
+            <button class="barRow" aria-haspopup="dialog" onclick={()=>chooseFood({key:row.key})}>
               <span class="name">{row.name}</span>
               <span class="pct">{percent(row)}</span>
               <span class="bar stripe" aria-hidden="true">
@@ -282,38 +283,14 @@
               </span>
               <span class="ratio">{number(row.total)} / {amount(row.target,row.unit)}</span>
               <span class="balance">{row.over ? amount(row.over,row.unit)+" above" : row.left ? amount(row.left,row.unit)+" left" : "Target met"}</span>
-              <ChevronDown size={16}/>
+              <ChevronRight size={16} aria-hidden="true"/>
             </button>
-            {#if expanded === row.key}
-              <div class="details">
-                <div class="sources">
-                  <strong>{macros?.[row.key] ? "Macro plan" : "FDA Daily Value"} · {amount(row.target,row.unit)}</strong>
-                  {#each row.parts as p}
-                    <div><i style:background={color(p.index)}></i><span>{p.product || p.name}</span><b>{amount(p.amount,row.unit)}</b></div>
-                  {/each}
-                  {#each row.meals as meal}
-                    <div><i style:background={foodColor}></i><span>{meal.name}</span><b>{amount(meal.amount,row.unit)}</b></div>
-                  {/each}
-                  {#if !row.total}<small>No amount reported.</small>{/if}
-                  <button class="sourceLink" onclick={()=>chooseFood({source:row})}>View food sources</button>
-                </div>
-                {#if row.left}
-                  <div class="food">
-                    <strong>One food example</strong>
-                    <p><a href={row.source} target="_blank" rel="noreferrer">{row.food}</a> adds about {amount(row.portion,row.unit)}.</p>
-                    <small>{row.left > row.portion ? amount(row.left-row.portion,row.unit)+" left with this serving" : "This serving would cover the balance."}</small>
-                  </div>
-                {:else}
-                  <p>The reported amounts cover this target. Daily targets and safe upper limits differ.</p>
-                {/if}
-              </div>
-            {/if}
           </div>
         {:else}
           <p>The reported amounts cover all tracked targets.</p>
         {/each}
       </div>
-      <small>Select a nutrient for its breakdown. This combines your current supplement plan with food logged for the selected date. Missing values can understate intake. Bars fill at 100%.</small>
+      <small>This combines your current supplement plan with food logged for the selected date. Missing values can understate intake. Bars fill at 100%.</small>
       {#if other.length}
         <button class="other" onclick={()=>open("Labels")}>No tracked amounts · {other.map(s=>s.displayName ?? s.name).join(", ")}</button>
       {/if}
@@ -323,7 +300,7 @@
 </Modal>
 
 {#if foodDraft}
-  <FoodEntry {date} source={foodDraft.source} existing={foodDraft.existing} editing={foodDraft.index != null}
+  <FoodEntry {date} source={selectedNutrient} fromPlan={!!macros?.[selectedNutrient?.key]} existing={foodDraft.existing} editing={foodDraft.index != null}
     error={writeError || readError} writable={!!foodJournal && !reading && !readError} {busy} save={saveFood} close={()=>foodDraft=undefined}/>
 {/if}
 
@@ -335,7 +312,11 @@
   .foodDay {display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}
   .foodDay input {width:auto;max-width:100%;font-size:.89rem}
   .foodDay button {padding:7px 10px;font-size:.85rem}
-  .sourceLink {min-height:36px;padding:0;text-align:left;text-decoration:underline;text-decoration-color:var(--sub);text-underline-offset:3px;font-size:inherit;overflow-wrap:anywhere}
+  /* Keep the row as the hit area even on press. A transformed button would contain the overlay. */
+  tbody tr {position:relative}
+  tbody tr:hover,tbody tr:focus-within {background:var(--hover)}
+  .sourceLink::after {content:""; position:absolute; inset:0}
+  tbody tr .sourceLink {position:static;transform:none;min-height:36px;padding:0;text-align:left;text-decoration:underline;text-decoration-color:var(--sub);text-underline-offset:3px;font-size:inherit;overflow-wrap:anywhere}
   .sourceLink:hover {color:var(--accent)}
   .coverage .withFood th:first-child {width:34%}
   @media(max-width:490px){.coverage .withFood :is(th,td){font-size:.76rem;padding-inline:2px}.coverage .withFood .sourceLink {max-width:100%}}
@@ -363,7 +344,7 @@
   h3 {margin-bottom:4px}
   select {width:auto; font-size:.88rem; padding:9px 12px}
   .product {text-align:left; flex-wrap:nowrap; padding:14px; background:var(--bg); border:1px solid var(--edge); overflow-wrap:anywhere}
-  .product:hover,.barRow:hover,.show {background:var(--hover)}
+  .product:hover,.barRow:hover {background:var(--hover)}
   .product span:last-child {color:var(--accent); flex:none}
   .product small {margin-top:4px}
   a {color:inherit; text-underline-offset:3px}
@@ -371,7 +352,7 @@
   .notice {color:var(--accent)}
   .empty {display:grid; justify-items:center; gap:12px; text-align:center; padding:26px 12px; max-width:470px; margin:auto}
   .empty :global(svg) {color:var(--accent); width:32px; height:32px}
-  .legend,.legend span,.legend button,.sources div {display:flex; align-items:center; gap:7px}
+  .legend,.legend span,.legend button {display:flex; align-items:center; gap:7px}
   .legend {flex-wrap:wrap; gap:3px 15px; color:var(--sub)}
   .legend button,.legend span {font-size:.81rem; padding:0; min-height:26px; text-align:left}
   .legend button:hover {color:var(--accent)}
@@ -389,13 +370,6 @@
   .pct {grid-area:1/3/3/4; text-align:right}
   .balance {grid-area:1/4/3/5; text-align:right; color:var(--sub); font-size:.86rem}
   .barRow :global(svg) {grid-area:1/5/3/6; color:var(--sub)}
-  .show :global(svg) {transform:rotate(180deg)}
-  .details {display:grid; gap:14px; grid-template-columns:1fr 1fr; padding:4px 12px 14px; font-size:.86rem; line-height:1.45}
-  .sources,.food {display:grid; align-content:start; gap:6px; overflow-wrap:anywhere}
-  .sources b {margin-left:auto; white-space:nowrap}
-  .food {border-left:1px solid var(--edge); padding-left:18px}
-  .food strong {color:var(--accent)}
-  .food p {font-size:.87rem}
   [role=alert] {position:sticky; top:76px; background:var(--panel); color:var(--orange); z-index:1}
   @media(max-width:720px){
     .barRow {grid-template-columns:1fr auto 16px; gap:6px 8px; padding:11px 2px}
@@ -404,8 +378,6 @@
     .barRow :global(svg) {grid-area:1/3}
     .ratio {grid-area:3/1}
     .balance {grid-area:3/2/4/4; font-size:.81rem}
-    .details {grid-template-columns:1fr}
-    .food {border:0; padding:0}
   }
   @media(max-width:540px){
     .coverage {gap:10px}

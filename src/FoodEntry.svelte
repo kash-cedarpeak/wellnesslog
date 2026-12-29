@@ -4,7 +4,7 @@
   import { nutrients } from "./nutrition.js";
   import { untrack } from "svelte";
 
-  let { date, source, existing, save, close, busy, error, writable, editing = false } = $props();
+  let { date, source, fromPlan, existing, save, close, busy, error, writable, editing = false } = $props();
   let selected = $state(untrack(() => existing));
   let servings = $state(untrack(() => existing?.servings ?? 1));
   let manual = $state(false);
@@ -15,8 +15,16 @@
     return source ? rows.filter(f=>f.nutrients[source.key]).sort((a,b)=>b.nutrients[source.key]-a.nutrients[source.key]) : rows;
   });
   let values = $derived(selected?.nutrients ?? Object.fromEntries(Object.entries(fields).filter(([,v])=>v>0)));
-  let label = $derived(selected?.portion + (selected?.grams ? " (" + selected.grams + " g)" : ""));
+  function portionLabel(food) {
+    const weight = food.grams + " g";
+    return food.grams && food.portion !== weight ? food.portion + " (" + weight + ")" : food.portion;
+  }
+  let label = $derived(selected && portionLabel(selected));
   const fmt = n => n > 0 && n < 0.01 ? "<0.01" : n.toLocaleString("en-US",{maximumFractionDigits:2});
+  function share(amount, target) {
+    const percent = 100 * amount / target;
+    return percent < 1 ? "<1%" : Math.round(percent) + "%";
+  }
   function submit(e) {
     e.preventDefault();
     save({name:manual ? name.trim() : selected.name, portion:manual ? portion.trim() : label,
@@ -27,19 +35,42 @@
 <Modal title={editing ? "Edit food" : selected || manual ? "Log food" : source ? source.name + " sources" : "Add food"}
   close={()=>{if(!busy)close()}}>
   {#if !selected && !manual}
+    {#if source}
+      <details class="breakdown">
+        <summary>
+          <span>Breakdown · {fmt(source.total)} / {fmt(source.target)} {source.unit}</span>
+        </summary>
+        <small>{fromPlan ? "Macro plan" : "FDA Daily Value"} · {fmt(source.target)} {source.unit}</small>
+        {#each source.parts as part}
+          <div class="pair"><span>{part.product || part.name} · In Plan</span><b>{fmt(part.amount)} {source.unit}</b></div>
+        {/each}
+        {#each source.meals as meal}
+          <div class="pair"><span>{meal.name} · Food</span><b>{fmt(meal.amount)} {source.unit}</b></div>
+        {/each}
+        {#if !source.total}<small>No amount reported.</small>{/if}
+        {#if source.left}
+          <p><a href={source.source} target="_blank" rel="noreferrer">{source.food}</a> adds about {fmt(source.portion)} {source.unit}.</p>
+          <small>{source.left > source.portion ? fmt(source.left-source.portion)+" "+source.unit+" left with this serving" : "This serving would cover the balance."}</small>
+        {:else}
+          <small>The reported amounts cover this target. Daily targets and safe upper limits differ.</small>
+        {/if}
+      </details>
+    {/if}
     <div class="find">
       <input type="search" placeholder="Find a food" aria-label="Find a food" bind:value={query}/>
       <button class="outline" onclick={()=>manual=true}>Use label</button>
     </div>
     {#if source}
-      <small>Estimated {source.name.toLowerCase()} per portion, highest first. Select a food to log it.</small>
+      <small>Highest amount per serving first. Percentages use {fromPlan ? "your Macro plan" : "the FDA Daily Value"}. Select a food to log it.</small>
     {/if}
     <div class="choices">
       {#each matches as food (food.fdcId)}
         <button onclick={()=>selected=food}>
-          <span><b>{food.name}</b><small>{food.portion} · {food.grams} g</small></span>
+          <span><b>{food.name}</b><small>{portionLabel(food)}</small></span>
           {#if source}
-            <strong>{fmt(food.nutrients[source.key])} {source.unit}</strong>
+            <strong>{fmt(food.nutrients[source.key])} {source.unit}
+              <small>{share(food.nutrients[source.key],source.target)} of goal</small>
+            </strong>
           {:else}
             <strong>{fmt(food.nutrients.calories)} kcal</strong>
           {/if}
@@ -103,6 +134,10 @@
 
 <style>
   :global(.sparkModal:has(.choices,.entry) .modalTop){flex-wrap:nowrap}
+  .breakdown {background:var(--bg);padding:12px 14px;border-radius:12px;overflow-wrap:anywhere}
+  .breakdown summary {font-size:.91rem;font-weight:600}
+  .breakdown small,.breakdown p {margin-top:8px}
+  .breakdown .pair b {white-space:nowrap}
   .entry {display:grid;grid-template-columns:minmax(0,1fr);gap:15px}
   .find,.choices button,.portion,.pair {display:flex;align-items:center;gap:12px;justify-content:space-between}
   .find input {flex:1;min-width:0}

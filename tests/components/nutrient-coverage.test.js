@@ -1,6 +1,6 @@
 import "./dialog.js";
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen, fireEvent } from "@testing-library/svelte";
+import { cleanup, render, screen, fireEvent, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import Coverage from "../../src/NutrientCoverage.svelte";
 import { supplementPlan } from "../../src/guide.js";
@@ -43,8 +43,11 @@ test("confirm label, generate macros from health profile and explore food amount
   expect(saveHealth.mock.lastCall[0].weightKg).toBe("68.038855");
   await health();
   await user.click(button(/Protein 23%/));
-  expect(screen.getByText("86 g left")).toBeTruthy();
-  expect(screen.getByText("68 g left with this serving")).toBeTruthy();
+  const sources = within(screen.getByRole("dialog",{name:"Protein sources"}));
+  expect(sources.getByRole("button",{name:/^Plain nonfat Greek yogurt.*17.32 g.*16% of goal/})).toBeTruthy();
+  await user.click(sources.getByText(/Breakdown/));
+  expect(sources.getByText("68 g left with this serving")).toBeTruthy();
+  await user.click(sources.getByRole("button",{name:"Close"}));
   expect(persist.mock.lastCall[0].labels).toHaveLength(1);
   await user.click(button("Labels"));
   await user.click(button(/Whey protein/));

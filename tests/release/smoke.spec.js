@@ -515,7 +515,11 @@ test("nutrient coverage uses confirmed labels and persists independently of the 
   await expect(page.getByText("Estimated maintenance · 2,228 kcal/day")).toBeVisible();
   await button("Nutrient coverage").click();
   await dialog.getByText("Protein",{exact:true}).click();
-  await expect(dialog.getByText("81 g left with this serving")).toBeVisible();
+  const sources = page.getByRole("dialog",{name:"Protein sources"});
+  await expect(sources.getByRole("button",{name:/^Plain nonfat Greek yogurt/})).toBeVisible();
+  await sources.getByText(/Breakdown/).click();
+  await expect(sources.getByText("81 g left with this serving")).toBeVisible();
+  await sources.getByRole("button",{name:"Close"}).click();
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await button("Close").click();
   await button("Log").click();
@@ -550,7 +554,11 @@ test("a food portion contributes across nutrients, persists on reload and can be
   await page.setViewportSize({width:390,height:844});
   await page.goto("/");
   await open();
-  await button("Fiber food sources").click();
+  // Tap the reference amount at the opposite end of the row.
+  const dv = chart.getByRole("row").filter({has:button("Fiber food sources")}).getByText("28 g",{exact:true});
+  await dv.scrollIntoViewIfNeeded();
+  const cell = await dv.boundingBox();
+  await page.mouse.click(cell.x + cell.width - 10,cell.y + cell.height / 2);
   await page.getByRole("button",{name:/^Raspberries/}).click();
   await page.getByLabel("Servings",{exact:true}).fill("0.5");
   await button("Log food").click();
