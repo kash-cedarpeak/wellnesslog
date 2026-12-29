@@ -747,6 +747,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   }
   const foodJournal = {
     read: (from, to) => list("food", {from, to}),
+    supplements: date => entries("wellness", {from:date, to:date}),
     async write(body, version) {
       const [ack] = await save([{kind:"food", id:body.date, body, version}]);
       return ack.version;
@@ -1428,6 +1429,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   </main>
   {#if coverageOpen}
     <NutrientCoverage {foodJournal} entries={supplements} value={profile.nutrition} {today}
+      initialDate={(page===0 || page===6) && day<=today ? day : today}
       health={profile.health} unit={profile.unit} {saveHealth} library={()=>{coverageOpen=false;go(9)}}
       persist={value=>saveProfileField("nutrition", value)} close={()=>coverageOpen=false}/>
   {/if}

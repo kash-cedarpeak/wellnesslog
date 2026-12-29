@@ -42,7 +42,7 @@
         </summary>
         <small>{fromPlan ? "Macro plan" : "FDA Daily Value"} · {fmt(source.target)} {source.unit}</small>
         {#each source.parts as part}
-          <div class="pair"><span>{part.product || part.name} · In Plan</span><b>{fmt(part.amount)} {source.unit}</b></div>
+          <div class="pair"><span>{part.product || part.name} · Supplement</span><b>{fmt(part.amount)} {source.unit}</b></div>
         {/each}
         {#each source.meals as meal}
           <div class="pair"><span>{meal.name} · Food</span><b>{fmt(meal.amount)} {source.unit}</b></div>

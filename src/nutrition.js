@@ -1,3 +1,5 @@
+import { libraryEntry } from "./guide.js";
+
 // Selected FDA Daily Values for adults and children 4+. Each food is an independent example.
 export const dailyValues = "https://www.fda.gov/food/nutrition-facts-label/daily-value-nutrition-and-supplement-facts-labels";
 const fruitSource = "https://www.fda.gov/food/nutrition-food-labeling-and-critical-foods/raw-fruits-poster-text-version-accessible-version";
@@ -105,9 +107,61 @@ export function validFoodLog(log) {
     amounts(item.nutrients) && Object.keys(item.nutrients).length > 0);
 }
 
-export function coverage(entries, { labels = [] } = {}, macros = null, foods = []) {
+// Use the same dated windows as Home, after saved windows have replaced templates.
+// Keep skipped items in the map so a saved daily default cannot bring them back.
+export function dailyDoses(rows, date) {
+  const result = new Map();
+  for (const {body, version} of rows) {
+    if (body.type !== "Supplement" || body.date !== date || body.skipped) continue;
+    const items = body.items?.length ? body.items :
+      [{name: body.text, amount: body.dose, done: body.status === "done"}];
+    for (const item of items) {
+      const name = libraryEntry(item.name)?.name;
+      if (!name) continue;
+      if (!result.has(name)) result.set(name, []);
+      result.get(name).push({
+        amount: item.amount || "", window: body.title,
+        taken: version > 0 && item.done === true, skipped: !!item.skipped,
+      });
+    }
+  }
+  return result;
+}
+
+// The amount box is free text. Match a whole count and unit, never infer
+// capsules from a strength or equate a scoop with a manufacturer's serving.
+export function parseDose(amount) {
+  const match = /^(\d*\.?\d+)\s*((?:capsule|tablet|softgel|caplet|scoop|scope|packet|drop|rounded teaspoon|serving|unit)s?|gummy|gummies)(?:\s+·\s+[\d,.]+\s*(?:mg|g|mcg|µg|IU|FU))?$/i.exec(String(amount).trim());
+  if (!match || !quantity(+match[1])) return;
+  const unit = match[2].toLowerCase().replace("gummies","gummy").replace(/s$/,"").replace("scope","scoop");
+  return {unit, count:+match[1]};
+}
+
+export function doseUnits(amount, label) {
+  const dose = parseDose(amount);
+  if (!dose) return;
+  if (dose.unit === "serving") return dose.count * label.units;
+  if (dose.unit === label.unit) return dose.count;
+}
+
+export function coverage(entries, { labels = [] } = {}, macros = null, foods = [], doses = new Map(), takenOnly = false) {
   const plan = new Set(entries.filter(s => s.inPlan).map(s => s.name));
-  const active = labels.filter(label => plan.has(label.name));
+  const unmatched = new Map();
+  const active = labels.flatMap(label => {
+    const scheduled = doses.get(label.name);
+    const fallback = !takenOnly && plan.has(label.name) ? [label] : [];
+    if (!scheduled) return fallback;
+    const included = scheduled.filter(d => !d.skipped && (!takenOnly || d.taken));
+    const counts = included.map(d => doseUnits(d.amount, label));
+    if (counts.includes(undefined)) {
+      // Never combine a whole-day default with individual doses.
+      const useDefault = !scheduled.some(d => d.skipped) && fallback.length > 0;
+      unmatched.set(label.name, useDefault);
+      if (useDefault) return fallback;
+    }
+    const daily = counts.reduce((sum, n) => sum + (n ?? 0), 0);
+    return daily ? [{...label, daily}] : [];
+  });
   const rows = nutrients.filter(n => n.dv || macros).map(n => {
     const target = macros?.[n.key] ?? n.dv;
     const parts = active.flatMap(({name, product, daily, units, nutrients}, index) =>
@@ -120,5 +174,5 @@ export function coverage(entries, { labels = [] } = {}, macros = null, foods = [
     const delta = Math.abs(target - total) < target * 1e-10 ? 0 : target - total;
     return { ...n, target, parts, meals, supplementTotal, foodTotal, total, left: Math.max(0, delta), over: Math.max(0, -delta) };
   });
-  return { active, rows };
+  return { active, rows, unmatched };
 }
