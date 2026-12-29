@@ -178,18 +178,14 @@ func TestLocalUI(t *testing.T) {
 	}
 	a, _, token := fixture(t)
 	h := a.handler()
-	static := http.FileServer(http.Dir("dist"))
 	s := http.Server{Addr: "127.0.0.1:8799", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/__stop" {
 			go sShutdown()
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") {
-			r.AddCookie(&http.Cookie{Name: "__Host-session", Value: token})
-			h.ServeHTTP(w, r)
-			return
-		}
-		static.ServeHTTP(w, r)
+		// Exercise the embedded assets and their production response headers too.
+		r.AddCookie(&http.Cookie{Name: "__Host-session", Value: token})
+		h.ServeHTTP(w, r)
 	})}
 	log.Print("test server")
 	go func() { <-quit; time.Sleep(time.Second); s.Shutdown(context.Background()) }()

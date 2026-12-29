@@ -437,6 +437,10 @@ func (a *app) handler() http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "public,max-age=3600")
+		// Only the bundled OCR worker needs to compile WebAssembly.
+		if strings.HasPrefix(r.URL.Path, "/assets/worker.min-") && strings.HasSuffix(r.URL.Path, ".js") {
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		}
 		static.ServeHTTP(w, r)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
