@@ -29,6 +29,14 @@ A field patch saves network traffic. PostgreSQL still rewrites the affected JSON
 
 The profile stores the five windows, frequency and date boundaries. The [schedule helper](../src/schedule.js) expands only the requested range. An edited window gets its own versioned wellness record. Skipped windows use a dated marker so they stay hidden on reload. JSON exports include the schedule, saved entries and exceptions. No scheduler or nightly task is needed.
 
+### Supplement history
+
+The owner-scoped `supplements` list reads dated supplement entries and the daily plan archive in a repeatable-read transaction. It excludes generated occurrences. Individual items use the existing `done` field and an optional `skipped` flag. An unchecked item is unlogged unless explicitly skipped. The older window-level `skipped` marker still suppresses deleted occurrences and never supplies individual intake. Copies and repeat plans clear item choices.
+
+[Regimen history](../regimen.go) stores only schedule boundaries, recurrence, window names and times, item names and amount text in an internal `regimen/daily` journal entry. It shares the journal transaction, owner, quota, backup and account deletion path. On an older installation, reads reconstruct available plans from the retained profile before-images (at most 30 revisions) and current profile. The first profile save preserves this sequence before undo rotation. An unknown original save date stays unknown. Adjacent identical plans are collapsed. A restoration records the time of the save, never a date of first use.
+
+JSON exports carry `regimenHistory` for restoration to an empty journal. CSV includes item-level intake, while the schedule archive is JSON only. Research metadata in [the study guide](../src/evidence.js) is local and keyed by canonical library name. Its categories describe the linked studies and are not clinical evidence grades. Only an explicit mapping enables an observation suggestion.
+
 ## Build size
 
 The beta.6 preparation build produced a 12,673,184-byte Linux AMD64 executable with embedded assets. The gzip totals for JavaScript and CSS across all chunks were 94,304 and 19,265 bytes respectively. These measurements describe files. Measure process memory, database use and backup peaks on the intended host before sizing it. See [validation](../VALIDATION.md).

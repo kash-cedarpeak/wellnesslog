@@ -43,6 +43,11 @@
   import CopyDay from "./CopyDay.svelte"
   import TemplateLane from "./TemplateLane.svelte"
   import Daily from "./Daily.svelte"
+  import SupplementHistory from "./SupplementHistory.svelte"
+  import StudyGuide from "./StudyGuide.svelte"
+  import {studyGuide} from "./evidence.js"
+  import {changeIntake, intakeState} from "./regimen.js"
+  let historyOpen = false
   import { homeOrder, restCategories, toggleCategoryRest, clearWorkoutRest } from "./categories.js"
   import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,sleepCategory,journalOption,journalLog,templateLanes} from "./six"
   const order=[0,4,1,recoveryCategory,5,sleepCategory,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf,BedDouble]
@@ -200,7 +205,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   intro.push("Manage your ring connection and automatic sync.");
   let picks={}
   const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||b.title||b.type)
-  function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
+  function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,studyGuide(s.name)?.outcome,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
   let detail=null, scope="All items", opened="",tab=-1,logRows=[]
   const tabs=["Workouts","Wellness Activities","Journal Entries","Supplement Intake"]
   $: records=logRows.filter(r=>r.body.date===day&&intakeMatches(r.body,query))
@@ -250,15 +255,12 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         },
       ]);
   }
-  function checkWell(row, index) {
+  function checkWell(row, index, state) {
     let body = structuredClone(row.body);
     if (index != null) {
-      body.items[index].done = !body.items[index].done;
-      body.status = body.items.every((i) => i.done) ? "done" : "planned";
+      body = changeIntake(body, index, state);
     } else {
       body.status = finished(row) ? "planned" : "done";
-      if (body.items)
-        body.items.forEach((i) => (i.done = body.status === "done"));
     }
     submit([{ ...key(row), body }]);
   }
@@ -1003,12 +1005,13 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {@const done=rr.filter(finished)}
     <small>{done.length} of {rr.length} complete · {done.reduce((m,r)=>m+r.body.minutes,0)} / {totalMin} min</small>
   {:else if c===3}
+    {@const skipped=rr.reduce((n,r)=>n+(r.body.items?.filter(i=>i.skipped).length||0),0)}
     {@const summary=supplementSummary(rr.flatMap(r=>r.body.items ?? [{name:r.body.text, done:finished(r)}]))}
     {#if summary.scheduled}
       <small class="intakeSummary">
         {summary.unique} unique {summary.unique===1?'supplement':'supplements'} <span class="divider">·</span>
         <span class="scheduled">{summary.scheduled} scheduled {summary.scheduled===1?'intake':'intakes'}</span>
-        <strong>{summary.taken} of {summary.scheduled} taken</strong>
+        <strong>{summary.taken} of {summary.scheduled} taken{#if skipped} · {skipped} skipped{/if}</strong>
       </small>
     {:else}
       <small>Nothing scheduled</small>
@@ -1067,13 +1070,17 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
    <div class="checkList">
     {#each b.items as item,i}
      <div class="row" class:taken={item.done}>
-      <input type="checkbox" disabled={busy} aria-label={"Taken "+item.name} checked={item.done} on:change={()=>checkWell(row,i)}/>
+      <input type="checkbox" disabled={busy} aria-label={"Taken "+item.name} checked={item.done} on:change={()=>checkWell(row,i,item.done?"Unlogged":"Taken")}/>
       <button on:click={()=>{const found=supplements.find(x=>matchesSupplement(x,item.name));if(found)detail=found;else {wellness('Supplement',row);expanded=''}}}>{item.name}{item.flag?' *':''}</button>
       <small>{item.amount||'Unspecified'}</small>
+      {#if b.date<=today}
+        <button class="skipIntake" disabled={busy} aria-label={(item.skipped?"Undo skip ":"Skip ")+item.name}
+          aria-pressed={!!item.skipped} on:click={()=>checkWell(row,i,item.skipped?"Unlogged":"Skipped")}>{item.skipped?"Skipped":"Skip"}</button>
+      {/if}
      </div>
     {/each}
    </div>
-   <small>Check each item separately. Select its name for details. Times are examples. Check amounts against the product label.</small>
+   <small>Check taken items or mark a skip. An empty box alone means unlogged. Select a name for details. Check amounts against the product label.</small>
    {#if b.notes}<p>{b.notes}</p>{/if}
   {:else}<p class="entryCopy">{b.text}</p>{/if}
   <div class="row wrap">
@@ -1124,6 +1131,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         />
       {/each}
     {:else if page===9}
+      <button class="green" on:click={()=>historyOpen=true}>Supplement history</button>
       <div class="row filters"><input type="search" placeholder="Search supplements or functions" aria-label="Find supplement" bind:value={query}/>
       <select aria-label="Library filter" bind:value={scope}><option>All items</option><option>In plan</option><option>Potential additions</option></select></div>
       <div class="topicGrid" role="group" aria-label="Browse by function">
@@ -1190,7 +1198,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         </summary>
         <div class="feedDetail">
          {#if b.recovery}<RecoveryList rows={b.recovery} start={b.time}/>{/if}
-         {#each b.items||[] as i}<p>{i.done?'✓':'○'} {i.name} · {i.amount||'Amount unspecified'}</p>{/each}
+         {#each b.items||[] as i}<p>{intakeState(i)} · {i.name} · {i.amount||'Amount unspecified'}</p>{/each}
          {#each b.exercises||[] as ex}<p><b>{ex.name}</b> · {ex.sets.map(t=>(t.done?'✓ ':'○ ')+t.qty+' '+ex.mode+(t.weight?' × '+t.weight+' '+profile.unit:'')).join(' / ')}</p>{#if ex.note}<p>{ex.note}</p>{/if}{/each}
          {#if c===sleepCategory}
            <button class="outline" on:click={()=>logSleep(r)}><Pencil/>Edit sleep</button>
@@ -1359,12 +1367,17 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {/if}
     {#if demo}<footer>Demo · Changes reset on reload</footer>{/if}
   </main>
+  {#if historyOpen}
+    <SupplementHistory entry={detail} {today} close={()=>historyOpen=false}/>
+  {/if}
   {#if detail}
     <Modal title={detail.displayName ?? detail.name} close={()=>detail=null}>
       <small>{detail.uses.length?"In your plan":"Potential addition"}</small>
       <div class="guideTopics">{#each detail.tags as tag}<button style:--hue={paint(tag)} title={"Show all · "+tag} on:click={()=>filterFunction(tag)}>{tag}</button>{/each}</div>
       <section class="guideText"><h3>Potential benefits</h3><p>{detail.benefit}</p></section>
       <section class="guideText guideCaution"><h3>Cautions</h3><p>{detail.caution}</p></section>
+      <button class="green" on:click={()=>historyOpen=true}>View intake and regimen changes</button>
+      <StudyGuide entry={detail}/>
       <BrandSuggestions name={detail.name}/>
       <section class="guideRefs"><h3>Research</h3>
        {#each detail.refs as source}
@@ -1431,6 +1444,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if which===3}
       <button class="choice" on:click={()=>openDaily()}><Pill/><span>Daily supplements<small>Five windows · {profile.daily.repeat}</small></span><ChevronRight/></button>
       <button class="choice" on:click={()=>beginWell('Supplement',null,pickTemplate)}><Plus/>Separate supplement list</button>
+      <button class="choice" on:click={()=>historyOpen=true}><Pill/><span>Supplement history<small>Intake and regimen changes</small></span></button>
     {:else if which===5||which===2}
       <button class="choice" on:click={()=>beginWell(which===5?'Meditation':'Journal',null,pickTemplate)}><Plus/>{which===5?'Meditation':'Journal entry'}</button>
     {:else if which===recoveryCategory}

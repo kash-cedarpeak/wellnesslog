@@ -1,4 +1,5 @@
 <script>
+  import {markIntake} from "./regimen.js";
   import LibrarySearch from "./LibrarySearch.svelte";
   import Modal from "./Modal.svelte";
   import Plus from "@lucide/svelte/icons/plus";
@@ -111,7 +112,7 @@
     };
     if (supp) {
       if (items.every((i) => i.done)) body.status = "done";
-      body.items = items.map((i) => ({ ...i, done: done || i.done }));
+      body.items = items.map((i) => done ? markIntake(i, "Taken") : i);
     }
     if (body.text.length > 4000) {
       problem = "Shorten the entry or split the list.";
@@ -124,7 +125,7 @@
         let entry = { ...body, id, date: shift(body.date, i * interval) };
         if (i) {
           entry.status = "planned";
-          if (supp) entry.items = items.map((v) => ({ ...v, done: false }));
+          if (supp) entry.items = items.map((v) => markIntake(v, "Unlogged"));
         }
         rows.push({
           kind: "wellness",
@@ -140,7 +141,7 @@
         status: "planned",
       };
       delete copy.date;
-      if (supp) copy.items = items.map((v) => ({ ...v, done: false }));
+      if (supp) copy.items = items.map((v) => markIntake(v, "Unlogged"));
       const routines = [
         ...(base.body.routines || []).filter((v) => v.id !== copy.id),
         copy,
@@ -272,7 +273,7 @@
           type="checkbox"
           bind:checked={done}
           on:change={(e) => {
-            items = items.map((i) => ({ ...i, done: e.currentTarget.checked }));
+            items = items.map((i) => markIntake(i, e.currentTarget.checked ? "Taken" : "Unlogged"));
           }}
         />
         {repeat > 1 ? "First entry completed" : "Completed"}

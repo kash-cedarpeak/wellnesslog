@@ -156,7 +156,18 @@ func summary(kind, id string, b obj) (string, obj, error) {
 			if !validSleep(b) {
 				return bad()
 			}
-		case "Supplement", "Meditation", "Journal":
+		case "Supplement":
+			items, _ := b["items"].([]any)
+			for _, v := range items {
+				item, _ := v.(obj)
+				if raw, ok := item["skipped"]; ok {
+					skipped, valid := raw.(bool)
+					if !valid || skipped && (item["done"] == true || b["status"] == "done") {
+						return bad()
+					}
+				}
+			}
+		case "Meditation", "Journal":
 		default:
 			return bad()
 		}
@@ -307,6 +318,11 @@ func (a *app) save(ctx context.Context, owner string, list []mutation) ([]obj, e
 				undo = mutation{Patch: reverse}
 				body = old
 			}
+			if m.Kind == "profile" {
+				if e = saveRegimen(ctx, tx, owner, body); e != nil {
+					return nil, e
+				}
+			}
 			day, sum, e = summary(m.Kind, m.ID, body)
 			if e != nil {
 				return nil, e
@@ -359,7 +375,15 @@ func (a *app) list(ctx context.Context, owner string, q url.Values) (json.RawMes
 	case "base":
 		limit = 15000
 	case "export":
+		if offset == 0 && q.Get("from") == "" && q.Get("to") == "" && q.Get("q") == "" {
+			return a.supplementRows(ctx, owner, q)
+		}
 		limit = 2147483647
+	case "supplements":
+		if offset != 0 || q.Get("from") != "" || q.Get("to") != "" || q.Get("q") != "" {
+			return nil, invalid
+		}
+		return a.supplementRows(ctx, owner, q)
 	default:
 		return nil, invalid
 	}
@@ -375,7 +399,7 @@ func (a *app) list(ctx context.Context, owner string, q url.Values) (json.RawMes
 	}
 	e := a.db.QueryRow(ctx, `SELECT coalesce(jsonb_agg(x),'[]') FROM
  (SELECT kind,id,version,updated,body FROM entries WHERE owner=$1 AND body IS NOT NULL
- AND (kind=$2 OR ($2='base' AND kind in ('template','profile')) OR $2='export')
+ AND (kind=$2 OR ($2='base' AND kind in ('template','profile')) OR ($2='export' AND kind<>'regimen'))
  AND ($3='' OR day BETWEEN $3 AND $4) AND ($5='' OR body->>'title' ILIKE '%'||$5||'%' OR body->>'text' ILIKE '%'||$5||'%' OR body->>'notes' ILIKE '%'||$5||'%' OR EXISTS(SELECT 1 FROM jsonb_array_elements(body->'exercises') x WHERE x->>'name' ILIKE '%'||$5||'%'))
  ORDER BY day DESC,CASE WHEN kind='wellness' THEN body->>'time' END DESC,id DESC LIMIT $6 OFFSET $7)x`, owner, kind, from, to, q.Get("q"), limit, offset).Scan(&data)
 	return data, e

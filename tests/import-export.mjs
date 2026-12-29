@@ -26,7 +26,14 @@ const changes = planImport(backup, await list("export"));
 assert.equal((await save(changes)).length, changes.length);
 const rows = await list("export");
 assert.throws(() => planImport(backup, rows), /empty journal/);
-const restored = unpack(rows);
+// The restored schedule supplies one new baseline, never a reconstructed intake.
+const {regimenHistory, ...restored} = unpack(rows);
+assert.equal(regimenHistory.length, 1);
+assert.ok(Number.isFinite(Date.parse(regimenHistory[0].saved)));
+assert.deepEqual(regimenHistory[0].plan, {
+  start: backup.daily.start, end: "", repeat: "Paused",
+  groups: [{title:"Morning", time:"07:00", items:[{name:"Sample",amount:"2 pills"}]}],
+});
 // Database order is independent of export order. Preserve all nested order.
 for (const db of [backup, restored]) {
   for (const items of [db.templates, db.sessions, db.wellness]) {

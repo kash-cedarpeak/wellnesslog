@@ -54,7 +54,7 @@ export function scheduleActivities(plan) {
 export function duplicate(b,date){
  if(!b.type)return {...scheduled(b,date),notes:''}
  const next={...structuredClone(b),id:uid(),date,status:'planned',notes:''}
- if(next.items)next.items.forEach(i=>i.done=false)
+ if(next.items)next.items.forEach(i=>{i.done=false;delete i.skipped})
  else next.text=b.type==='Journal'?'':b.title
  return next
 }

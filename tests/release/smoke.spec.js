@@ -279,3 +279,46 @@ test("check-ins survive reload without changing activity totals", async ({page})
   await button("Okay").click();
   await expect(button("Morning · Okay")).toBeVisible();
 });
+
+test("supplement history preserves a checkoff and a skipped repeat through a schedule edit", async ({page}) => {
+  const button = name => page.getByRole("button",{name,exact:true});
+  const openPlan=async()=>{
+    await button("Plan Supplements").click();
+    await page.getByRole("button",{name:/^Daily supplements/}).click();
+  };
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await openPlan();
+  for (let i=1;i<=2;i++){
+    await button("Add supplement").click();
+    await page.getByRole("combobox",{name:"Item "+i}).fill("Vitamin C");
+    await page.getByLabel("Amount "+i,{exact:true}).fill(i+" tablets");
+  }
+  await button("Save schedule").click();
+  await page.getByTitle(/^Open Morning/).click();
+  await page.getByRole("checkbox",{name:"Taken Vitamin C"}).first().check();
+  await expect(page.getByRole("checkbox",{name:"Taken Vitamin C"}).first()).toBeEnabled();
+  await button("Skip Vitamin C").last().click();
+  await expect(button("Undo skip Vitamin C")).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await openPlan();
+  await page.getByLabel("Amount 1",{exact:true}).fill("new amount");
+  await button("Save schedule").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await page.getByTitle(/^Open Morning/).click();
+  await expect(page.getByRole("checkbox",{name:"Taken Vitamin C"}).first()).toBeChecked();
+  await expect(button("Undo skip Vitamin C")).toBeVisible();
+  await button("Vitamin C").first().click();
+  await expect(page.getByText("What the studies looked at")).toBeVisible();
+  await button("View intake and regimen changes").click();
+  const history=page.getByRole("dialog",{name:"Supplement history"});
+  await expect(history.getByRole("article")).toHaveCount(2);
+  await expect(history.getByText("1 tablets",{exact:true})).toBeVisible();
+  await history.getByRole("button",{name:"Regimen changes"}).click();
+  await expect(history.getByText(/1 tablets.*→.*new amount/)).toBeVisible();
+  for(const width of [390,768,1360]){
+    await page.setViewportSize({width,height:844});
+    expect(await history.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  }
+});
