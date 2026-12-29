@@ -45,10 +45,12 @@
   import Daily from "./Daily.svelte"
   import SwitchRow from "./SwitchRow.svelte"
   import SupplementHistory from "./SupplementHistory.svelte"
+  import NutrientCoverage from "./NutrientCoverage.svelte"
   import StudyGuide from "./StudyGuide.svelte"
   import {studyGuide} from "./evidence.js"
   import {changeIntake, entryTitle, intakeState, windowLabel} from "./regimen.js"
   let historyOpen = false
+  let coverageOpen = false
   import { homeOrder, restCategories, toggleCategoryRest, clearWorkoutRest } from "./categories.js"
   import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,sleepCategory,journalOption,journalLog,templateLanes} from "./six"
   const order=[0,4,1,recoveryCategory,5,sleepCategory,3,2],symbols=[Dumbbell,Wind,NotebookPen,Pill,Footprints,Moon,Leaf,BedDouble]
@@ -1174,7 +1176,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         />
       {/each}
     {:else if page===9}
-      <button class="green" on:click={()=>historyOpen=true}>Supplement history</button>
+      <div class="row libraryActions">
+        <button class="green" on:click={()=>coverageOpen=true}><ChartNoAxesCombined/>Nutrient coverage</button>
+        <button class="outline" on:click={()=>historyOpen=true}>Supplement history</button>
+      </div>
       <div class="row filters"><input type="search" placeholder="Search supplements or functions" aria-label="Find supplement" bind:value={query}/>
       <select aria-label="Library filter" bind:value={scope}><option>All items</option>{#each planSections as section}<option>{section}</option>{/each}</select></div>
       <div class="topicGrid" role="group" aria-label="Browse by function">
@@ -1411,6 +1416,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {/if}
     {#if demo}<footer>Demo · Changes reset on reload</footer>{/if}
   </main>
+  {#if coverageOpen}
+    <NutrientCoverage entries={supplements} value={profile.nutrition}
+      persist={value=>saveProfileField("nutrition", value)} close={()=>coverageOpen=false}/>
+  {/if}
   {#if historyOpen}
     <SupplementHistory entry={detail} {today} close={()=>historyOpen=false}/>
   {/if}

@@ -352,8 +352,8 @@ test("supplement suggestions cover the guide with distinct, direct Amazon US pro
     assert.equal(new Set(options.map(o => o.brand)).size, options.length, name);
     for (const {brand, product, strength, asin} of options) {
       assert.ok(brand.trim() && product.trim(), name);
-      assert.match(strength, /\d (?:mg|mcg|IU|FU)\b/, asin);
-      assert.match(strength, / per (?:\d+ )?(?:capsules?|tablets?|softgels?|gummies|caplets?|serving|packet)$/, asin);
+      assert.match(strength, /\d (?:g|mg|mcg|IU|FU)\b/, asin);
+      assert.match(strength, / per (?:\d+ )?(?:capsules?|tablets?|softgels?|gummies|caplets?|serving|packet|scoops?)$/, asin);
       assert.ok(!listingIds.has(asin), asin);
       listingIds.add(asin);
       assert.match(asin, /^B[A-Z0-9]{9}$/);
@@ -853,4 +853,51 @@ test("Upon Waking matches older Morning checkoffs and does not invent a regimen 
   assert.equal(saved.body.title,"Morning");
   const history=demoPlans(demoPlans([],legacy,null),daily,day);
   assert.equal(regimenChanges(history).length,1);
+});
+
+import { coverage, presets, validNutrition } from "./nutrition.js";
+
+function perDay(name, daily) {
+  const { product, units, nutrients } = presets[name];
+  return { name, product, units, daily, nutrients };
+}
+
+test("coverage includes only confirmed In Plan amounts, independent of scheduled or logged entries", () => {
+  const whey = perDay("Whey protein", 1);
+  const combo = perDay("Calcium magnesium zinc", 1);
+  const names = [whey.name, combo.name, "Creatine monohydrate", "Vitamin C"];
+  const entries = supplementPlan(undefined, names);
+  const value = {labels:[whey, combo, perDay("Vitamin D-3", 1)], targets:{protein:100}};
+  const {rows,active} = coverage(entries, value);
+  const get = k => rows.find(r=>r.key===k);
+  assert.deepEqual(active,[whey,combo]);
+  assert.equal(get("protein").left,75);
+  assert.equal(get("calcium").total,370+1000/3);
+  assert.equal(get("magnesium").total,115+400/3);
+  assert.equal(get("zinc").over,4+25/3-11);
+  assert.equal(get("zinc").left,0);
+  assert.equal(get("vitaminD").total,5);
+  assert.equal(get("vitaminC").total,15);
+  assert.equal(get("calcium").parts.length,2);
+  assert.equal(get("creatine"),undefined);
+  assert.ok(matchesSupplement(entries.find(s=>s.name==="Creatine monohydrate"),"Creatine 5 g"));
+  assert.ok(!matchesSupplement(entries.find(s=>s.name==="Creatine monohydrate"),"Creatinine"));
+  assert.ok(coverage(supplementPlan(),value).rows.every(r=>r.total===0));
+  assert.equal(coverage(entries,{labels:[perDay("Whey protein",2)]}).rows[0].left,0);
+  assert.equal(coverage(entries,{labels:[perDay("Whey protein",0.5)]}).rows[0].total,12.5);
+});
+
+test("nutrition survives a full backup and invalid doses and duplicate labels are rejected", () => {
+  const labels = Object.keys(presets).map(name=>perDay(name, 1));
+  const nutrition = {labels,targets:{protein:88}};
+  const db = {...starter(dateKey()), nutrition};
+  const rows = planImport(db,[]);
+  assert.deepEqual(unpack(rows).nutrition,nutrition);
+  assert.throws(()=>planImport(db,rows), /nutrient labels/);
+  for (const bad of [null, {}, {...nutrition,targets:{fake:20}}, {...nutrition,targets:{protein:NaN}},
+      {...nutrition,labels:[...labels,labels[0]]}, ...[{daily:Infinity},{units:0},{daily:-1},
+        {nutrients:{}},{nutrients:{protein:"2"}}].map(v=>({targets:{},labels:[{...labels[0],...v}]}))]) {
+    assert.equal(validNutrition(bad),false);
+    assert.equal(validDb({...db,nutrition:bad}),false);
+  }
 });

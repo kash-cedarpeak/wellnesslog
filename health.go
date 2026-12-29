@@ -14,6 +14,7 @@ var labValue = regexp.MustCompile("^(?:[<>]=?|[≤≥])?-?[0-9]+(?:[.][0-9]+)?$"
 func profileCheckpoint(body obj) obj {
 	snapshot := maps.Clone(body)
 	delete(snapshot, "health")
+	delete(snapshot, "nutrition")
 	return snapshot
 }
 

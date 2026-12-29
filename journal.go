@@ -139,6 +139,9 @@ func summary(kind, id string, b obj) (string, obj, error) {
 				seen[name] = true
 			}
 		}
+		if raw, present := b["nutrition"]; present && !validNutrition(raw) {
+			return bad()
+		}
 		if raw, present := b["health"]; present && !validHealth(raw) {
 			return bad()
 		}
@@ -359,6 +362,7 @@ func (a *app) save(ctx context.Context, owner string, list []mutation) ([]obj, e
 		// Profile undo is disabled. Keep sensitive history out of journal change records.
 		if m.Kind == "profile" {
 			delete(undo.Body, "health")
+			delete(undo.Body, "nutrition")
 			if checkpoint != nil {
 				checkpoint = profileCheckpoint(body)
 			}

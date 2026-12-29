@@ -1213,6 +1213,34 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
       }
     ],
     "keywords": "cellular regeneration longevity antioxidant aging brain cognition memory focus"
+  },
+  {
+    name: "Whey protein", group: "Protein", uses: [], tags: ["Bones, Joints & Muscles"],
+    benefit: "Whey is a milk protein. Count the grams of protein on the label toward your daily total. Fortified powders can also contribute vitamins and minerals.",
+    caution: "Avoid whey if you have a milk allergy. Check the label for other allergens. If you have a prescribed protein limit, include shakes in that limit.",
+    refs: [
+      {
+        url: "https://pubmed.ncbi.nlm.nih.gov/28698222/",
+        title: "Protein supplementation and resistance training in healthy adults",
+        journal: "British Journal of Sports Medicine", year: "2018",
+        summary: "Across resistance training trials, added protein modestly improved gains in strength and lean mass. The review included several protein sources."
+      }
+    ],
+    keywords: "whey isolate concentrate milk shake protein powder muscle recovery"
+  },
+  {
+    name: "Creatine monohydrate", group: "Sports nutrition", uses: [], tags: ["Bones, Joints & Muscles"],
+    benefit: "Creatine can support repeated, short bursts of intense exercise and strength gains during resistance training.",
+    caution: "Water retention can increase body weight. If you have kidney disease, discuss use with your clinician. Creatine does not count toward your protein target.",
+    refs: [
+      {
+        url: "https://pubmed.ncbi.nlm.nih.gov/39519498/",
+        title: "Creatine and resistance training in adults younger than 50",
+        journal: "Nutrients", year: "2024",
+        summary: "In a review of 23 trials, participants taking creatine during resistance training gained more strength on average than those taking placebo. Most participants were men."
+      }
+    ],
+    keywords: "creatine monohydrate powder strength power performance training"
   }
 ]
 
@@ -1221,6 +1249,8 @@ for (const entry of supplements) {
   byName.set(entry.name.toLowerCase(), entry);
   if (entry.displayName) byName.set(entry.displayName.toLowerCase(), entry);
 }
+byName.set("creatine", byName.get("creatine monohydrate"));
+byName.set("whey", byName.get("whey protein"));
 
 // Older schedules put the strength and a middle-dot brand suffix in the
 // name. Compare whole ingredient labels without rewriting the saved entry.

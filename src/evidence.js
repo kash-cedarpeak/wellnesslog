@@ -115,6 +115,8 @@ const research = new Map(
     ],
     ["Ergothionine (EGT)", "Blood levels and cognition", "indirect"],
     ["PQQ (pyrroloquinoline quinone)", "Memory and attention", "limited"],
+    ["Whey protein", "Added protein during resistance training", "specific"],
+    ["Creatine monohydrate", "Strength gains with resistance training", "specific"],
   ].map(([name, outcome, evidence, signal]) => [
     name,
     {

@@ -421,3 +421,4 @@ button.bar:hover{background:var(--hover)}
 .checkList .row>button:not(.skipIntake){min-width:0}
 .checkList .row small{overflow-wrap:anywhere}
 @media(max-width:540px){.checkList .row{gap:6px}.checkList .row small{max-width:26%}}
+.libraryActions > button {flex:1 1 175px}

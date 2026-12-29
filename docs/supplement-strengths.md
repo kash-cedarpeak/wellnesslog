@@ -93,3 +93,7 @@ Each row ties the product ID used in the supplement library to a product sheet, 
 | Ergothionine (EGT) | Double Wood | `B0DJRJQ33H` | [30 mg per capsule](https://doublewoodsupplements.com/products/l-ergothioneine-supplement) |
 | PQQ (pyrroloquinoline quinone) | Life Extension | `B00B35AB4Q` | [20 mg per capsule](https://www.lifeextension.com/vitamins-supplements/item01647/pqq-caps) |
 | PQQ (pyrroloquinoline quinone) | Nutricost | `B07BH4JG35` | [20 mg per capsule](https://nutricost.com/products/nutricost-pqq-20mg-capsules) |
+| Whey protein | Isopure | `B0FF3KF2NG` | [25 g protein per scoop](https://www.directionsforme.org/product/463618) |
+| Whey protein | Optimum Nutrition | `B002DYIZH6` | [24 g protein per serving](https://www.optimumnutrition.com/en-us/products/gold-standard-100-whey-protein-powder) |
+| Creatine monohydrate | Optimum Nutrition | `B002DYIZEE` | [5 g per serving](https://www.optimumnutrition.com/en-us/products/creatine-monohydrate-micronized-powder) |
+| Creatine monohydrate | Nutricost | `B00GL2HMES` | [5 g per serving](https://nutricost.com/products/nutricost-creatine-monohydrate-powder-500-grams) |

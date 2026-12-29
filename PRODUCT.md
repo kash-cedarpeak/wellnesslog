@@ -79,6 +79,10 @@ The daily supplement schedule starts paused. Open **Templates → Supplements �
 
 Open a card in **Apps → Supplement library** and use the **In plan** switch to move it between **In Plan** and **Out of Plan**. All switches start off. The list is independent of scheduled times and recorded intake. Changing one leaves the others intact.
 
+In **Supplement library → Nutrient coverage**, use **Labels** to enter the product’s serving size, daily quantity and amounts per serving. Check any prefilled values against your package. The chart adds the confirmed amounts from products currently marked **In plan**. Switching a product off excludes its contribution and keeps the label for later. Saving a label leaves your supplement schedule and intake history unchanged.
+
+**Targets** starts with selected [FDA Daily Values](https://www.fda.gov/food/nutrition-facts-label/daily-value-nutrition-and-supplement-facts-labels). Override any value or clear the field to restore the default. Select a bar for the product breakdown and an example food portion. The balance excludes meals and unentered labels. It cannot establish a deficiency or a safe upper limit. Ingredients like creatine have no percentage here unless a product also lists a tracked nutrient. Labels and targets travel with a full journal JSON backup.
+
 To choose a time, open **Templates → Supplements**, select a window such as **Upon Waking**, then select **Add supplement**. Focus the empty item field to see your planned supplements, or type to search the full library or enter a custom name. Set the time and save. You can schedule the same supplement in more than one window.
 
 Open **Supplements → + → Supplement history** or use **Apps → Supplement library**. Choose a product to see its own history, or search the full history for a custom item. **Intake** lists dated entries through today. Check an item to record it as taken, or choose **Skip** to record an explicit skip. Select **Skipped** again to undo it. Unchecked entries without an explicit skip stay unlogged. A scheduled time is not a verified time of ingestion. Each repeated intake keeps its own status.

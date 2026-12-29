@@ -460,3 +460,44 @@ test("In plan is independent of the window selected later in Templates", async (
   await expect(toggle).not.toBeChecked();
   await expect(details.getByText(/Scheduled · Lunch/)).toBeVisible();
 });
+
+test("nutrient coverage uses confirmed labels and persists independently of the schedule", async ({page})=>{
+  const button = name => page.getByRole("button",{name,exact:true});
+  const library = async () => {
+    await button("Apps").click();
+    await button("Supplement library").click();
+  };
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await library();
+  await expect(button("Creatine monohydrate")).toBeVisible();
+  const toggle = page.getByRole("switch",{name:"In plan",exact:true});
+  await button("Whey protein").click();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await button("Close").click();
+  await button("Nutrient coverage").click();
+  const dialog = page.getByRole("dialog",{name:"Nutrient coverage"});
+  await dialog.getByRole("button",{name:/Whey protein.*Add label/}).click();
+  await button("Use label").click();
+  await page.getByLabel("Units per day").fill("1");
+  await button("Save label").click();
+  await expect(dialog.getByText("25 g left")).toBeVisible();
+  await button("Targets").click();
+  await page.getByLabel("Protein (g)",{exact:true}).fill("100");
+  await button("Save targets").click();
+  await expect(dialog.getByText("75 g left")).toBeVisible();
+  await page.reload();
+  await library();
+  await button("Nutrient coverage").click();
+  await dialog.getByText("Protein",{exact:true}).click();
+  await expect(dialog.getByText("57 g left with this serving")).toBeVisible();
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  await button("Close").click();
+  await button("Whey protein").click();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await button("Close").click();
+  await button("Nutrient coverage").click();
+  await expect(dialog.getByText("75 g left")).toHaveCount(0);
+});

@@ -16,7 +16,7 @@
           <div class="brandLine">
             <a href={item.href} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"
               aria-label={`${item.brand} on Amazon US (opens in a new tab)`}>{item.brand}</a>
-            <span>{item.strength.replace(/(\d) (mg|mcg|IU|FU)\b/g, "$1\u00a0$2")}</span>
+            <span>{item.strength.replace(/(\d) (g|mg|mcg|IU|FU)\b/g, "$1\u00a0$2")}</span>
           </div>
           <small>{item.product}</small>
         </li>
