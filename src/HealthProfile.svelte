@@ -359,6 +359,10 @@
               {#if preview[key]}<dt>{label}</dt>
                 <dd>{preview[key]}</dd>{/if}
             {/each}
+            {#if preview.macroSettings}
+              <dt>Macro plan</dt>
+              <dd>{preview.macroSettings.protein}% protein · {preview.macroSettings.carbs}% carbs · {preview.macroSettings.fat}% fat · {preview.macroSettings.reduction} kcal/day reduction</dd>
+            {/if}
           </dl>
           <strong>
             {preview.labs.length - data.labs.length} new {preview.labs.length -

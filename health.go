@@ -25,6 +25,20 @@ func healthText(raw any, limit int) bool {
 	return ok && !strings.ContainsRune(s, 0) && strings.TrimSpace(s) == s && utf8.RuneCountInString(s) <= limit
 }
 
+func validMacroSettings(raw any) bool {
+	settings, ok := raw.(obj)
+	if !ok || len(settings) != 4 {
+		return false
+	}
+	whole := func(key string, min, max int) bool {
+		n, ok := settings[key].(float64)
+		return ok && n >= float64(min) && n <= float64(max) && n == float64(int(n))
+	}
+	return whole("protein", 10, 35) && whole("carbs", 45, 65) && whole("fat", 20, 35) &&
+		num(settings["protein"])+num(settings["carbs"])+num(settings["fat"]) == 100 &&
+		whole("reduction", 0, 500) && int(num(settings["reduction"]))%25 == 0
+}
+
 func validHealth(raw any) bool {
 	profile, ok := raw.(obj)
 	if !ok {
@@ -32,6 +46,10 @@ func validHealth(raw any) bool {
 	}
 	for key, field := range profile {
 		switch key {
+		case "macroSettings":
+			if !validMacroSettings(field) {
+				return false
+			}
 		case "heightCm", "weightKg":
 			n, err := strconv.ParseFloat(str(field), 64)
 			if err != nil || !profileMeasurement.MatchString(str(field)) ||

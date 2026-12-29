@@ -1,10 +1,12 @@
 <script>
   import Modal from "./Modal.svelte";
-  import { macroPlan, measurements, withMeasurements, energySource, macroSource, levels, validMeasurement } from "./macros.js";
+  import MacroEditor from "./MacroEditor.svelte";
+  import { planDetails, macroRanges, measurements, withMeasurements, energySource, macroSource, levels, validMeasurement } from "./macros.js";
   import { checkHealth } from "./health.js";
 
   let { health, today, unit = "lb", persist, openCoverage, compact = false } = $props();
-  let plan = $derived(macroPlan(health, today));
+  let plan = $derived(planDetails(health, today));
+  let adjusting = $state(false);
   let metric = $state(false);
   let base = $state.raw({});
   let inputs = $state({});
@@ -25,7 +27,7 @@
     draft.heightCm && !validMeasurement("heightCm",draft.heightCm) ? "Check the height and units." :
     draft.weightKg && !validMeasurement("weightKg",draft.weightKg) ? "Check the weight and units." :
     birthYear && (!/^[1-9]\d{3}$/.test(birthYear) || age < 0 || age > 120) ? "Check the year of birth." : "");
-  let preview = $derived(problem ? null : macroPlan(draft, today));
+  let preview = $derived(problem ? null : planDetails(draft, today));
 
   function summary(health, unit) {
     const metric = unit === "kg";
@@ -71,27 +73,49 @@
 </script>
 
 {#snippet breakdown(result)}
-  <div class="energy"><strong>{result.calories.toLocaleString("en-US")}</strong> kcal/day <span>Maintenance</span></div>
-  <div class="split" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="energy">
+    <strong>{result.amounts.calories.toLocaleString("en-US")}</strong> kcal/day
+    <span>{result.reduction ? "−" + result.reduction + " kcal/day" : "Maintenance"}</span>
+  </div>
+  {#if result.reduction}
+    <small>Estimated maintenance · {result.maintenance.toLocaleString("en-US")} kcal/day</small>
+  {/if}
+  <div class="split" aria-hidden="true">
+    {#each macroRanges as item}
+      <i style:background={item.color} style:flex={result.split[item.key]}></i>
+    {/each}
+  </div>
   <div class="figures">
-    <div><small>Protein · 20%</small><b>{result.protein} g</b></div>
-    <div><small>Carbs · 50%</small><b>{result.carbs} g</b></div>
-    <div><small>Fat · 30%</small><b>{result.fat} g</b></div>
+    {#each macroRanges as item}
+      <div><small>{item.name} · {result.split[item.key]}%</small><b>{result.amounts[item.key]} g</b></div>
+    {/each}
   </div>
 {/snippet}
 
 <section class={["macro", compact ? "compact" : "panel"]} aria-label="Macro plan">
   <div class="headline">
     <h3>Macro plan</h3>
-    <button class="outline" onclick={edit}>{plan ? "Edit measurements" : "Set up macro plan"}</button>
+    {#if plan}
+      <button class="outline" onclick={()=>adjusting=true}>Edit plan</button>
+    {:else}
+      <button class="outline" onclick={edit}>Set up macro plan</button>
+    {/if}
   </div>
   {#if plan}
     {#if compact}
-      <small>Estimated maintenance · {plan.calories.toLocaleString("en-US")} kcal/day · From Health Profile</small>
+      <small>{plan.amounts.calories.toLocaleString("en-US")} kcal/day · {plan.reduction ? plan.reduction + " kcal below maintenance" : "Estimated maintenance"} · Health Profile</small>
     {:else}
       {@render breakdown(plan)}
+    {/if}
+    {#if health.macroSettings?.reduction > plan.reduction}
+      <small>The calorie reduction is limited for your current estimate. Edit the plan to update it.</small>
+    {/if}
+    <div class="measurements">
       <small>{summary(health, unit)} · {health.activityLevel}</small>
-      <small>Estimated with your birth year. This balanced split is one example for adults maintaining weight.</small>
+      <button onclick={edit}>Edit measurements</button>
+    </div>
+    {#if adjusting}
+      <MacroEditor {health} {today} {persist} close={()=>adjusting=false}/>
     {/if}
   {:else}
     {#if health?.heightCm || health?.weightKg}<b>{summary(health, unit)}</b>{/if}
@@ -137,7 +161,7 @@
       {:else}
         <small>{birthYear && age < 19 ? "Adult estimates start at age 19." : "Complete all five profile fields for an estimate. You can save partial measurements."}</small>
       {/if}
-      <small>Uses <a href={energySource} target="_blank" rel="noreferrer">adult energy equations and activity categories</a> with age estimated from birth year. The <a href={macroSource} target="_blank" rel="noreferrer">macro split</a> is a balanced example. Pregnancy, breastfeeding and medical diets need separate guidance.</small>
+      <small>Uses <a href={energySource} target="_blank" rel="noreferrer">adult energy equations and activity categories</a> with age estimated from birth year. The default <a href={macroSource} target="_blank" rel="noreferrer">macro split</a> is a balanced example. Pregnancy, breastfeeding and medical diets need separate guidance.</small>
       {#if error}<p role="alert">{error}</p>{/if}
       <button class="green" disabled={busy || !!problem}>Save to Health Profile</button>
     </form>
@@ -152,10 +176,9 @@
   .energy {justify-content:flex-start; font-size:.86rem; color:var(--sub)}
   .energy strong {font-size:1.65rem; letter-spacing:-.04em; color:var(--accent)}
   .energy span {margin-left:auto}
-  .split {height:9px; display:grid; grid-template-columns:2fr 5fr 3fr; gap:3px; overflow:hidden; border-radius:6px}
-  .split i {background:var(--accent)}
-  .split i:nth-child(2){background:var(--purple)}
-  .split i:last-child{background:#50cbbb}
+  .split {height:9px; display:flex; gap:3px; overflow:hidden; border-radius:6px}
+  .measurements {display:flex; gap:4px 10px; justify-content:space-between; align-items:center; flex-wrap:wrap}
+  .measurements button {padding:4px 0; font-size:.8rem; color:var(--accent); min-height:34px}
   .figures,.fields,.height {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
   .figures small {font-size:.76rem; margin-bottom:4px}
   .figures b {font-size:1.13rem}

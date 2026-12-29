@@ -856,7 +856,7 @@ test("Upon Waking matches older Morning checkoffs and does not invent a regimen 
 });
 
 import { coverage, presets, validNutrition } from "./nutrition.js";
-import { macroPlan, withMeasurements, measurements, levels } from "./macros.js";
+import { balanceMacros, defaultSplit, macroRanges, planDetails, validMacroSettings, macroPlan, withMeasurements, measurements, levels } from "./macros.js";
 
 function perDay(name, daily) {
   const { product, units, nutrients } = presets[name];
@@ -936,4 +936,47 @@ test("metric and imperial measurements round-trip without changing estimates", (
   for(const metric of [true,false]) assert.deepEqual(withMeasurements(h, measurements(h,metric),metric),h);
   assert.deepEqual(macroPlan(h,"2026-06-30"),{calories:2228,protein:111,carbs:278,fat:74});
   assert.equal(macroPlan({...h,weightKg:"80"},"2026-06-30").protein,119);
+});
+
+test("macro sliders balance every position and preserve the last choice when feasible", () => {
+  const split = balanceMacros(defaultSplit,"protein",25);
+  assert.deepEqual(split,{protein:25,carbs:50,fat:25});
+  assert.deepEqual(balanceMacros(split,"carbs",55,"protein"),{protein:25,carbs:55,fat:20});
+  for (let protein=10;protein<=35;protein++) for (let carbs=45;carbs<=65;carbs++) {
+    const start={protein,carbs,fat:100-protein-carbs};
+    if (start.fat<20 || start.fat>35) continue;
+    for (const {key,min,max} of macroRanges) for(const previous of Object.keys(start)) {
+      if (previous===key) continue;
+      for(let v=min;v<=max;v++) {
+        const next=balanceMacros(start,key,v,previous);
+        assert.equal(next[key],v);
+        assert.ok(validMacroSettings({...next,reduction:0}));
+      }
+    }
+  }
+});
+
+test("adjustments persist in profile backups, respect conflicts and follow changing maintenance",()=>{
+  const base={birthYear:"1986",sex:"Female",activityLevel:"Low active",heightCm:"167.64",weightKg:"68.038855",labs:[]};
+  const macroSettings={protein:25,carbs:50,fat:25,reduction:250};
+  const health={...base,macroSettings};
+  const day="2026-01-01";
+  assert.deepEqual(macroPlan(health,day),{calories:1978,protein:124,carbs:247,fat:55});
+  const changed={...health,weightKg:"75"};
+  assert.equal(macroPlan(changed,day).calories,macroPlan({...base,weightKg:"75"},day).calories-250);
+  assert.equal(planDetails(health,day).maintenance,macroPlan(base,day).calories);
+  const file={format:"WellnessLog.health.v1",health};
+  assert.deepEqual(mergeHealth(base,file),health);
+  assert.deepEqual(mergeHealth(health,file),health);
+  assert.throws(()=>mergeHealth({...health,macroSettings:{...macroSettings,reduction:0}},file),/Macro plan differs/);
+  assert.deepEqual(unpack(planImport({...starter(day),health},[])).health,health);
+  for (const bad of [{protein:24},{fat:26,carbs:49.5,protein:24.5},{protein:36,carbs:44,fat:20},
+      {reduction:-25},{reduction:125.1},{reduction:525},{extra:true}]) {
+    assert.throws(()=>checkHealth({...base,macroSettings:{...macroSettings,...bad}}));
+  }
+  const low=planDetails({...health,birthYear:"1946",heightCm:"140",weightKg:"45",
+    activityLevel:"Inactive",macroSettings:{...macroSettings,reduction:500}},day);
+  assert.ok(low.amounts.calories>=1000 && low.reduction<500);
+  assert.equal(low.reduction % 25,0);
+  assert.equal(low.maintenance-low.amounts.calories,low.reduction);
 });

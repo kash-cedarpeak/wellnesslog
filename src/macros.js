@@ -27,7 +27,41 @@ export function validMeasurement(key, value) {
   return key === "weightKg" && +value >= 10 && +value <= 800;
 }
 
-export function macroPlan(health, today) {
+export const defaultSplit = Object.freeze({ protein: 20, carbs: 50, fat: 30 });
+export const macroRanges = [
+  { key: "protein", name: "Protein", min: 10, max: 35, color: "var(--accent)" },
+  { key: "carbs", name: "Carbs", min: 45, max: 65, color: "var(--purple)" },
+  { key: "fat", name: "Fat", min: 20, max: 35, color: "var(--macro-fat, #50cbbb)" },
+];
+export const reductionStep = 25;
+
+export function validMacroSettings(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).length === 4 &&
+    Number.isInteger(value.reduction) && value.reduction >= 0 && value.reduction <= 500 &&
+    value.reduction % reductionStep === 0 &&
+    macroRanges.every(({key, min, max}) =>
+      Number.isInteger(value[key]) && value[key] >= min && value[key] <= max) &&
+    value.protein + value.carbs + value.fat === 100;
+}
+
+export function sameMacroSettings(a, b) {
+  return a.reduction === b.reduction && macroRanges.every(({key}) => a[key] === b[key]);
+}
+
+// Keep the last edited share steady when possible. The third share absorbs the
+// change first, then the other two move together at their respective bounds.
+export function balanceMacros(split, changed, value, previous) {
+  const [a, b] = macroRanges.filter(m => m.key !== changed);
+  const [held, other] = b.key === previous ? [b, a] : [a, b];
+  const left = 100 - value;
+  const low = Math.max(held.min, left - other.max);
+  const high = Math.min(held.max, left - other.min);
+  const keep = Math.min(high, Math.max(low, split[held.key]));
+  return { [changed]: value, [held.key]: keep, [other.key]: left - keep };
+}
+
+export function planDetails(health, today) {
   if (!health || !/^[1-9]\d{3}$/.test(health.birthYear) ||
       !macroFields.every(([key]) => validMeasurement(key, health[key]))) return null;
   const age = Number(today.slice(0, 4)) - Number(health.birthYear);
@@ -35,13 +69,28 @@ export function macroPlan(health, today) {
   const [a,b,c,d] = coefficients[health.sex][levels.indexOf(health.activityLevel)];
   const kcal = a + b * age + c * Number(health.heightCm) + d * Number(health.weightKg);
   if (kcal <= 0) return null;
-  // One balanced example within adult AMDRs. The DRI does not prescribe a single split.
+  const maintenance = Math.round(kcal);
+  // The editor never lowers a goal below the NIDDK Body Weight Planner floor.
+  const maxReduction = Math.min(500, Math.max(0, Math.floor((maintenance - 1000) / reductionStep) * reductionStep));
+  const settings = health.macroSettings;
+  const split = settings
+    ? { protein: settings.protein, carbs: settings.carbs, fat: settings.fat }
+    : defaultSplit;
+  const reduction = Math.min(settings?.reduction ?? 0, maxReduction);
+  const energy = kcal - reduction;
   return {
-    calories: Math.round(kcal),
-    protein: Math.round(kcal * 0.20 / 4),
-    carbs: Math.round(kcal * 0.50 / 4),
-    fat: Math.round(kcal * 0.30 / 9),
+    maintenance, maxReduction, reduction, split,
+    amounts: {
+      calories: maintenance - reduction,
+      protein: Math.round(energy * split.protein / 400),
+      carbs: Math.round(energy * split.carbs / 400),
+      fat: Math.round(energy * split.fat / 900),
+    },
   };
+}
+
+export function macroPlan(health, today) {
+  return planDetails(health, today)?.amounts ?? null;
 }
 
 const cmPerInch = 2.54, kgPerLb = 0.45359237;

@@ -43,3 +43,25 @@ func TestMacroProfile(t *testing.T) {
 		}
 	}
 }
+
+func TestHealthMacroSettings(t *testing.T) {
+	values := obj{"protein": 25.0, "carbs": 50.0, "fat": 25.0, "reduction": 250.0}
+	profile := healthFixture()
+	profile["health"] = obj{"labs": []any{}, "macroSettings": values}
+	if _, _, err := summary("profile", "me", profile); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []any{nil, []any{}, "25", obj{"protein": 20.0},
+		obj{"protein": 36.0, "carbs": 44.0, "fat": 20.0, "reduction": 0.0},
+		obj{"protein": 20.5, "carbs": 49.5, "fat": 30.0, "reduction": 0.0}} {
+		if validHealth(obj{"labs": []any{}, "macroSettings": bad}) {
+			t.Errorf("accepted invalid macro settings %v", bad)
+		}
+	}
+	for _, bad := range []any{-25.0, 12.0, 525.0, "250", nil} {
+		values["reduction"] = bad
+		if _, _, err := summary("profile", "me", profile); err == nil {
+			t.Errorf("accepted invalid reduction %v", bad)
+		}
+	}
+}

@@ -1,4 +1,4 @@
-import { macroFields, validMeasurement } from "./macros.js";
+import { macroFields, validMeasurement, validMacroSettings, sameMacroSettings } from "./macros.js";
 
 export const profileFields = [
   ["birthYear", "Year of birth"],
@@ -36,6 +36,10 @@ export function checkHealth(data) {
     throw Error("Use a health profile with up to 5,000 lab results.");
   for (const [key, value] of Object.entries(data)) {
     if (key === "labs") continue;
+    if (key === "macroSettings") {
+      if (!validMacroSettings(value)) throw Error("Check the calorie reduction and macro percentages.");
+      continue;
+    }
     if (macroFields.some(([k]) => k === key)) {
       if (!validMeasurement(key, value)) throw Error("Check the measurements, sex and activity level in your profile.");
       continue;
@@ -113,6 +117,11 @@ export function mergeHealth(current, file) {
           " differs from your saved profile. Resolve the difference before importing.",
       );
     next[key] = incoming[key];
+  }
+  if (incoming.macroSettings) {
+    if (current.macroSettings && !sameMacroSettings(current.macroSettings, incoming.macroSettings))
+      throw Error("Macro plan differs from your saved profile. Resolve the difference before importing.");
+    next.macroSettings = incoming.macroSettings;
   }
   const seen = new Map(current.labs.map((row) => [identity(row), row]));
   for (const row of incoming.labs) {
