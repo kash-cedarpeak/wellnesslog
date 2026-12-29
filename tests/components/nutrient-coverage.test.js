@@ -22,11 +22,11 @@ test("without selections, guide the user to In plan without inventing a deficit"
 test("confirm label, generate macros from health profile and explore food amounts, keeping creatine separate", async () => {
   const {persist,user,update,saveHealth,health}=open(["Whey protein","Creatine monohydrate"]);
   await user.click(button(/Whey protein/));
-  await user.click(button("Use label"));
-  await user.type(screen.getByLabelText("Units per day"),"1");
+  await user.click(button(/Optimum Nutrition/));
+  await user.type(screen.getByLabelText(/How many scoops/),"1");
   await user.click(button("Save label"));
   await update();
-  expect(button(/Protein 50%/)).toBeTruthy();
+  expect(button(/Protein 48%/)).toBeTruthy();
   expect(button(/No tracked amounts.*Creatine monohydrate/)).toBeTruthy();
   expect(screen.queryByRole("button",{name:"Targets"})).toBeNull();
   await user.click(button("Set up macro plan"));
@@ -42,11 +42,11 @@ test("confirm label, generate macros from health profile and explore food amount
   await user.click(button("Save to Health Profile"));
   expect(saveHealth.mock.lastCall[0].weightKg).toBe("68.038855");
   await health();
-  await user.click(button(/Protein 23%/));
+  await user.click(button(/Protein 22%/));
   const sources = within(screen.getByRole("dialog",{name:"Protein sources"}));
   expect(sources.getByRole("button",{name:/^Plain nonfat Greek yogurt.*17.32 g.*16% of goal/})).toBeTruthy();
   await user.click(sources.getByText(/Breakdown/));
-  expect(sources.getByText("68 g left with this serving")).toBeTruthy();
+  expect(sources.getByText("69 g left with this serving")).toBeTruthy();
   await user.click(sources.getByRole("button",{name:"Close"}));
   expect(persist.mock.lastCall[0].labels).toHaveLength(1);
   await user.click(button("Labels"));
@@ -59,7 +59,8 @@ test("manual nutrient quantities survive a failed save without applying a preset
   const {user,persist,update}=open(["Vitamin C"]);
   persist.mockRejectedValueOnce(Error("Save failed"));
   await user.click(button(/Vitamin C/));
-  await user.type(screen.getByLabelText("Units per day"),"0.5");
+  await user.click(button(/custom label/));
+  await user.type(screen.getByLabelText(/How many units/),"0.5");
   await user.type(screen.getByLabelText("Vitamin C (mg)"),"150");
   await user.click(button("Save label"));
   expect(screen.getByRole("alert").textContent).toBe("Save failed");
@@ -127,4 +128,73 @@ test("food sources open without a plan, portions can be edited, repeated, or rem
   await user.click(button("Log food"));
   expect(rows["2026-05-04"].body.items).toEqual(rows["2026-05-03"].body.items);
   expect(write.mock.lastCall[1]).toBe(3);
+});
+
+test("choose a product first, scale by capsules and preserve active-only labels",async()=>{
+  const {user,persist,update}=open(["Cocoa flavanols"]);
+  await user.click(button(/Cocoa flavanols/));
+  expect(screen.queryByLabelText("Protein (g)")).toBeNull();
+  await user.click(button(/CocoaVia/));
+  expect(screen.getByText(/Per serving · 2 capsules/)).toBeTruthy();
+  expect(button("Save label").disabled).toBe(true);
+  await user.click(button("Increase daily amount"));
+  expect(screen.getByText("250 mg")).toBeTruthy();
+  await user.click(button("Change"));
+  await user.click(button(/Black Forest/));
+  expect(screen.getByLabelText(/How many scoops/).value).toBe("");
+  await user.click(button("Change"));
+  await user.click(button(/CocoaVia/));
+  await user.click(button("Increase daily amount"));
+  await user.click(button("Save label"));
+  await update();
+  const section=screen.getByRole("region",{name:"Other active ingredients"});
+  expect(within(section).getByText("250 mg")).toBeTruthy();
+  await user.click(within(section).getByRole("button"));
+  expect(screen.getByLabelText(/How many capsules/).value).toBe("1");
+  await user.click(button("Increase daily amount"));
+  await user.click(button("Save label"));
+  expect(persist.mock.lastCall[0].labels[0].daily).toBe(2);
+});
+
+test("manual and edited label details are kept separate from manufacturer data",async()=>{
+  const {user,persist}=open(["Magnesium glycinate"]);
+  await user.click(button(/Magnesium glycinate/));
+  await user.click(button(/Nature Made/));
+  await user.click(button("Increase daily amount"));
+  expect(screen.getByText(/24% DV/)).toBeTruthy();
+  await user.click(screen.getByText("Edit label details"));
+  const magnesium=screen.getByLabelText("Magnesium (mg)");
+  await user.clear(magnesium);
+  await user.type(magnesium,"180");
+  await user.selectOptions(screen.getByLabelText("Add nutrient"),"calcium");
+  await user.type(screen.getByLabelText("Calcium (mg)"),"400");
+  await user.click(button("Save label"));
+  expect(persist.mock.lastCall[0].labels[0].nutrients).toEqual({magnesium:180,calcium:400});
+});
+
+test("manual-only products cannot silently supply amounts",async()=>{
+  const {user,persist}=open(["Whey protein"]);
+  await user.click(button(/Whey protein/));
+  await user.click(button(/Isopure/));
+  expect(button("Save label").disabled).toBe(true);
+  expect(screen.getByLabelText("Serving size").value).toBe("");
+  await user.selectOptions(screen.getByLabelText("Unit"),"scoop");
+  await user.type(screen.getByLabelText("Serving size"),"2");
+  await user.type(screen.getByLabelText(/How many scoops/),"1");
+  await user.click(button("+ Add active ingredient"));
+  await user.type(screen.getByLabelText("Active ingredient"),"Example");
+  await user.type(screen.getByLabelText("Amount"),"5");
+  await user.click(button("Save label"));
+  expect(persist.mock.lastCall[0].labels[0].ingredients[0].amount).toBe(5);
+});
+
+test("gummy labels include macros alongside active ingredients",async()=>{
+  const {user,persist}=open(["Melatonin"]);
+  await user.click(button(/Melatonin/));
+  await user.click(button(/Amazon Basics/));
+  expect(screen.getByText("Per serving · 2 gummies")).toBeTruthy();
+  await user.click(button("Increase daily amount"));
+  expect(screen.getByText("2.5 mg")).toBeTruthy();
+  await user.click(button("Save label"));
+  expect(persist.mock.lastCall[0].labels[0].nutrients).toEqual({calories:15,carbs:4});
 });

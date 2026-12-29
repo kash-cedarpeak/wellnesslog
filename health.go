@@ -36,7 +36,9 @@ func validMacroSettings(raw any) bool {
 	}
 	return whole("protein", 10, 35) && whole("carbs", 45, 65) && whole("fat", 20, 35) &&
 		num(settings["protein"])+num(settings["carbs"])+num(settings["fat"]) == 100 &&
-		whole("reduction", 0, 500) && int(num(settings["reduction"]))%25 == 0
+		// Storage bound for all valid measurements. The plan applies its
+		// current maintenance-based floor when interpreting this setting.
+		whole("reduction", 0, 20000)
 }
 
 func validHealth(raw any) bool {

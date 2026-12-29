@@ -350,16 +350,24 @@ test("supplement suggestions cover the guide with distinct, direct Amazon US pro
     const options = brandSuggestions[name];
     assert.ok(options.length >= 2 && options.length <= 3, name);
     assert.equal(new Set(options.map(o => o.brand)).size, options.length, name);
-    for (const {brand, product, strength, asin} of options) {
+    for (const {brand, product, strength, asin, manual, label, source} of options) {
       assert.ok(brand.trim() && product.trim(), name);
-      assert.match(strength, /\d (?:g|mg|mcg|IU|FU)\b/, asin);
-      assert.match(strength, / per (?:\d+ )?(?:capsules?|tablets?|softgels?|gummies|caplets?|serving|packet|scoops?)$/, asin);
+      if (manual) {
+        assert.equal(label, undefined);
+        assert.equal(strength, undefined);
+      } else {
+        assert.match(source, /^https:\/\//);
+        assert.ok(validNutrition({labels:[{name,product,daily:1,...label}]}),asin);
+        assert.match(strength, /\d (?:g|mg|mcg|IU|FU)\b/, asin);
+        assert.match(strength, / per (?:\d+ )?(?:capsules?|tablets?|softgels?|gummies|caplets?|serving|packet|scoops?)$/, asin);
+      }
       assert.ok(!listingIds.has(asin), asin);
       listingIds.add(asin);
       assert.match(asin, /^B[A-Z0-9]{9}$/);
       assert.equal(amazonLink(asin), "https://www.amazon.com/dp/" + asin);
     }
   }
+  assert.equal(listingIds.size,89);
   for (const bad of [null, "", "B123456789?tag=ad", "../redirect", "https://example.org/"]) {
     assert.equal(amazonLink(bad), null);
   }
@@ -855,9 +863,15 @@ test("Upon Waking matches older Morning checkoffs and does not invent a regimen 
   assert.equal(regimenChanges(history).length,1);
 });
 
-import { coverage, dailyValueGroups, nutrients, presets, validNutrition } from "./nutrition.js";
+import { coverage, dailyValueGroups, nutrients, dailyIngredients, validNutrition } from "./nutrition.js";
 import { balanceMacros, defaultSplit, macroRanges, planDetails, validMacroSettings, macroPlan, withMeasurements, measurements, levels } from "./macros.js";
 
+// Snapshots from the earlier five-field format must retain their original amounts.
+const presets = {
+  "Whey protein": {product:"Example",units:1,nutrients:{protein:25,calories:110,fat:0.5,calcium:370,magnesium:115,zinc:4,vitaminC:15}},
+  "Calcium magnesium zinc": {product:"Combo",units:3,nutrients:{calcium:1000,magnesium:400,zinc:25,vitaminD:15}},
+  "Vitamin D-3": {product:"D3",units:1,nutrients:{vitaminD:50}},
+};
 function perDay(name, daily) {
   const { product, units, nutrients } = presets[name];
   return { name, product, units, daily, nutrients };
@@ -971,13 +985,18 @@ test("adjustments persist in profile backups, respect conflicts and follow chang
   assert.throws(()=>mergeHealth({...health,macroSettings:{...macroSettings,reduction:0}},file),/Macro plan differs/);
   assert.deepEqual(unpack(planImport({...starter(day),health},[])).health,health);
   for (const bad of [{protein:24},{fat:26,carbs:49.5,protein:24.5},{protein:36,carbs:44,fat:20},
-      {reduction:-25},{reduction:125.1},{reduction:525},{extra:true}]) {
+      {reduction:-25},{reduction:125.1},{reduction:20001},{extra:true}]) {
     assert.throws(()=>checkHealth({...base,macroSettings:{...macroSettings,...bad}}));
   }
   const low=planDetails({...health,birthYear:"1946",heightCm:"140",weightKg:"45",
     activityLevel:"Inactive",macroSettings:{...macroSettings,reduction:500}},day);
   assert.ok(low.amounts.calories>=1000 && low.reduction<500);
-  assert.equal(low.reduction % 25,0);
+  assert.equal(low.amounts.calories,1000);
+  for (const reduction of [525,1000,1017,1200]) {
+    const adjusted={...base,macroSettings:{...macroSettings,reduction}};
+    assert.equal(macroPlan(adjusted,day).calories, Math.max(1000, macroPlan(base,day).calories-reduction));
+    assert.deepEqual(unpack(planImport({...starter(day),health:adjusted},[])).health,adjusted);
+  }
   assert.equal(low.maintenance-low.amounts.calories,low.reduction);
 });
 
@@ -1015,4 +1034,27 @@ test("each FDA reference has multiple food sources and food amounts stay separat
   assert.equal(get(true).foodTotal,1.0152);
   assert.equal(get(false).total,get(true).foodTotal);
   assert.equal(get(true).total,26.0152);
+});
+
+test("catalog ingredients stay separate from Daily Values, including after backup",()=>{
+  const name = "Cocoa flavanols";
+  const [powder,capsules] = brandSuggestions[name];
+  const saved = {name,product:capsules.brand,daily:1,...capsules.label};
+  assert.deepEqual(dailyIngredients(saved),[{name:"Cocoa flavanols",amount:250,unit:"mg"}]);
+  const nutrition={labels:[saved]};
+  const db={...starter(dateKey()),nutrition};
+  assert.deepEqual(unpack(planImport(db,[])).nutrition,nutrition);
+  const chart = coverage(supplementPlan(undefined,[name]),nutrition);
+  assert.ok(chart.rows.every(r=>!r.total));
+  assert.equal(coverage(supplementPlan(),nutrition).active.length,0);
+  assert.equal(powder.label.nutrients.iron,3);
+  const good = saved.ingredients[0];
+  for(const bad of [{ingredients:[]},{ingredients:[{...good,unit:"%"}]},{ingredients:[{...good,amount:0}]},
+    {ingredients:[null]},{ingredients:Array(21).fill(good)},{unit:""},{other:1}]){
+    assert.equal(validNutrition({labels:[{...saved,...bad}]}),false);
+  }
+  const combo = brandSuggestions["Calcium magnesium zinc"][1].label;
+  assert.equal(combo.nutrients.calcium/combo.units,1000/3);
+  assert.deepEqual(brandSuggestions["CA-AKG"].map(p=>p.label.nutrients.calcium),[180,300]);
+  assert.deepEqual(brandSuggestions["Vitamin K1/K2 (MK4, MK7)"].map(p=>p.label.nutrients.vitaminK),[3180,6090]);
 });

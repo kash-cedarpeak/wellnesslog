@@ -58,10 +58,44 @@ func TestHealthMacroSettings(t *testing.T) {
 			t.Errorf("accepted invalid macro settings %v", bad)
 		}
 	}
-	for _, bad := range []any{-25.0, 12.0, 525.0, "250", nil} {
+	for _, cut := range []float64{525, 1000, 1067, 1250} {
+		values["reduction"] = cut
+		if !validMacroSettings(values) {
+			t.Errorf("rejected valid reduction %v", cut)
+		}
+	}
+	for _, bad := range []any{-25.0, 12.1, 20001.0, "250", nil} {
 		values["reduction"] = bad
 		if _, _, err := summary("profile", "me", profile); err == nil {
 			t.Errorf("accepted invalid reduction %v", bad)
 		}
+	}
+}
+
+func TestSupplementIngredients(t *testing.T) {
+	ingredient := obj{"name": "Cocoa flavanols", "unit": "mg", "amount": 500.0}
+	label := obj{"name": "Cocoa flavanols", "product": "Example", "unit": "capsule", "units": 2.0,
+		"daily": 1.0, "nutrients": obj{}, "ingredients": []any{ingredient}}
+	n := obj{"labels": []any{label}}
+	profile := healthFixture()
+	profile["nutrition"] = n
+	if _, _, err := summary("profile", "me", profile); err != nil {
+		t.Fatal(err)
+	}
+	for key, bad := range (obj{"unit": "", "ingredients": []any{}, "nutrients": obj{"flavanols": 500.0}}) {
+		old := label[key]
+		label[key] = bad
+		if validNutrition(n) {
+			t.Errorf("accepted invalid %s", key)
+		}
+		label[key] = old
+	}
+	for key, bad := range (obj{"unit": "%", "name": "", "amount": -1.0}) {
+		old := ingredient[key]
+		ingredient[key] = bad
+		if validNutrition(n) {
+			t.Errorf("accepted invalid ingredient %s", key)
+		}
+		ingredient[key] = old
 	}
 }

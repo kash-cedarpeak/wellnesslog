@@ -20,12 +20,39 @@ func validNutrition(raw any) bool {
 	for _, item := range labels {
 		label, ok := item.(obj)
 		name := str(label["name"])
-		if !ok || len(label) != 5 || name == "" || seen[name] || !healthText(name, 120) ||
+		if !ok || name == "" || seen[name] || !healthText(name, 120) ||
 			!healthText(label["product"], 120) || !validQuantity(label["units"]) || !validQuantity(label["daily"]) ||
-			!validAmounts(label["nutrients"]) || len(label["nutrients"].(obj)) == 0 {
+			!validAmounts(label["nutrients"]) || !validSupplementDetails(label) {
 			return false
 		}
 		seen[name] = true
+	}
+	return true
+}
+
+// Old snapshots have five fields and only report nutrients. New labels also
+// capture the serving unit and ingredients that have no Daily Value.
+func validSupplementDetails(label obj) bool {
+	nutrients := len(label["nutrients"].(obj))
+	if len(label) == 5 {
+		return nutrients > 0
+	}
+	ingredients, ok := label["ingredients"].([]any)
+	if len(label) != 7 || !ok || !healthText(label["unit"], 32) || str(label["unit"]) == "" ||
+		len(ingredients) > 20 || len(ingredients)+nutrients == 0 {
+		return false
+	}
+	for _, raw := range ingredients {
+		item, ok := raw.(obj)
+		if !ok || len(item) != 3 || !healthText(item["name"], 120) || str(item["name"]) == "" ||
+			!validQuantity(item["amount"]) {
+			return false
+		}
+		switch str(item["unit"]) {
+		case "g", "mg", "mcg", "IU", "FU":
+		default:
+			return false
+		}
 	}
 	return true
 }
