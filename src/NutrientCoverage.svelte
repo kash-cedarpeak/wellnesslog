@@ -7,7 +7,7 @@
   import { onMount, untrack } from "svelte";
   import FoodEntry from "./FoodEntry.svelte";
   import NutrientForm from "./NutrientForm.svelte";
-  import { coverage, dailyDoses, dailyIngredients, dailyValueGroups, dailyValues, primary, validNutrition, validFoodLog } from "./nutrition.js";
+  import { coverage, dailyDoses, dailyIngredients, dailyValueGroups, dailyValues, labelAmount, primary, validNutrition, validFoodLog } from "./nutrition.js";
 
   let { entries, value, persist, close, health, today, initialDate, unit, saveHealth, library, foodJournal } = $props();
   let tab = $state("Coverage");
@@ -168,7 +168,7 @@
         <button aria-pressed={!takenOnly} onclick={()=>takenOnly=false}>Daily plan</button>
         <button aria-pressed={takenOnly} onclick={()=>takenOnly=true}>Taken only</button>
       </div>
-      <small>{takenOnly ? "Checked doses and logged food for this date." : "Daily list amounts replace matching plan amounts. Skipped doses are excluded."}</small>
+      <small>{takenOnly ? "Checked doses and logged food for this date." : "Daily list amounts replace matching plan amounts. Skipped doses are excluded."} Blank amounts use the saved daily quantity once.</small>
       {#each missing.filter(s=>doses.has(s.name) && !(tab==="Coverage" && needsSetup)) as s}
         <button class="product" onclick={()=>open("Labels",s.name)}>
           <span><b>{s.name}</b><small>{dailyText(s.name)}</small><small>Confirm the product to count this dose.</small></span>
@@ -178,7 +178,7 @@
       {#if chart.unmatched.size}
         <details class="notice">
           <summary>Check daily amounts · {chart.unmatched.size}</summary>
-          <p>Use the label’s unit in your daily list, such as 1 scoop or 2 capsules.</p>
+          <p>Check the unit and enter a quantity for each split dose.</p>
           {#each chart.unmatched as [name, useDefault]}
             <button class="product" onclick={()=>open("Labels",name)}>
               <span><b>{name}</b><small>{dailyText(name)}</small>
@@ -269,7 +269,7 @@
       {#each products.filter(s => s.label || primary[s.name]) as {name, displayName, label} (name)}
         <button class="product" onclick={()=>open("Labels", name)}>
           <span><b>{displayName ?? name}</b>
-            <small>{label ? [label.product, number(label.daily / label.units) + (label.daily === label.units ? " serving" : " servings") + " per day"].filter(Boolean).join(" · ") : "Label needed"}</small>
+            <small>{label ? [label.product, labelAmount(label) + " per day"].filter(Boolean).join(" · ") : "Label needed"}</small>
             {#if doses.has(name)}<small>{dailyText(name)}</small>{/if}
           </span>
           <span>{label ? "Edit" : "Add label"}</span>

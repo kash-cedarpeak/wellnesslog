@@ -863,7 +863,7 @@ test("Upon Waking matches older Morning checkoffs and does not invent a regimen 
   assert.equal(regimenChanges(history).length,1);
 });
 
-import { coverage, dailyDoses, doseUnits, dailyValueGroups, nutrients, dailyIngredients, validNutrition } from "./nutrition.js";
+import { coverage, dailyDoses, doseUnits, dailyValueGroups, nutrients, dailyIngredients, validNutrition, labelUnit, suggestedAmount } from "./nutrition.js";
 import { balanceMacros, defaultSplit, macroRanges, planDetails, validMacroSettings, macroPlan, withMeasurements, measurements, levels } from "./macros.js";
 
 // Snapshots from the earlier five-field format must retain their original amounts.
@@ -911,12 +911,51 @@ test("daily windows override label defaults once, with separate checked and plan
   assert.equal(chart(false,false,unmatched).rows[0].total,5);
 });
 
-test("dose counts must match the confirmed unit or explicitly specify servings", () => {
+test("a blank uses the label default once and only a checked dose counts as taken", () => {
+  const name="Vitamin D-3";
+  const label={name,product:"Nature Made · D3 2,000 IU",units:1,daily:2,nutrients:{vitaminD:50}};
+  const check=(amounts,takenOnly=true)=>coverage([], {labels:[label]}, null, [],
+    new Map([[name,amounts]]),takenOnly);
+  const blank={amount:"",taken:true};
+  assert.equal(labelUnit(label),"softgel");
+  assert.equal(check([blank]).active[0].daily,2);
+  assert.equal(check([blank]).rows.find(row=>row.key==="vitaminD").total,100);
+  assert.equal(check([blank]).unmatched.size,0);
+  assert.equal(check([{amount:"  "}],false).active[0].daily,2);
+  assert.equal(check([{amount:""}]).active.length,0);
+  assert.equal(check([{...blank,skipped:true}],false).active.length,0);
+  assert.equal(check([blank,blank]).active[0].daily,2);
+  assert.equal(check([blank,{amount:"1 softgel"}]).active[0].daily,1);
+  assert.equal(check([blank,{amount:"1 softgel",taken:true}]).active[0].daily,2);
+  assert.equal(check([blank,{amount:""}]).unmatched.size,1);
+  assert.equal(check([{amount:"1",taken:true}]).active[0].daily,1);
+  assert.equal(check([{amount:"50 mcg",taken:true}]).active.length,0);
+  assert.equal(label.unit,undefined);
+});
+
+test("recover old label units without changing serving quantities or guessing new products",()=>{
+  const mineral={name:"Calcium magnesium zinc",product:"Nature’s Bounty · Calcium Magnesium Zinc with D3",units:3,daily:1,nutrients:{calcium:1000}};
+  const b={name:"Vitamin B complex",product:"Nature Made · Super B Complex",units:1,daily:1,nutrients:{thiamin:100}};
+  assert.equal(suggestedAmount(mineral,[]),"1 caplet");
+  assert.equal(labelUnit({...mineral,unit:"tablet"}),"tablet");
+  assert.equal(labelUnit({...b,product:"Custom"}),"unit");
+  assert.equal(suggestedAmount(b,[]),"1 tablet");
+  const dated=new Map([[mineral.name,[{amount:"3 caplets",taken:true}]],[b.name,[{amount:"1 tablet",taken:true}]]]);
+  const chart=coverage([], {labels:[mineral,b]},null,[],dated,true);
+  assert.equal(chart.unmatched.size,0);
+  assert.equal(chart.rows.find(r=>r.key==="calcium").total,1000);
+  assert.equal(chart.rows.find(r=>r.key==="thiamin").total,100);
+  assert.equal(doseUnits("2 capsules",{unit:"softgel",units:3}),2);
+  assert.equal(suggestedAmount({...b,unit:"gummy",daily:3},[{name:b.name,amount:"1 gummy"}]),"2 gummies");
+});
+
+test("dose counts use the saved unit unless an explicit unit or servings are given", () => {
   const label={units:2,unit:"capsule"};
   assert.equal(doseUnits("2 CAPSULES · 1,000 mg",label),2);
   assert.equal(doseUnits("0.5 servings",label),1);
   assert.equal(doseUnits("2 gummies",{unit:"gummy"}),2);
-  for(const amount of ["1", "250 mg", "1 scoop", "2 tablets", "0 capsules", "1-2 capsules", ""]) {
+  assert.equal(doseUnits("1",label),1);
+  for(const amount of ["250 mg", "1 scoop", "2 tablets", "0 capsules", "1-2 capsules", ""]) {
     assert.equal(doseUnits(amount,label),undefined);
   }
 });

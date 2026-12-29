@@ -39,6 +39,24 @@ test("lunch outside the library plan prompts for a label, counts one scoop and f
   expect(persist).toHaveBeenCalledTimes(1);
 });
 
+test("a checked blank dose uses its saved daily amount and restores the original preset unit",async()=>{
+  const user=userEvent.setup(), today="2026-05-04", name="Calcium magnesium zinc", persist=vi.fn();
+  const label={name,product:"Nature’s Bounty · Calcium Magnesium Zinc with D3",units:3,daily:1,nutrients:{calcium:1000}};
+  const dose={name,amount:"",done:true};
+  const supplements=async()=>[{version:1,body:{date:today,type:"Supplement",title:"Lunch",items:[dose]}}];
+  render(Coverage,{today,entries:supplementPlan(),value:{labels:[label]},persist,close:vi.fn(),
+    foodJournal:{read:async()=>[],supplements}});
+  await user.click(await screen.findByRole("button",{name:"Taken only"}));
+  expect(button(/^Calcium .*333.33/)).toBeTruthy();
+  expect(screen.queryByText(/Check daily amounts/)).toBeNull();
+  await user.click(button("Labels"));
+  await user.click(button(/Calcium magnesium zinc.*1 caplet per day/));
+  expect(screen.getByText("Per serving · 3 caplets")).toBeTruthy();
+  expect(screen.getByLabelText(/How many caplets/).value).toBe("1");
+  expect(persist).not.toHaveBeenCalled();
+  expect(dose.amount).toBe("");
+});
+
 test("without selections, guide the user to In plan without inventing a deficit", () => {
   open([]);
   expect(button("Back to library")).toBeTruthy();

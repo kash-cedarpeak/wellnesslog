@@ -552,7 +552,11 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await page.getByRole("combobox",{name:"Repeat"}).selectOption({label:"Daily"});
   await button("Add supplement").click();
   await page.getByRole("combobox",{name:"Item 1"}).fill("Whey protein");
-  await page.getByLabel("Amount 1",{exact:true}).fill("2 scoops");
+  const amount=page.getByLabel("Amount 1",{exact:true});
+  await expect(amount).toHaveValue("1 scoop");
+  await amount.fill("2");
+  await amount.press("Tab");
+  await expect(amount).toHaveValue("2 scoops");
   await button("Save schedule").click();
   await button("Home").click();
   const openCoverage = async () => {

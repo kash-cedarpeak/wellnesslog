@@ -1,7 +1,7 @@
 <script>
  import Modal from './Modal.svelte'
  import {Plus,Trash2,ChevronRight} from '@lucide/svelte'
- import LibrarySearch from './LibrarySearch.svelte'
+ import SupplementFields from './SupplementFields.svelte'
  import {windowLabel} from './regimen.js'
  import {key} from './api'
  export let base,day,close,submit,busy,error
@@ -29,10 +29,11 @@
 {#each plan.groups as g,i}
  {#if slot===i}
  <label>{windowLabel(g.title)} · Time<input required type="time" bind:value={g.time}/></label>
- {#each g.items as item,j}
+ {#each g.items as item,j (item)}
  <div class="doseLine">
-  <LibrarySearch planned={base.body.plannedSupplements} label={'Item '+(j+1)} bind:value={item.name}/>
-  <input aria-label={'Amount '+(j+1)} placeholder="Amount" maxlength="100" bind:value={item.amount}/>
+  <SupplementFields profile={base.body} nameLabel={'Item '+(j+1)} amountLabel={'Amount '+(j+1)}
+    otherItems={plan.groups.flatMap(group=>group.items.filter(other=>other!==item))}
+    bind:name={item.name} bind:amount={item.amount}/>
   <button type="button" class="compact" title="Remove item" on:click={()=>g.items=g.items.filter((_,k)=>j!==k)}><Trash2/></button>
  </div>
  {/each}

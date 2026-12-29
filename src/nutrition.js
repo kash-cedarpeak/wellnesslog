@@ -128,8 +128,47 @@ export function dailyDoses(rows, date) {
   return result;
 }
 
-// The amount box is free text. Match a whole count and unit, never infer
-// capsules from a strength or equate a scoop with a manufacturer's serving.
+// The first seven presets saved the serving count but omitted the unit.
+// Restore only that metadata from the original preset, never today's formula.
+const legacyUnits = new Map([
+  ["Isopure Zero Carb · Simply Vanilla", "scoop"],
+  ["Nature’s Bounty · Calcium Magnesium Zinc with D3", "caplet"],
+  ["Nature Made · Super B Complex", "tablet"],
+  ["Nature Made · D3 2,000 IU", "softgel"],
+  ["Nature Made · Extra Strength C", "tablet"],
+  ["Nature Made · Vitamin E 400 IU", "softgel"],
+  ["Nature Made · Magnesium glycinate", "capsule"],
+]);
+
+export function labelUnit(label) {
+  if (label?.unit && label.unit !== "unit") return label.unit;
+  return legacyUnits.get(label?.product) ?? "unit";
+}
+
+export function savedLabel(nutrition, name) {
+  const canonical = libraryEntry(name)?.name;
+  return nutrition?.labels?.find(label => label.name === canonical);
+}
+
+export function unitText(unit, count) {
+  return count === 1 ? unit : unit === "gummy" ? "gummies" : unit + "s";
+}
+
+export function labelAmount(label, count = label.daily) {
+  return count + " " + unitText(labelUnit(label), count);
+}
+
+function bareCount(amount) {
+  const text = String(amount).trim();
+  return /^\d*\.?\d+$/.test(text) && quantity(+text) ? +text : undefined;
+}
+
+export function withLabelUnit(amount, label) {
+  const count = bareCount(amount);
+  return label && count ? labelAmount(label, count) : amount;
+}
+
+// Match counts, never infer capsules from a strength or a scoop from a weight.
 export function parseDose(amount) {
   const match = /^(\d*\.?\d+)\s*((?:capsule|tablet|softgel|caplet|scoop|scope|packet|drop|rounded teaspoon|serving|unit)s?|gummy|gummies)(?:\s+·\s+[\d,.]+\s*(?:mg|g|mcg|µg|IU|FU))?$/i.exec(String(amount).trim());
   if (!match || !quantity(+match[1])) return;
@@ -138,10 +177,44 @@ export function parseDose(amount) {
 }
 
 export function doseUnits(amount, label) {
+  const count = bareCount(amount);
+  if (count) return count;
   const dose = parseDose(amount);
   if (!dose) return;
+  const unit = labelUnit(label);
   if (dose.unit === "serving") return dose.count * label.units;
-  if (dose.unit === label.unit) return dose.count;
+  if (dose.unit === unit || dose.unit === "unit") return dose.count;
+  // A softgel is a capsule and a caplet is a tablet. Keep other forms distinct.
+  if ((unit === "softgel" && dose.unit === "capsule") ||
+      (unit === "caplet" && dose.unit === "tablet")) return dose.count;
+}
+
+// A daily default is shared across windows. Account for explicit quantities
+// in *all* windows, including those not checked off yet.
+function remainingUnits(label, amounts) {
+  let left = label.daily;
+  for (const amount of amounts) {
+    const count = doseUnits(amount, label);
+    if (count == null) return;
+    left -= count;
+  }
+  const rounded = Number(left.toFixed(10));
+  if (quantity(rounded)) return rounded;
+}
+
+export function suggestedAmount(label, otherItems) {
+  if (!label) return "";
+  const amounts = otherItems.filter(i => libraryEntry(i.name)?.name === label.name).map(i => i.amount);
+  const count = remainingUnits(label, amounts);
+  return count ? labelAmount(label, count) : "";
+}
+
+export function displayAmount(item, nutrition, items) {
+  const label = savedLabel(nutrition, item.name);
+  if (item.amount?.trim()) return withLabelUnit(item.amount, label);
+  if (!label || item.skipped) return "";
+  const fallback = suggestedAmount(label, items.filter(other => other !== item));
+  return fallback && fallback + " · Label";
 }
 
 export function coverage(entries, { labels = [] } = {}, macros = null, foods = [], doses = new Map(), takenOnly = false) {
@@ -152,10 +225,20 @@ export function coverage(entries, { labels = [] } = {}, macros = null, foods = [
     const fallback = !takenOnly && plan.has(label.name) ? [label] : [];
     if (!scheduled) return fallback;
     const included = scheduled.filter(d => !d.skipped && (!takenOnly || d.taken));
-    const counts = included.map(d => doseUnits(d.amount, label));
+    const hasAmount = d => !!d.amount?.trim();
+    const counts = included.filter(hasAmount).map(d => doseUnits(d.amount, label));
+    const blanks = included.filter(d => !hasAmount(d));
+    if (blanks.length) {
+      // Count one daily remainder, never a full default for each blank.
+      // When only part of an unquantified split was taken, its share is unknown.
+      const allBlanks = scheduled.filter(d => !hasAmount(d));
+      counts.push(blanks.length === allBlanks.length
+        ? remainingUnits(label, scheduled.filter(hasAmount).map(d => d.amount))
+        : undefined);
+    }
     if (counts.includes(undefined)) {
       // Never combine a whole-day default with individual doses.
-      const useDefault = !scheduled.some(d => d.skipped) && fallback.length > 0;
+      const useDefault = !blanks.length && !scheduled.some(d => d.skipped) && fallback.length > 0;
       unmatched.set(label.name, useDefault);
       if (useDefault) return fallback;
     }
