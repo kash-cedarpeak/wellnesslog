@@ -77,7 +77,7 @@ The daily supplement schedule starts paused. Open **Templates → Supplements �
 
 ### Supplement history and research
 
-In **Apps → Supplement library**, open a card for details or use its **In plan** checkbox to change your schedule. New accounts start with everything unchecked under **Out of Plan**. Choose a time window, optionally enter an amount, then select **Add to plan**. Unchecking a supplement lets you review all matching entries before removing them. Saved intake stays in your log. Use **Templates** to edit just one window or adjust the schedule dates.
+In **Apps → Supplement library**, open a card and use the **In plan** switch at the top of the supplement details. New accounts start with every supplement under **Out of Plan**. To add one, choose a time window, optionally enter an amount, then select **Add to plan**. To remove it, use the same switch and review all matching entries before confirming. Saved intake stays in your log. Use **Templates** to edit just one window or adjust the schedule dates.
 
 Open **Supplements → + → Supplement history** or use **Apps → Supplement library**. Choose a product to see its own history, or search the full history for a custom item. **Intake** lists dated entries through today. Check an item to record it as taken, or choose **Skip** to record an explicit skip. Select **Skipped** again to undo it. Unchecked entries without an explicit skip stay unlogged. A scheduled time is not a verified time of ingestion. Each repeated intake keeps its own status.
 

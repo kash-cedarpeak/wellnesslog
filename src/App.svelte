@@ -43,6 +43,7 @@
   import CopyDay from "./CopyDay.svelte"
   import TemplateLane from "./TemplateLane.svelte"
   import Daily from "./Daily.svelte"
+  import SwitchRow from "./SwitchRow.svelte"
   import SupplementHistory from "./SupplementHistory.svelte"
   import StudyGuide from "./StudyGuide.svelte"
   import {studyGuide} from "./evidence.js"
@@ -81,7 +82,7 @@
   const palette=["#c4a4ff","#76caff","#ff909c","#bcdf73","#ffbe78","#68dfc8","#9faeff","#f3a4dd","#f6d762","#bac8d6"]
   function paint(tag){return palette[topics.indexOf(tag)]||"var(--accent)"}
   async function filterFunction(tag){
-    detail=null
+    detailName=""
     if(page!==9) await go(9)
     query="";scope="All items";topic=tag
     await tick()
@@ -213,7 +214,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   let picks={}
   const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||b.title||b.type)
   function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,studyGuide(s.name)?.outcome,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
-  let detail=null, scope="All items", opened="",tab=-1,logRows=[]
+  let detailName="", scope="All items", opened="",tab=-1,logRows=[]
+  $: detail = detailName ? supplements.find(s=>s.name===detailName) : null
   const planSections = ["In Plan", "Out of Plan"]
   const planSection = s => s.uses.length ? planSections[0] : planSections[1]
   const tabs=["Workouts","Wellness Activities","Journal Entries","Supplement Intake"]
@@ -819,11 +821,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         ? "strength"
         : "cardio";
   }
-  let dailySlot = null, dailyEntry = null
-  function openDaily(slot = null, entry = null) {
+  let dailySlot = null
+  function openDaily(slot = null) {
     dailySlot = slot
-    dailyEntry = entry
-    detail = null
     show = "daily"
   }
   $: lanes = templateLanes(templates, routines, profile?.daily?.groups || [])
@@ -834,14 +834,6 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
 </script>
 
 <svelte:window on:keydown={e=>{if(e.key==="Escape")menu=false}}/><svelte:head><title>{brand} · Activity Planner</title></svelte:head>
-{#snippet planCheckbox(entry)}
-  <label class="planCheck">
-    <input type="checkbox" checked={entry.uses.length > 0} disabled={busy}
-      aria-label={"In plan · " + (entry.displayName ?? entry.name)}
-      on:click|preventDefault={()=>openDaily(null, entry)}/>
-    In plan
-  </label>
-{/snippet}
 {#snippet logo()}<div class="logo">
     <img width="33" src="/logo.svg" alt="" />{brand}
   </div>{/snippet}
@@ -1108,7 +1100,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#each b.items as item,i}
      <div class="row" class:taken={item.done}>
       <input type="checkbox" disabled={busy} aria-label={"Taken "+item.name} checked={item.done} on:change={()=>checkWell(row,i,item.done?"Unlogged":"Taken")}/>
-      <button on:click={()=>{const found=supplements.find(x=>matchesSupplement(x,item.name));if(found)detail=found;else {wellness('Supplement',row);expanded=''}}}>{item.name}{item.flag?' *':''}</button>
+      <button on:click={()=>{const found=supplements.find(x=>matchesSupplement(x,item.name));if(found)detailName=found.name;else {wellness('Supplement',row);expanded=''}}}>{item.name}{item.flag?' *':''}</button>
       <small>{item.amount||'Unspecified'}</small>
       {#if b.date<=today}
         <button class="skipIntake" disabled={busy} aria-label={(item.skipped?"Undo skip ":"Skip ")+item.name}
@@ -1184,7 +1176,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         <div class="exerciseCards reference">
         {#each matches as s (s.name)}
           <div class="moveCard">
-            <button type="button" class="suppDetails" aria-label={s.displayName ?? s.name} aria-haspopup="dialog" on:click={()=>detail=s}>
+            <button type="button" class="suppDetails" aria-label={s.displayName ?? s.name} aria-haspopup="dialog" on:click={()=>detailName=s.name}>
               <span class="mealIcon"><Pill/></span>
               <span class="grow">
                 <span class="suppName">{s.displayName ?? s.name}</span>
@@ -1194,7 +1186,6 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
               </span>
               <ChevronRight/>
             </button>
-            {@render planCheckbox(s)}
           </div>
         {:else}<p>No matches.</p>{/each}
         </div>
@@ -1410,12 +1401,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     <SupplementHistory entry={detail} {today} close={()=>historyOpen=false}/>
   {/if}
   {#if detail}
-    <Modal title={detail.displayName ?? detail.name} close={()=>detail=null}>
-      {#if page===9}
-        {@render planCheckbox(detail)}
-      {:else}
-        <small>{planSection(detail)}</small>
-      {/if}
+    <Modal title={detail.displayName ?? detail.name} close={()=>detailName=""}>
+      <SwitchRow icon={Pill} label="In plan" checked={detail.uses.length>0}
+        hint={detail.uses.length ? detail.uses.map(g=>[g.title,g.time].filter(Boolean).join(" · ")).join(", ") : "Not scheduled"}
+        disabled={busy} onclick={()=>openDaily()} />
       <div class="guideTopics">{#each detail.tags as tag}<button style:--hue={paint(tag)} title={"Show all · "+tag} on:click={()=>filterFunction(tag)}>{tag}</button>{/each}</div>
       <section class="guideText"><h3>Potential benefits</h3><p>{detail.benefit}</p></section>
       <section class="guideText guideCaution"><h3>Cautions</h3><p>{detail.caution}</p></section>
@@ -1429,7 +1418,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
          <details><summary>Article title</summary><small>{source.title}</small></details></article>
        {/each}</section>
       {#if detail.uses.length}
-      <button class="outline" on:click={()=>{let name=detail.name;detail=null;tab=3;go(6,day).then(()=>query=name)}}>View intake log</button>
+      <button class="outline" on:click={()=>{let name=detail.name;detailName="";tab=3;go(6,day).then(()=>query=name)}}>View intake log</button>
       {/if}
       <small>Verify labels and check for interactions with a pharmacist before use.</small>
     </Modal>
@@ -1455,7 +1444,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {#if show==='copy'}
    <CopyDay {profile} {day} entries={entriesToday} {templates} {routines} {close} {submit} {busy} {error}/>
   {:else if show==='daily'}
-   <Daily initialSlot={dailySlot} entry={dailyEntry} {base} day={dailyEntry ? today : day} {close} {submit} {busy} {error}/>
+   <Daily initialSlot={dailySlot} entry={detail} {base} day={detail ? today : day} {close} {submit} {busy} {error}/>
   {:else if show==='choose'}
    <Modal title={pickTemplate?'New template':'Plan activity'} {close}>
    <div class="sixChoices">
@@ -1473,16 +1462,11 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       {@const hasWorkout=selected.some(r=>category(r.body)===which)}
       {@const allDay=!selected.length && profile.rest.includes(day)}
       {@const marked=allDay || !!profile.restByCategory?.[labels[which]]?.includes(day)}
-      <button type="button" role="switch" class="choice restSwitch"
-        aria-label={labels[which]+' rest day'} aria-checked={marked && !hasWorkout}
-        aria-describedby="restHint" disabled={busy || hasWorkout || allDay}
-        on:click={()=>submit([{...key(base),body:toggleCategoryRest(profile,labels[which],day)}])}>
-        <Moon/>
-        <span>Rest day<small id="restHint">{hasWorkout
-          ? 'Move or remove the workout first.'
-          : allDay ? 'Remove the full rest day on Home first.' : fmt(day)}</small></span>
-        <span class="restTrack" aria-hidden="true"></span>
-      </button>
+      <SwitchRow icon={Moon} label="Rest day" accessibleName={labels[which]+' rest day'}
+        checked={marked && !hasWorkout} disabled={busy || hasWorkout || allDay}
+        hint={hasWorkout ? 'Move or remove the workout first.'
+          : allDay ? 'Remove the full rest day on Home first.' : fmt(day)}
+        onclick={()=>submit([{...key(base),body:toggleCategoryRest(profile,labels[which],day)}])} />
     {/if}
     {#if which===3}
       <button class="choice" on:click={()=>openDaily()}><Pill/><span>Daily supplements<small>Five windows · {profile.daily.repeat}</small></span><ChevronRight/></button>

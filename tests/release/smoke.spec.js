@@ -342,56 +342,68 @@ test("check-ins survive reload without changing activity totals", async ({page})
   await expect(button("Morning · Okay")).toBeVisible();
 });
 
-test("library cards open details and the checkbox updates the saved schedule", async ({ page }) => {
+test("only supplement details show the In plan switch and reflect saved changes", async ({ page }) => {
   const button = name => page.getByRole("button", { name, exact: true });
   const library = async () => {
     await button("Apps").click();
     await button("Supplement library").click();
   };
-  const checkbox = page.locator(".reference").getByRole("checkbox", { name: "In plan · Vitamin C", exact: true });
   const card = page.locator(".moveCard").filter({ has: button("Vitamin C") });
-  const modal = page.getByRole("dialog");
+  const details = page.getByRole("dialog", { name: "Vitamin C", exact: true });
+  const toggle = details.getByRole("switch", { name: "In plan", exact: true });
+  const add = page.getByRole("dialog", { name: "Add Vitamin C to plan" });
   await page.setViewportSize({width: 390, height: 844});
   await page.goto("/");
   await expect(page.getByRole("navigation", {name:"Main"}).getByRole("button").first()).toHaveText("Home");
   await library();
-  await expect(page.locator(".reference input:checked")).toHaveCount(0);
+  await expect(page.locator(".reference :is(input, [role=switch])")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /Out of Plan/ })).toBeVisible();
   await expect(page.getByText(/For research only|Potential additions/)).toHaveCount(0);
   await page.getByLabel("Find supplement").fill("Vitamin C");
   for (const surface of [".mealIcon", ".miniTags span:first-child", ":scope > button > svg"]) {
     await card.locator(surface).click();
-    await expect(modal).toHaveAccessibleName("Vitamin C");
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toHaveAccessibleDescription("Not scheduled");
     await button("Close").click();
   }
-  await checkbox.click();
-  await expect(modal).toHaveAccessibleName("Add Vitamin C to plan");
+  await button("Vitamin C").click();
+  await toggle.click();
+  await expect(add).toBeVisible();
   await button("Cancel").click();
-  await expect(checkbox).not.toBeChecked();
-  await checkbox.press("Space");
-  await modal.getByLabel("Time window").selectOption({index: 2});
-  await modal.getByLabel("Amount (optional)").fill("1 tablet");
+  await expect(toggle).not.toBeChecked();
+  await toggle.press("Space");
+  await add.getByLabel("Time window").selectOption({index: 2});
+  await add.getByLabel("Amount (optional)").fill("1 tablet");
   await button("Add to plan").click();
-  await expect(checkbox).toBeChecked();
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toHaveAccessibleDescription(/Lunch/);
   await page.reload();
-  await expect(page.getByTitle(/^Open Lunch/)).toBeVisible();
+  await page.getByTitle(/^Open Lunch/).click();
+  await button("Vitamin C").click();
+  await expect(toggle).toBeChecked();
+  await details.getByRole("button", { name: "Close" }).click();
+  await button("Close").click();
   await library();
   await page.getByLabel("Library filter").selectOption({ label: "In Plan" });
-  await expect(checkbox).toBeChecked();
   await expect(page.locator(".reference .moveCard")).toHaveCount(1);
   for (const width of [320, 768, 1360]) {
     await page.setViewportSize({width, height: 844});
     expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
   }
-  await checkbox.click();
-  await expect(modal).toContainText("Lunch · Vitamin C 1 tablet");
+  await button("Vitamin C").click();
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(page.getByRole("dialog", { name: /Remove Vitamin C/ })).toContainText("Lunch · Vitamin C 1 tablet");
   await button("Remove from plan").click();
-  await expect(checkbox).toHaveCount(0);
+  await expect(toggle).not.toBeChecked();
+  await button("Close").click();
+  await expect(card).toHaveCount(0);
   await page.getByLabel("Library filter").selectOption({ label: "Out of Plan" });
-  await expect(checkbox).not.toBeChecked();
+  await expect(card).toBeVisible();
   await page.reload();
   await library();
-  await expect(checkbox).not.toBeChecked();
+  await button("Vitamin C").click();
+  await expect(toggle).not.toBeChecked();
 });
 
 test("supplement history preserves a checkoff and a skipped repeat through a schedule edit", async ({page}) => {
