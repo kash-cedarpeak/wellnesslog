@@ -125,6 +125,20 @@ func summary(kind, id string, b obj) (string, obj, error) {
 	day := str(b["date"])
 	bad := func() (string, obj, error) { return "", nil, invalid }
 	if kind == "profile" {
+		if raw, present := b["plannedSupplements"]; present {
+			names, ok := raw.([]any)
+			if !ok || len(names) > 500 {
+				return bad()
+			}
+			seen := make(map[string]bool, len(names))
+			for _, value := range names {
+				name := str(value)
+				if name == "" || !healthText(name, 120) || seen[name] {
+					return bad()
+				}
+				seen[name] = true
+			}
+		}
 		if raw, present := b["health"]; present && !validHealth(raw) {
 			return bad()
 		}

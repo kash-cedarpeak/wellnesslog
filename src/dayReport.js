@@ -3,6 +3,7 @@ import { recoveryLabel } from "./recovery.js";
 import { sleepDay } from "./oura.js";
 import { sleepDuration } from "./sleep.js";
 import { category, labels } from "./categories.js";
+import { entryTitle } from "./regimen.js";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -28,7 +29,7 @@ function logged(body, day) {
       ? recoveryLabel(body)
       : type === "Journal"
         ? "Journal"
-        : body.title || type || kind;
+        : entryTitle(body) || type || kind;
   const start = time ? Date.parse(day + "T" + time) : NaN;
   // A non-existent wall time at a DST transition must not silently move.
   const timed = Number.isFinite(start) && clock(start) === time;

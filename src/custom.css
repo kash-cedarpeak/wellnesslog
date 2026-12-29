@@ -361,9 +361,9 @@ button.bar:hover{background:var(--hover)}
 .topicGrid button:hover{background:var(--hover)}
 .topicGrid button[aria-pressed=true],.guideTopics button{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
 .guideHint{display:block;margin-bottom:24px;line-height:1.5}
-.sparkModal:has(.guideRefs) .modalTop{flex-wrap:nowrap}
-.sparkModal:has(.guideRefs) .modalTop h2{min-width:0;overflow-wrap:anywhere}
-.sparkModal:has(.guideRefs) .modalTop button{flex:none}
+.sparkModal:has(.guideRefs,.timeSlots) .modalTop{flex-wrap:nowrap}
+.sparkModal:has(.guideRefs,.timeSlots) .modalTop h2{min-width:0;overflow-wrap:anywhere}
+.sparkModal:has(.guideRefs,.timeSlots) .modalTop button{flex:none}
 .guideTopics{margin:0}.guideTopics button{padding:5px 11px}
 .guideText,.guideRefs{border-bottom:1px solid var(--edge);padding:0 0 16px}
 .guideText h3,.guideRefs h3{font-size:1rem;margin-bottom:6px}

@@ -1,5 +1,5 @@
 <script>
-  import {markIntake} from "./regimen.js";
+  import {entryTitle, markIntake} from "./regimen.js";
   import LibrarySearch from "./LibrarySearch.svelte";
   import Modal from "./Modal.svelte";
   import Plus from "@lucide/svelte/icons/plus";
@@ -25,7 +25,7 @@
     },
   ];
   let notes = b.items ? b.notes || "" : b.type === "Supplement" ? "" : b.text;
-  let title = b.title || "",
+  let title = entryTitle(b) || "",
     done = b.status === "done",
     problem = "";
   $: supp = b.type === "Supplement";
@@ -191,7 +191,7 @@
       {supp ? "List name" : "Title"}<input
         bind:value={title}
         maxlength="100"
-        placeholder={supp ? "Morning supplements" : b.type}
+        placeholder={supp ? "Upon Waking supplements" : b.type}
       />
     </label>
     <div class="fields">
@@ -214,7 +214,7 @@
       <h3>Supplements</h3>
       {#each items as item, i}
         <div class="doseLine">
-          <LibrarySearch label="Name" caption="Name" bind:value={item.name} />
+          <LibrarySearch label="Name" caption="Name" planned={base.body.plannedSupplements} bind:value={item.name} />
           <label>
             Amount<input
               maxlength="100"

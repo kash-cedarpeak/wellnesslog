@@ -1,4 +1,5 @@
 import { shift } from "./data.js";
+import { windowLabel } from "./regimen.js";
 
 // Amounts are free text. Show a pill total only for explicit counts throughout
 // the list. A strength, a serving or an empty field never implies one pill.
@@ -16,7 +17,7 @@ export function supplementQuantity(items) {
 }
 
 export function defaultSchedule(start) {
-  const windows = ["Morning", "Breakfast", "Lunch", "Dinner", "Evening"];
+  const windows = ["Upon Waking", "Breakfast", "Lunch", "Dinner", "Evening"];
   return {
     start, end: "", repeat: "Paused",
     groups: windows.map((title, i) => ({
@@ -33,12 +34,12 @@ export function withSchedule(rows, plan, from, to) {
   if (!from || !to || !["Daily", "Once"].includes(plan?.repeat)) return visible;
   const ids = new Set(rows.map(r => r.id));
   const slots = new Set(rows.filter(r => r.body.type === "Supplement")
-    .map(r => r.body.date + "/" + r.body.title));
+    .map(r => r.body.date + "/" + windowLabel(r.body.title)));
   for (let date = from; date <= to; date = shift(date, 1)) {
     if (date < plan.start || (plan.repeat === "Once" ? date !== plan.start : plan.end && date > plan.end)) continue;
     plan.groups.forEach((group, i) => {
       const id = "daily-" + date + "-" + i;
-      if (!group.items.length || ids.has(id) || slots.has(date + "/" + group.title)) return;
+      if (!group.items.length || ids.has(id) || slots.has(date + "/" + windowLabel(group.title))) return;
       const body = {...structuredClone(group), id, date, status:"planned"};
       // Recurring windows describe the plan, never a previous day's choice.
       for (const item of body.items) {

@@ -47,7 +47,7 @@
   import SupplementHistory from "./SupplementHistory.svelte"
   import StudyGuide from "./StudyGuide.svelte"
   import {studyGuide} from "./evidence.js"
-  import {changeIntake, intakeState} from "./regimen.js"
+  import {changeIntake, entryTitle, intakeState, windowLabel} from "./regimen.js"
   let historyOpen = false
   import { homeOrder, restCategories, toggleCategoryRest, clearWorkoutRest } from "./categories.js"
   import {labels,cardio,mobility,category,variants,kindOf,fresh,freshRecovery,recoveryCategory,sleepCategory,journalOption,journalLog,templateLanes} from "./six"
@@ -74,7 +74,7 @@
   let which=0
   function chooseCategory(c,template=false){directPick=false;which=c;pickTemplate=template;show='pick'}
 
-  $: supplements = supplementPlan(profile?.daily);
+  $: supplements = supplementPlan(profile?.daily, profile?.plannedSupplements);
   import BrandSuggestions from "./BrandSuggestions.svelte";
   import HealthProfile from "./HealthProfile.svelte";
   import HeartPulse from "@lucide/svelte/icons/heart-pulse";
@@ -212,12 +212,14 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   icons.push(HeartPulse);
   intro.push("Keep your medical history and lab results together.");
   let picks={}
-  const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||b.title||b.type)
+  const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||entryTitle(b)||b.type)
   function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,studyGuide(s.name)?.outcome,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
   let detailName="", scope="All items", opened="",tab=-1,logRows=[]
   $: detail = detailName ? supplements.find(s=>s.name===detailName) : null
   const planSections = ["In Plan", "Out of Plan"]
-  const planSection = s => s.uses.length ? planSections[0] : planSections[1]
+  const planSection = s => s.inPlan ? planSections[0] : planSections[1]
+  let planError=""
+  $: if (!detailName) planError=""
   const tabs=["Workouts","Wellness Activities","Journal Entries","Supplement Intake"]
   $: records=logRows.filter(r=>r.body.date===day&&intakeMatches(r.body,query))
   $: document.documentElement.dataset.theme=(page===8&&settings?settings.theme:profile?.theme)||"dark"
@@ -741,13 +743,25 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     if (r && !editWell.body.status) editWell.body.status = "done";
     show = "well";
   }
-  async function saveHealth(health) {
+  const saveHealth = health => saveProfileField("health", health)
+  async function togglePlanned(entry) {
+    planError = "";
+    const names = new Set(profile.plannedSupplements);
+    if (entry.inPlan) names.delete(entry.name);
+    else names.add(entry.name);
+    try {
+      await saveProfileField("plannedSupplements", names.size ? [...names] : null);
+    } catch (e) {
+      planError = e.message;
+    }
+  }
+  async function saveProfileField(field, value) {
     if (busy || !(await flush()) || busy) throw Error("Finish pending changes before saving.");
     busy = true;
     try {
       const body = { ...profile };
-      if (health) body.health = health;
-      else delete body.health;
+      if (value == null) delete body[field];
+      else body[field] = value;
       const [ack] = await save([{ ...key(base), body }]);
       base = { ...base, ...ack, body };
       profile = body;
@@ -952,7 +966,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
               ></i>{/if}
             {#if true}<small>
                 {plans.length
-                  ? (plans[0].body.title || plans[0].body.type) +
+                  ? (entryTitle(plans[0].body) || plans[0].body.type) +
                     (plans.length > 1 ? " +" + (plans.length - 1) : "")
                   : profile.rest.includes(d)
                     ? "Rest day"
@@ -1056,7 +1070,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
    {/if}
    {#each rr as r,i}
     {@const b=r.body}
-    <button class:completed={finished(r)} on:click={()=>c===sleepCategory ? logSleep(r) : expanded=r.id} title={'Open '+(b.title||b.type)+(b.time?' · '+b.time:'')}>
+    <button class:completed={finished(r)} on:click={()=>c===sleepCategory ? logSleep(r) : expanded=r.id} title={'Open '+(entryTitle(b)||b.type)+(b.time?' · '+b.time:'')}>
      {#if finished(r)}<Check/>{/if}
      {#if c===sleepCategory}
        {b.states.join(" · ")}{#if rr.length>1}<span>{sleepDuration(b.minutes)}</span>{/if}
@@ -1088,7 +1102,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
 {#if expanded&&entriesToday.some(r=>r.id===expanded)}
  {@const row=entriesToday.find(r=>r.id===expanded)}
  {@const b=row.body}
- <Modal title={row.kind==='activity'?'Activity details':b.type==='Journal'&&finished(row)?journalOption(b):b.title||b.type} close={async()=>{if(await flush())expanded=''}}>
+ <Modal title={row.kind==='activity'?'Activity details':b.type==='Journal'&&finished(row)?journalOption(b):entryTitle(b)||b.type} close={async()=>{if(await flush())expanded=''}}>
  {#if row.kind==='activity'}
   <small aria-live="polite">{stamp}</small>
   <Activity {row} {profile} {video} {queue} edit={r=>{expanded='';edit(r)}} copy={r=>{expanded='';create(false,r.body)}} toTemplate={r=>{expanded='';create(true,r.body)}} remove={erase}/>
@@ -1214,7 +1228,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
        <details>
         <summary><span class="feedTime">{b.time||'—'}</span>
          <svelte:component this={symbols[c]} class={'sym sym'+c}/>
-         <span class="feedInfo"><strong>{journal?.title || b.title || b.type}</strong>
+         <span class="feedInfo"><strong>{journal?.title || entryTitle(b) || b.type}</strong>
           {#if journal}
             <small>{journal.label}</small>
           {:else if c===sleepCategory}
@@ -1402,9 +1416,13 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {/if}
   {#if detail}
     <Modal title={detail.displayName ?? detail.name} close={()=>detailName=""}>
-      <SwitchRow icon={Pill} label="In plan" checked={detail.uses.length>0}
-        hint={detail.uses.length ? detail.uses.map(g=>[g.title,g.time].filter(Boolean).join(" · ")).join(", ") : "Not scheduled"}
-        disabled={busy} onclick={()=>openDaily()} />
+      <SwitchRow icon={Pill} label="In plan" checked={detail.inPlan}
+        hint="Set times separately in Templates."
+        disabled={busy} onclick={()=>togglePlanned(detail)} />
+      {#if planError}<small role="alert">{planError}</small>{/if}
+      {#if detail.uses.length}
+        <small>Scheduled · {detail.uses.map(g=>[windowLabel(g.title),g.time].filter(Boolean).join(" · ")).join(", ")}</small>
+      {/if}
       <div class="guideTopics">{#each detail.tags as tag}<button style:--hue={paint(tag)} title={"Show all · "+tag} on:click={()=>filterFunction(tag)}>{tag}</button>{/each}</div>
       <section class="guideText"><h3>Potential benefits</h3><p>{detail.benefit}</p></section>
       <section class="guideText guideCaution"><h3>Cautions</h3><p>{detail.caution}</p></section>
@@ -1444,7 +1462,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {#if show==='copy'}
    <CopyDay {profile} {day} entries={entriesToday} {templates} {routines} {close} {submit} {busy} {error}/>
   {:else if show==='daily'}
-   <Daily initialSlot={dailySlot} entry={detail} {base} day={detail ? today : day} {close} {submit} {busy} {error}/>
+   <Daily initialSlot={dailySlot} {base} {day} {close} {submit} {busy} {error}/>
   {:else if show==='choose'}
    <Modal title={pickTemplate?'New template':'Plan activity'} {close}>
    <div class="sixChoices">

@@ -1,5 +1,10 @@
 import { libraryEntry } from "./guide.js";
 
+// Old schedules and dated checkoffs keep their original titles in storage.
+export const windowLabel = (title) => title === "Morning" ? "Upon Waking" : title;
+export const entryTitle = (body) =>
+  body.type === "Supplement" ? windowLabel(body.title) : body.title;
+
 export function intakeState(item) {
   return item.done === true
     ? "Taken"
@@ -49,7 +54,7 @@ export function intakeHistory(rows, through) {
       result.push({
         date: b.date,
         time: b.time || "",
-        window: b.title || "",
+        window: windowLabel(b.title) || "",
         name: item.name,
         amount: item.amount || "",
         state: intakeState(item),
@@ -74,7 +79,7 @@ function details(plan) {
     g.items.map((i) => ({
       name: i.name,
       amount: i.amount,
-      window: g.title,
+      window: windowLabel(g.title),
       time: g.time,
     })),
   );

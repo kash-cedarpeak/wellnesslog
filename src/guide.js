@@ -1255,11 +1255,14 @@ export function supplementSummary(items) {
   return { unique: unique.size, scheduled: items.length, taken };
 }
 
-export function supplementPlan(daily) {
+// Library choices belong to the user. A schedule only supplies timing details.
+export function supplementPlan(daily, planned = []) {
+  const selected = new Set(planned);
   const groups = daily?.repeat === "Paused" ? [] : daily?.groups ?? [];
   const windows = groups.map(group => new Set(group.items.map(item => byName.get(ingredient(item.name)))));
   return supplements.map(s => ({
     ...s,
+    inPlan: selected.has(s.name),
     uses: groups.filter((_, i) => windows[i].has(s)),
   }));
 }

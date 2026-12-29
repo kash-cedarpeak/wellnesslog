@@ -3,7 +3,7 @@ export const groups=[
   {
     "type": "Supplement",
     "status": "planned",
-    "title": "Morning",
+    "title": "Upon Waking",
     "time": "07:00",
     "items": [
       {

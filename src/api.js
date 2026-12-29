@@ -102,6 +102,8 @@ export function planImport(db, old) {
     throw Error("Choose a WellnessLog JSON backup.");
   if (old.some((r) => r.kind === "profile" && r.body.health))
     throw Error("Export and clear your health profile before replacing this journal.");
+  if (old.some((r) => r.kind === "profile" && r.body.plannedSupplements?.length))
+    throw Error("Export your journal and clear your supplement selections before replacing this journal.");
   if (old.some((r) => ["activity", "wellness", "checkin", "regimen"].includes(r.kind)))
     throw Error(
       "Import requires an empty journal to protect existing entries.",
