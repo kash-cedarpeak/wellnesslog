@@ -1,5 +1,13 @@
 // Public product identifiers only. Strengths refer to labeled quantities, never personal doses. See docs/supplement-strengths.md.
 export const brandSuggestions = {
+  "Whey protein": [
+    { brand: "Isopure", product: "Zero Carb · Simply Vanilla", strength: "25 g protein per scoop", asin: "B0FF3KF2NG" },
+    { brand: "Optimum Nutrition", product: "Gold Standard · Double Rich Chocolate", strength: "24 g protein per serving", asin: "B002DYIZH6" },
+  ],
+  "Creatine monohydrate": [
+    { brand: "Optimum Nutrition", product: "Micronized Creatine Powder · Unflavored", strength: "5 g per serving", asin: "B002DYIZEE" },
+    { brand: "Nutricost", product: "Creatine Monohydrate Powder · Unflavored", strength: "5 g per serving", asin: "B00GL2HMES" },
+  ],
   "Garlic extract": [
     { brand: "Horbäach", product: "Odorless garlic softgels", strength: "36 mg concentrate per 3 softgels", asin: "B07M92SR4M" },
     { brand: "Kyolic", product: "Aged Garlic Extract · Formula 100", strength: "600 mg per 2 capsules", asin: "B00012NGIA" },

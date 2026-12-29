@@ -1,4 +1,5 @@
 import { validHealth } from "./health.js"
+import { validFoodLog, validNutrition } from "./nutrition.js"
 import { intakeHistory } from "./regimen.js";
 import { homeMobilityExercises, guideMinutes, homeGuides } from "./homeMobility.js"
 import {validPlan as validSchedule, recoverySummary} from "./recovery.js"
@@ -801,6 +802,9 @@ export function validDb(db) {
     return !!(
       db?.schema === 1 &&
       (db.health === undefined || validHealth(db.health)) &&
+      (db.nutrition === undefined || validNutrition(db.nutrition)) &&
+      (db.foodLogs === undefined || (Array.isArray(db.foodLogs) && db.foodLogs.every(validFoodLog) &&
+        new Set(db.foodLogs.map(log => log.date)).size === db.foodLogs.length)) &&
       (db.plannedSupplements === undefined || (
         Array.isArray(db.plannedSupplements) && db.plannedSupplements.length <= 500 &&
         new Set(db.plannedSupplements).size === db.plannedSupplements.length &&

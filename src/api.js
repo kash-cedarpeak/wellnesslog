@@ -78,10 +78,12 @@ export function download(name, data) {
 export function unpack(rows) {
   const body = (kind) => rows.filter((r) => r.kind === kind).map((r) => r.body);
   const checkIns = body("checkin");
+  const foodLogs = body("food").filter(log => log.items.length);
   const history = body("regimen")[0]?.plans;
   return {
     ...body("profile")[0],
     ...(history?.length ? {regimenHistory:history} : {}),
+    ...(foodLogs.length ? {foodLogs} : {}),
     ...(checkIns.length ? { checkIns } : {}),
     templates: body("template"),
     sessions: body("activity"),
@@ -104,17 +106,20 @@ export function planImport(db, old) {
     throw Error("Export and clear your health profile before replacing this journal.");
   if (old.some((r) => r.kind === "profile" && r.body.plannedSupplements?.length))
     throw Error("Export your journal and clear your supplement selections before replacing this journal.");
-  if (old.some((r) => ["activity", "wellness", "checkin", "regimen"].includes(r.kind)))
+  if (old.some((r) => r.kind === "profile" && r.body.nutrition))
+    throw Error("Export your journal and clear your nutrient labels before replacing this journal.");
+  if (old.some((r) => ["activity", "wellness", "checkin", "regimen"].includes(r.kind) || (r.kind === "food" && r.body.items.length)))
     throw Error(
       "Import requires an empty journal to protect existing entries.",
     );
-  const { templates, sessions, wellness = [], checkIns = [], ...profile } = db;
+  const { templates, sessions, wellness = [], checkIns = [], foodLogs = [], ...profile } = db;
   const items = [
     ["profile", "me", profile],
     ...templates.map((b) => ["template", b.id, b]),
     ...sessions.map((b) => ["activity", b.id, b]),
     ...wellness.map((b) => ["wellness", b.id, b]),
     ...checkIns.map((b) => ["checkin", b.id, b]),
+    ...foodLogs.map((b) => ["food", b.id, b]),
   ];
   return [
     ...items.map(([kind, id, body]) => ({

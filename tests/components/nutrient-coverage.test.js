@@ -1,0 +1,130 @@
+import "./dialog.js";
+import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, render, screen, fireEvent, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import Coverage from "../../src/NutrientCoverage.svelte";
+import { supplementPlan } from "../../src/guide.js";
+
+afterEach(cleanup);
+const button = name => screen.getByRole("button",{name});
+const open = names => {
+  const persist = vi.fn(), saveHealth = vi.fn();
+  const view = render(Coverage,{entries:supplementPlan(undefined,names),persist,saveHealth,today:"2026-05-04",close:vi.fn()});
+  return {persist, saveHealth, health:()=>view.rerender({health:saveHealth.mock.lastCall[0]}), user:userEvent.setup(), update:()=>view.rerender({value:persist.mock.lastCall[0]})};
+};
+
+test("without selections, guide the user to In plan without inventing a deficit", () => {
+  open([]);
+  expect(button("Back to library")).toBeTruthy();
+  expect(screen.queryByText("0%")).toBeNull();
+});
+
+test("confirm label, generate macros from health profile and explore food amounts, keeping creatine separate", async () => {
+  const {persist,user,update,saveHealth,health}=open(["Whey protein","Creatine monohydrate"]);
+  await user.click(button(/Whey protein/));
+  await user.click(button("Use label"));
+  await user.type(screen.getByLabelText("Units per day"),"1");
+  await user.click(button("Save label"));
+  await update();
+  expect(button(/Protein 50%/)).toBeTruthy();
+  expect(button(/No tracked amounts.*Creatine monohydrate/)).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Targets"})).toBeNull();
+  await user.click(button("Set up macro plan"));
+  await user.type(screen.getByLabelText("Height (ft)"),"5");
+  await user.type(screen.getByLabelText("Inches"),"6");
+  await user.type(screen.getByLabelText("Weight (lb)"),"150");
+  await user.click(button("Metric"));
+  expect(screen.getByLabelText("Height (cm)").value).toBe("167.64");
+  await user.type(screen.getByLabelText("Year of birth"),"1986");
+  await user.selectOptions(screen.getByLabelText("Sex for estimate"),"Female");
+  await user.selectOptions(screen.getByLabelText("Usual activity"),"Low active");
+  expect(screen.getByText("111 g")).toBeTruthy();
+  await user.click(button("Save to Health Profile"));
+  expect(saveHealth.mock.lastCall[0].weightKg).toBe("68.038855");
+  await health();
+  await user.click(button(/Protein 23%/));
+  const sources = within(screen.getByRole("dialog",{name:"Protein sources"}));
+  expect(sources.getByRole("button",{name:/^Plain nonfat Greek yogurt.*17.32 g.*16% of goal/})).toBeTruthy();
+  await user.click(sources.getByText(/Breakdown/));
+  expect(sources.getByText("68 g left with this serving")).toBeTruthy();
+  await user.click(sources.getByRole("button",{name:"Close"}));
+  expect(persist.mock.lastCall[0].labels).toHaveLength(1);
+  await user.click(button("Labels"));
+  await user.click(button(/Whey protein/));
+  await user.click(button("Remove label"));
+  expect(persist.mock.lastCall[0]).toBeNull();
+});
+
+test("manual nutrient quantities survive a failed save without applying a preset", async () => {
+  const {user,persist,update}=open(["Vitamin C"]);
+  persist.mockRejectedValueOnce(Error("Save failed"));
+  await user.click(button(/Vitamin C/));
+  await user.type(screen.getByLabelText("Units per day"),"0.5");
+  await user.type(screen.getByLabelText("Vitamin C (mg)"),"150");
+  await user.click(button("Save label"));
+  expect(screen.getByRole("alert").textContent).toBe("Save failed");
+  await user.click(button("Save label"));
+  await update();
+  expect(button(/Vitamin C 83%/)).toBeTruthy();
+});
+
+test("the reference list works before setup and keeps plan targets separate from FDA values",async()=>{
+  const user=userEvent.setup();
+  const view=render(Coverage,{entries:[],today:"2026-04-01",persist:vi.fn(),close:vi.fn()});
+  await user.click(button("Daily Values"));
+  expect(screen.getByRole("heading",{name:"30 FDA Daily Values"})).toBeTruthy();
+  expect(screen.getAllByRole("rowheader")).toHaveLength(30);
+  expect(screen.getAllByText("—")).toHaveLength(30);
+  expect(screen.queryByText("Energy")).toBeNull();
+  const name="Whey protein";
+  const value={labels:[{name,units:1,daily:1,product:"Example",nutrients:{protein:25,calories:110}}]};
+  const health={birthYear:"1986",sex:"Female",activityLevel:"Low active",heightCm:"167.64",weightKg:"68.038855",
+    macroSettings:{protein:25,carbs:50,fat:25,reduction:250}};
+  await view.rerender({entries:supplementPlan(undefined,[name]),value,health});
+  expect(screen.getByText("Goal · 124 g")).toBeTruthy();
+  expect(screen.getByText("50 g")).toBeTruthy();
+  expect(screen.getByText("25 g")).toBeTruthy();
+  expect(screen.getAllByRole("rowheader")).toHaveLength(30);
+  await view.rerender({entries:[]});
+  expect(screen.getAllByText("—")).toHaveLength(30);
+});
+
+test("food sources open without a plan, portions can be edited, repeated, or removed and writes recover", async()=>{
+  const user=userEvent.setup();
+  const rows={};
+  const read=vi.fn(async(from,to)=>Object.values(rows).filter(r=>r.id>=from && r.id<=to));
+  const write=vi.fn(async(body,version)=>{
+    rows[body.id]={id:body.id,body,version:version+1};
+    return version+1;
+  });
+  render(Coverage,{entries:[],today:"2026-05-04",foodJournal:{read,write},persist:vi.fn(),close:vi.fn()});
+  await user.click(button("Daily Values"));
+  await user.click(button("Choline food sources"));
+  await user.click(button(/Hard-boiled egg/));
+  write.mockRejectedValueOnce(Error("Save failed"));
+  await user.click(button("Log food"));
+  expect(screen.getByRole("alert").textContent).toBe("Save failed");
+  await user.click(button("Log food"));
+  expect(screen.getByText("146.9 mg")).toBeTruthy();
+  await user.click(button("Food"));
+  await user.click(button(/Hard-boiled egg/));
+  await user.clear(screen.getByLabelText("Servings"));
+  await user.type(screen.getByLabelText("Servings"),"2");
+  await user.click(button("Save food"));
+  expect(rows["2026-05-04"].body.items[0].servings).toBe(2);
+  await user.click(button(/Hard-boiled egg/));
+  await user.click(button("Remove"));
+  expect(rows["2026-05-04"].body.items).toHaveLength(0);
+  await fireEvent.change(screen.getByLabelText("Food date"),{target:{value:"2026-05-03"}});
+  await user.click(button("+ Add food"));
+  await user.click(button("Use label"));
+  await user.type(screen.getByLabelText("Food name"),"Snack");
+  await user.type(screen.getByLabelText("One serving"),"1 pack");
+  await user.type(screen.getByLabelText("Protein (g)"),"12");
+  await user.click(button("Log food"));
+  await user.click(button("Today"));
+  await user.click(button(/Snack.*Repeat/));
+  await user.click(button("Log food"));
+  expect(rows["2026-05-04"].body.items).toEqual(rows["2026-05-03"].body.items);
+  expect(write.mock.lastCall[1]).toBe(3);
+});
