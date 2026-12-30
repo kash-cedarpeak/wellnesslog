@@ -17,9 +17,10 @@ import (
 
 // The operator pays for scans. Never accept a key or API host from a client.
 type photoService struct {
-	key        string
-	httpClient *http.Client
-	queue      chan struct{}
+	key         string
+	httpClient  *http.Client
+	queue       chan struct{}
+	refinements refinementPool
 }
 
 func photoServiceFor(key string) *photoService {
@@ -115,6 +116,10 @@ func (a *app) scanMeal(w http.ResponseWriter, r *http.Request, account string) {
 		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
+	if len(foods.Foods) > 0 {
+		reply(w, obj{"foods": foods.Foods, "review": p.refinements.issue(account, time.Now())})
+		return
+	}
 	reply(w, foods)
 }
 
@@ -137,27 +142,35 @@ func (p *photoService) identify(ctx context.Context, image []byte, hint string) 
 		{"type": "text", "text": "Food description: " + hint},
 		{"type": "image_url", "image_url": obj{"url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(image), "detail": "high"}},
 	}
+	text, err := p.complete(ctx, instructions, content, mealFormat())
+	if err != nil {
+		return plate{}, err
+	}
+	return parsePlate(text)
+}
+
+func (p *photoService) complete(ctx context.Context, prompt string, content any, format obj) (string, error) {
 	payload, err := json.Marshal(obj{
 		"model": "gpt-5.4-mini", "max_completion_tokens": 1024, "store": false, "reasoning_effort": "none",
-		"messages":        []obj{{"role": "developer", "content": instructions}, {"role": "user", "content": content}},
-		"response_format": mealFormat(),
+		"messages":        []obj{{"role": "developer", "content": prompt}, {"role": "user", "content": content}},
+		"response_format": format,
 	})
 	if err != nil {
-		return plate{}, invalidScan
+		return "", invalidScan
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.openai.com/v1/chat/completions", bytes.NewReader(payload))
 	if err != nil {
-		return plate{}, invalidScan
+		return "", invalidScan
 	}
 	req.Header.Set("Authorization", "Bearer "+p.key)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := p.httpClient.Do(req)
 	if err != nil {
-		return plate{}, invalidScan
+		return "", invalidScan
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return plate{}, invalidScan
+		return "", invalidScan
 	}
 	var result struct {
 		Choices []struct {
@@ -167,13 +180,13 @@ func (p *photoService) identify(ctx context.Context, image []byte, hint string) 
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
 	if err != nil || len(b) > 65536 || json.Unmarshal(b, &result) != nil || len(result.Choices) != 1 {
-		return plate{}, invalidScan
+		return "", invalidScan
 	}
 	c := result.Choices[0]
 	if c.Reason != "stop" || c.Message.Refusal != "" {
-		return plate{}, invalidScan
+		return "", invalidScan
 	}
-	return parsePlate(c.Message.Content)
+	return c.Message.Content, nil
 }
 
 func parsePlate(text string) (plate, error) {

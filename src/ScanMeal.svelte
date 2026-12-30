@@ -1,5 +1,7 @@
 <script>
   import { onDestroy, untrack } from "svelte";
+  import RefineMeal from "./RefineMeal.svelte";
+  import {currentParts, scaledEntries} from "./mealRefine.js";
   import Camera from "@lucide/svelte/icons/camera";
   import Images from "@lucide/svelte/icons/images";
   import X from "@lucide/svelte/icons/x";
@@ -14,12 +16,28 @@
   let catalog=$state.raw([]), rows=$state([]), share=$state(1);
   let slot=$state(untrack(()=>meal)), planned=$state(untrack(()=>date>today));
   let accepted=$state(false), recipeName=$state(""), savedAs=$state("");
+  let reviewing=$state(false), reviewKey=$state(""), history=$state.raw([]);
+  function apply(next,fraction){
+    history=[...history.slice(-9),$state.snapshot({rows,share})];
+    rows=$state.snapshot(next);
+    share=fraction;
+    accepted=reviewing=false;
+  }
+  function undo(){
+    if(!history.length)return;
+    ({rows,share}=history.at(-1));
+    history=history.slice(0,-1);
+    accepted=false;
+  }
   async function remember(){
     if(incomplete || !recipeName.trim() || busy)return;
-    const items=rows.map(row=>{
-      const {meal, ...item}=serving(row,1,slot,false);
-      return item;
-    });
+    const full=rows.flatMap(row=>row.parts?scaledEntries(currentParts(row),1,slot,false):[serving(row,1,slot,false)]);
+    if(full.some(item=>!item)||full.length>50){
+      problem="Use up to 50 ingredients with positive quantities for a recipe.";
+      return;
+    }
+    problem="";
+    const items=full.map(({meal,...item})=>item);
     if(await saveRecipe({name:recipeName.trim(),makes:1,items}))savedAs=recipeName.trim();
   }
   const controller=new AbortController();
@@ -28,7 +46,8 @@
   const entries=$derived(rows.map(row=>serving(row,share,slot,planned)));
   const amounts=$derived(totals(entries));
   const extra=$derived(nutrients.filter(n=>amounts[n.key] && !["calories","protein","carbs","fat","fiber"].includes(n.key)));
-  const overlaps=$derived([...new Set(entries.filter(item=>item && overlap(item.name,active)).map(item=>item.name))]);
+  const overlaps=$derived([...new Set(rows.flatMap((row,i)=>row.parts?row.parts.map(p=>p.food.name):[entries[i]?.name])
+    .filter(name=>name&&overlap(name,active)))]);
   const incomplete=$derived(!entries.length || entries.some(entry=>!entry));
   const ready=$derived(!busy && writable && !incomplete && (!overlaps.length || accepted));
   const display=n=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:1});
@@ -59,6 +78,8 @@
         problem="No clear food found. Try a closer photo or use food search.";
         return;
       }
+      reviewKey=data.review||"";
+      history=[];
       rows=data.foods.map(guess=>identify(guess,catalog,saved));
       accepted=false;
       share=1;
@@ -110,6 +131,13 @@
       </div>
     </div>
   </div>
+  {#if reviewing}
+    <RefineMeal {rows} {share} {catalog} review={reviewKey} {apply} cancel={()=>reviewing=false}/>
+  {:else}
+  <div class="line">
+    <button class="green" disabled={busy||!rows.length||!writable} onclick={()=>reviewing=true}>Refine estimate</button>
+    {#if history.length}<button disabled={busy} onclick={undo}>Undo refinement</button>{/if}
+  </div>
   <div class="when">
     <label>Meal<select bind:value={slot} disabled={busy}>{#each mealNames as name}<option>{name}</option>{/each}</select></label>
     <small>{date}</small>
@@ -151,6 +179,14 @@
                 aria-label={row.food.name+" in "+unit(row.food)} bind:value={row.amount} disabled={busy}/>
             </label>
           </div>
+          {#if row.parts}
+            <details>
+              <summary>{row.parts.length} estimated ingredients</summary>
+              {#each currentParts(row) as part}
+                <div class="line"><span>{part.food.name}</span><b>{display(part.grams)} g</b></div>
+              {/each}
+            </details>
+          {/if}
           {#if !entries[i]}<small role="alert">Check the amount served or remove this food.</small>{/if}
         {/if}
       </div>
@@ -180,6 +216,7 @@
       <small>Save the reviewed foods as one serving. Your diary will use the share you choose above.</small>
       <label>Recipe name<input maxlength="120" bind:value={recipeName} disabled={busy}/></label>
       <button class="green" disabled={!ready||!recipeName.trim()||recipeName.trim()===savedAs} onclick={remember}>Save recipe</button>
+      {#if problem}<small role="alert">{problem}</small>{/if}
       {#if savedAs}<small role="status">Saved {savedAs} in My Recipes.</small>{/if}
     </details>
   {/if}
@@ -192,6 +229,7 @@
     <button disabled={busy} onclick={close}>Cancel</button>
     <button class="bright" disabled={!ready} onclick={()=>{if(ready)save(entries)}}>{planned?"Plan meal":"Log meal"}</button>
   </div>
+  {/if}
 {/if}
 
 <style>

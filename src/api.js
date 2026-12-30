@@ -26,6 +26,15 @@ export async function request(path, post, signal) {
       : {}),
   });
   if (path === "me" && r.status === 401) return false;
+  if (path === "nutrition/refine" && !r.ok) {
+    throw Error({
+      400: "Check the amount and shorten the correction.",
+      401: "Sign in again to refine this estimate.",
+      403: "Account changed. Reload this page.",
+      410: "Text review has expired or used all three requests. You can still edit ingredients manually.",
+      429: "Meal Photo is busy. Try again in a moment."
+    }[r.status] || "Couldn’t suggest ingredients. Adjust the amounts or choose ingredients manually.");
+  }
   if (path === "nutrition/scan" && !r.ok) {
     throw Error({
       400: "Try a different image or a shorter description.",

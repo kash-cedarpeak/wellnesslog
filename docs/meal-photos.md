@@ -8,6 +8,16 @@ Check the matches and serving sizes. Change a match to a library item or saved f
 
 Choose the fraction of the plate you ate. It scales every item, so adjust individual amounts when you ate different portions of each dish. The app calculates nutrients from the selected records. Missing nutrients stay unknown. Photo estimates are approximate. Choose **Log meal** or **Plan meal** to save the reviewed entries in one diary update. Cancelling leaves the diary unchanged.
 
+## Refine estimate
+
+Select the dish and describe the change. For example, “approximately two cups” scales a food using its own cup weight. Grams, ounces, listed servings and plate fractions such as “I ate half” are handled on the device. An unqualified portion describes the full serving. “I ate two cups” specifies the amount consumed at the current plate share. Use a listed measure when a cup weight is unavailable.
+
+For a mixed dish, choose **Suggest ingredients** or type “more rice and less chicken”. **Send text to OpenAI** shares only that dish name, portion, its existing ingredient names and amounts, and the correction. Leave private details out of the text. The photo stays on the device during corrections. You can also enter ingredients manually. OpenAI can suggest ingredient weights, ask for clarification, replace a food or propose a side. Review each database match, including cooking fats and preparation methods. The app uses its food library to calculate nutrients. Missing values and visual estimates remain uncertain.
+
+An ingredient breakdown replaces the selected dish. Its starting amounts scale to the known weight of that dish. Editing weights changes the total unless you choose to scale them back. Compare your share, select **Use estimate**, then review the plate before logging. **Undo refinement** restores the previous plate, including its share. A saved full-plate recipe contains the individual ingredients. The diary counts the adjusted dish once.
+
+Each successful scan with food allows three optional text requests for 30 minutes, including retries. Each request can incur provider charges. These use a separate allowance from the 10 daily photos. A random review identifier, account key, expiry and remaining count live only in the serving process. Restarting the process ends open reviews. Multi-instance installations need session affinity for follow-ups. Manual editing and on-device portion corrections remain available.
+
 ## Enable on your server
 
 The operator supplies and pays for an OpenAI API key. All authorized users of that installation share its API billing. No key is required for other features, including daily summaries, food search, manual logging and on-device package scans.
