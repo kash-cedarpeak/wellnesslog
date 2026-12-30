@@ -162,7 +162,7 @@ test("food sources open without a plan, portions can be edited, repeated, or rem
   expect(rows["2026-05-04"].body.items).toHaveLength(0);
   await fireEvent.change(screen.getByLabelText("Food date"),{target:{value:"2026-05-03"}});
   await user.click(button("+ Add food"));
-  await user.click(button("Use label"));
+  await user.click(button("Enter manually"));
   await user.type(screen.getByLabelText("Food name"),"Snack");
   await user.type(screen.getByLabelText("One serving"),"1 pack");
   await user.type(screen.getByLabelText("Protein (g)"),"12");

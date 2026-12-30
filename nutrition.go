@@ -86,18 +86,53 @@ func validAmounts(raw any) bool {
 // One versioned record per date. Persist label snapshots so future catalog
 // changes cannot silently change the nutrients logged on an earlier date.
 func validFoodLog(log obj) bool {
-	items, ok := log["items"].([]any)
-	if !ok || len(log) != 3 || len(items) > 100 || len(str(log["date"])) != 10 || str(log["date"])[0] == '0' {
+	return len(log) == 3 && len(str(log["date"])) == 10 && str(log["date"])[0] != '0' && validSavedFoods(log["items"])
+}
+
+func validSavedFoods(raw any) bool {
+	items, ok := raw.([]any)
+	if !ok || len(items) > 100 {
 		return false
 	}
 	for _, raw := range items {
 		item, ok := raw.(obj)
 		nutrients, nutrientsOK := item["nutrients"].(obj)
-		if !ok || len(item) != 4 || str(item["name"]) == "" || !healthText(item["name"], 120) ||
+		if !ok || str(item["name"]) == "" || !healthText(item["name"], 120) ||
 			str(item["portion"]) == "" || !healthText(item["portion"], 120) ||
 			!validQuantity(item["servings"]) || num(item["servings"]) > 1000 ||
 			!nutrientsOK || len(nutrients) == 0 || !validAmounts(nutrients) {
 			return false
+		}
+		for key, v := range item {
+			switch key {
+			case "name", "portion", "servings", "nutrients":
+			case "planned":
+				if _, ok := v.(bool); !ok {
+					return false
+				}
+			case "meal":
+				switch str(v) {
+				case "Breakfast", "Lunch", "Dinner", "Snacks":
+				default:
+					return false
+				}
+			case "origin":
+				if !healthText(v, 120) {
+					return false
+				}
+			case "barcode":
+				code := str(v)
+				if len(code) != 8 && (len(code) < 12 || len(code) > 14) {
+					return false
+				}
+				for _, c := range code {
+					if c < '0' || c > '9' {
+						return false
+					}
+				}
+			default:
+				return false
+			}
 		}
 	}
 	return true

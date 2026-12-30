@@ -449,7 +449,7 @@ func (a *app) handler() http.Handler {
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com/vi/; media-src 'none'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://world.openfoodfacts.org/api/v2/product/; img-src 'self' data: https://i.ytimg.com/vi/; media-src 'none'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 		h.Set("X-Robots-Tag", "noindex")
 		if code := a.guard(r); code != 0 {
 			w.WriteHeader(code)

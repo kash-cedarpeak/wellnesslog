@@ -66,3 +66,24 @@ func TestInvalidFoodLog(t *testing.T) {
 		t.Error("accepted date mismatch")
 	}
 }
+
+func TestMealAndSavedFoodFields(t *testing.T) {
+	item := obj{"name": "Sardines", "portion": "1 tin", "servings": 1.0, "nutrients": obj{"protein": 20.0},
+		"meal": "Lunch", "planned": true, "origin": "Open Food Facts", "barcode": "012345678905"}
+	log := obj{"date": "2026-06-02", "id": "2026-06-02", "items": []any{item}}
+	if !validSavedFoods(log["items"]) || !validFoodLog(log) {
+		t.Fatal("valid planned meal rejected")
+	}
+	for field, bad := range (obj{"planned": 1.0, "meal": "Other", "origin": false, "barcode": "1234567a", "photo": "data"}) {
+		previous := item[field]
+		item[field] = bad
+		if validFoodLog(log) || validSavedFoods(log["items"]) {
+			t.Errorf("invalid %s accepted", field)
+		}
+		if previous == nil {
+			delete(item, field)
+		} else {
+			item[field] = previous
+		}
+	}
+}

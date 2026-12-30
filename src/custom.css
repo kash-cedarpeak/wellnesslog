@@ -422,3 +422,9 @@ button.bar:hover{background:var(--hover)}
 .checkList .row small{overflow-wrap:anywhere}
 @media(max-width:540px){.checkList .row{gap:6px}.checkList .row small{max-width:26%}}
 .libraryActions > button {flex:1 1 175px}
+
+/* Keep all five primary destinations visible on narrow screens. */
+@media(max-width:1120px){.rail .primaryNav button{padding-inline:7px;gap:5px}}
+@media(min-width:871px) and (max-width:1030px){.rail .primaryNav svg{display:none}}
+@media(max-width:640px){.rail .primaryNav svg{display:none}.rail .primaryNav button{font-size:clamp(.72rem,3.3vw,.92rem);padding-inline:3px}}
+@media(max-width:350px){.rail .primaryNav button{font-size:.69rem;padding-inline:2px}}

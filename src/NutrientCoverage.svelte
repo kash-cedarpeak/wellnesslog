@@ -10,7 +10,7 @@
   import { supplementTitle } from "./guide.js";
   import { coverage, dailyDoses, dailyIngredients, dailyValueGroups, dailyValues, labelAmount, primary, validNutrition, validFoodLog } from "./nutrition.js";
 
-  let { entries, value, persist, close, health, today, initialDate, unit, saveHealth, library, foodJournal } = $props();
+  let { entries, value, persist, close, health, today, initialDate, unit, saveHealth, library, foodJournal, saved=[], initialTaken=false } = $props();
   let tab = $state("Coverage");
   let editing = $state("");
   let filter = $state("Highlights");
@@ -18,7 +18,7 @@
   let error = $state("");
   let root;
   let doses = $state.raw(new Map());
-  let takenOnly = $state(false);
+  let takenOnly = $state(untrack(()=>initialTaken));
   let plan = $derived(entries.filter(s => s.inPlan || doses.has(s.name)));
   let labels = $derived(value?.labels ?? []);
   let macros = $derived(macroPlan(health, today));
@@ -29,7 +29,8 @@
   let reading = $state(!!untrack(() => foodJournal));
   let readError = $state(""), writeError = $state("");
   let foods = $derived(dayLog?.body.items ?? []);
-  let chart = $derived(coverage(plan, value, macros, foods, doses, takenOnly));
+  let includedFoods = $derived(takenOnly ? foods.filter(f=>!f.planned) : foods);
+  let chart = $derived(coverage(plan, value, macros, includedFoods, doses, takenOnly));
   let actives = $derived(chart.active.filter(label=>label.ingredients?.length));
   let showAllIngredients = $state(false);
   let selectedNutrient = $derived(foodDraft?.key && chart.rows.find(row=>row.key===foodDraft.key));
@@ -37,7 +38,7 @@
 
   onMount(()=>{if(foodJournal) loadFood(date)});
   async function loadFood(day) {
-    if (!day || day > today || day < "1000-01-02" || busy) return;
+    if (!day || day > "9999-12-31" || day < "1000-01-02" || busy) return;
     reading = true;
     date = day;
     readError = "";
@@ -155,7 +156,7 @@
     {#if error}<p role="alert">{error}</p>{/if}
     {#if !editing && foodJournal && tab !== "Labels"}
       <div class="foodDay">
-        <input type="date" aria-label="Food date" min="1000-01-02" max={today} value={date}
+        <input type="date" aria-label="Food date" min="1000-01-02" max="9999-12-31" value={date}
           disabled={reading || busy} onchange={e=>{
             if (e.currentTarget.value && e.currentTarget.validity.valid) loadFood(e.currentTarget.value);
             else e.currentTarget.value=date;
@@ -169,7 +170,7 @@
         <button aria-pressed={!takenOnly} onclick={()=>takenOnly=false}>Daily plan</button>
         <button aria-pressed={takenOnly} onclick={()=>takenOnly=true}>Taken only</button>
       </div>
-      <small>{takenOnly ? "Checked doses and logged food for this date." : "Daily list amounts replace matching plan amounts. Skipped doses are excluded."} Blank amounts use the saved daily quantity once.</small>
+      <small>{takenOnly ? "Checked doses and eaten food for this date." : "Includes planned food. Daily list amounts replace matching plan amounts. Skipped doses are excluded."} Blank amounts use the saved daily quantity once.</small>
       {#each missing.filter(s=>doses.has(s.name) && !(tab==="Coverage" && needsSetup)) as s}
         <button class="product" onclick={()=>open("Labels",s.name)}>
           <span><b>{s.displayName ?? s.name}</b><small>{dailyText(s.name)}</small><small>Confirm the product to count this dose.</small></span>
@@ -204,11 +205,11 @@
     {:else if tab === "Food"}
       <div>
         <h3>Food log</h3>
-        <small>Enter what you ate on this date. Leave out anything already counted in your supplement labels, including shakes.</small>
+        <small>Review meals and portions for this date. Use Nutrition to mark planned meals as eaten.</small>
       </div>
       {#each foods as item, i}
         <button class="product" onclick={()=>chooseFood({existing:item,index:i})}>
-          <span><b>{item.name}</b><small>{number(item.servings)} × {item.portion}</small></span>
+          <span><b>{item.name}</b><small>{item.planned?"Planned · ":""}{number(item.servings)} × {item.portion}</small></span>
           <span>Edit</span>
         </button>
       {:else}
@@ -235,9 +236,9 @@
         {/if}
       </div>
       {#each dailyValueGroups(chart.rows) as group (group.title)}
-        <table aria-label={group.title} class={{withFood:foods.length>0}}>
+        <table aria-label={group.title} class={{withFood:includedFoods.length>0}}>
           <thead>
-            <tr><th scope="col">{group.title}</th><th scope="col">FDA DV</th><th scope="col">{takenOnly ? "Taken" : "Plan"}</th>{#if foods.length}<th scope="col">Food</th>{/if}</tr>
+            <tr><th scope="col">{group.title}</th><th scope="col">FDA DV</th><th scope="col">{takenOnly ? "Taken" : "Plan"}</th>{#if includedFoods.length}<th scope="col">Food</th>{/if}</tr>
           </thead>
           <tbody>
             {#each group.items as row (row.key)}
@@ -248,14 +249,14 @@
                 </th>
                 <td>{amount(row.dv, row.unit)}</td>
                 <td>{row.parts.length ? amount(row.supplementTotal, row.unit) : "—"}</td>
-                {#if foods.length}<td>{row.meals.length ? amount(row.foodTotal, row.unit) : "—"}</td>{/if}
+                {#if includedFoods.length}<td>{row.meals.length ? amount(row.foodTotal, row.unit) : "—"}</td>{/if}
               </tr>
             {/each}
           </tbody>
         </table>
       {/each}
       <small>Vitamin E is measured as alpha-tocopherol. RAE means retinol activity equivalents, NE means niacin equivalents and DFE means dietary folate equivalents.</small>
-    {:else if !plan.length && ((tab === "Coverage" && !foods.length) || (tab === "Labels" && !paused.length))}
+    {:else if !plan.length && ((tab === "Coverage" && !includedFoods.length) || (tab === "Labels" && !paused.length))}
       <div class="empty">
         <ChartBar/>
         <h3>Build your plan</h3>
@@ -295,7 +296,7 @@
       <div class="titleLine">
         <div>
           <h3>Daily coverage</h3>
-          <small>{chart.active.length} {chart.active.length === 1 ? "label" : "labels"} counted · {foods.length} logged {foods.length===1 ? "food" : "foods"}</small>
+          <small>{chart.active.length} {chart.active.length === 1 ? "label" : "labels"} counted · {includedFoods.length} logged {includedFoods.length===1 ? "food" : "foods"}</small>
         </div>
         <select aria-label="Show nutrients" bind:value={filter}>
           <option>Highlights</option><option>All nutrients</option><option>Below target</option>
@@ -333,7 +334,7 @@
             <button onclick={()=>open("Labels",l.name)}><i style:background={color(i)}></i>{supplementTitle(l.name)}</button>
           {/if}
         {/each}
-        {#if foods.length}<button onclick={()=>open("Food")}><i style:background={foodColor}></i>Logged food</button>{/if}
+        {#if includedFoods.length}<button onclick={()=>open("Food")}><i style:background={foodColor}></i>Logged food</button>{/if}
         <span><i class="stripe"></i>Left to target</span>
       </div>
       <small>Tap a nutrient to see food sources and your breakdown.</small>
@@ -369,7 +370,7 @@
 </Modal>
 
 {#if foodDraft}
-  <FoodEntry {date} source={selectedNutrient} fromPlan={!!macros?.[selectedNutrient?.key]} existing={foodDraft.existing} editing={foodDraft.index != null}
+  <FoodEntry {date} {today} {saved} active={coverage(plan,value,macros,foods,doses).active} source={selectedNutrient} fromPlan={!!macros?.[selectedNutrient?.key]} existing={foodDraft.existing} editing={foodDraft.index != null}
     error={writeError || readError} writable={!!foodJournal && !reading && !readError} {busy} save={saveFood} close={()=>foodDraft=undefined}/>
 {/if}
 

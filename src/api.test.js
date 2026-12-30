@@ -1181,3 +1181,45 @@ test("catalog ingredients stay separate from Daily Values, including after backu
   assert.deepEqual(brandSuggestions["CA-AKG"].map(p=>p.label.nutrients.calcium),[180,300]);
   assert.deepEqual(brandSuggestions["Vitamin K1/K2 (MK4, MK7)"].map(p=>p.label.nutrients.vitaminK),[3180,6090,550]);
 });
+
+import { readPanel, productFields, validCode, lookupProduct } from "./foodScan.js";
+import { overlap, sameFood } from "./foodCatalog.js";
+
+test("planned meals and saved foods round-trip without changing legacy eaten totals",()=>{
+  const day="2026-06-01";
+  const old={name:"Migas",portion:"1 cup",nutrients:{protein:14},servings:1};
+  const saved={name:"Vanilla shake",portion:"1 bottle",nutrients:{protein:25},servings:0.5,
+    meal:"Lunch",origin:"Open Food Facts",barcode:"012345678905"};
+  const items=[old,{...saved,planned:true}];
+  const db={...starter(day),foodLogs:[{id:day,date:day,items}],savedFoods:[saved]};
+  const copy=unpack(planImport(db,[]));
+  assert.deepEqual(copy.savedFoods,db.savedFoods);
+  assert.deepEqual(copy.foodLogs,db.foodLogs);
+  const protein=taken=>coverage([],{},null,items,new Map(),taken).rows.find(row=>row.key==="protein").foodTotal;
+  assert.equal(protein(true),14);
+  assert.equal(protein(false),26.5);
+  assert.ok(sameFood(saved,{...saved,name:"Another name"}));
+  assert.ok(!sameFood(saved,{...saved,barcode:"12345670"}));
+  const label={name:"Whey protein",product:"Isopure Simply Vanilla"};
+  assert.equal(overlap("Isopure shake",[label]),label);
+  for(const bad of [{meal:"Brunch"},{planned:1},{barcode:12345670},{origin:null},{image:"data"}]){
+    assert.ok(!validDb({...db,savedFoods:[{...saved,...bad}]}));
+    assert.ok(!validFoodLog({id:day,date:day,items:[{...saved,...bad}]}));
+  }
+});
+
+test("Nutrition Facts parsing keeps units, ignores percentages and omits ambiguous amounts",()=>{
+  const panel=readPanel("Serving size 1 bottle (330 ml)\nCalories 160\nTotal Fat 4g 5%\nTotal Carbohydrate 6 g\nProtein 25g\nCalcium 0.37 g 30%\nVitamin D 2 µg 10%\nIron 2%\nDietary Fiber <1g\nPotassium 1,200mg");
+  assert.equal(panel.portion,"1 bottle (330 ml)");
+  assert.deepEqual(panel.nutrients,{calories:160,protein:25,carbs:6,fat:4,calcium:370,vitaminD:2,potassium:1200});
+});
+
+test("barcode validation and product mapping keep per-serving and per-100g data separate",async()=>{
+  assert.ok(validCode("012345678905") && validCode("3017620422003") && validCode("12345670"));
+  assert.ok(!validCode("012345678904") && !validCode("1234-5670"));
+  await assert.rejects(lookupProduct("012345678904"),/digits/);
+  const fish={serving_size:"1 tin",nutriments:{proteins_serving:20,proteins_100g:17,
+    calcium_serving:0.35,"vitamin-d_serving":0.000003,fat_100g:11}};
+  assert.deepEqual(productFields(fish),{name:"",portion:"1 tin",nutrients:{protein:20,calcium:350,vitaminD:3}});
+  assert.deepEqual(productFields({...fish,serving_size:""}),{name:"",portion:"100 g",nutrients:{protein:17,fat:11}});
+});

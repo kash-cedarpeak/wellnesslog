@@ -46,6 +46,8 @@
   import SwitchRow from "./SwitchRow.svelte"
   import SupplementHistory from "./SupplementHistory.svelte"
   import NutrientCoverage from "./NutrientCoverage.svelte"
+  import Nutrition from "./Nutrition.svelte"
+  import Utensils from "@lucide/svelte/icons/utensils"
   import { displayAmount } from "./nutrition.js"
   import StudyGuide from "./StudyGuide.svelte"
   import {studyGuide} from "./evidence.js"
@@ -214,6 +216,10 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   pages.push("Health profile");
   icons.push(HeartPulse);
   intro.push("Keep your medical history and lab results together.");
+  const nutritionPage = pages.length;
+  pages.push("Nutrition");
+  icons.push(Utensils);
+  intro.push("Log meals, plan ahead and track nutrients.");
   let picks={}
   const shortName=b=>({'Empty stomach':'Empty stomach','With breakfast':'Breakfast','With lunch':'Lunch','With dinner':'Dinner','At bedtime':'Bedtime'}[b.title]||entryTitle(b)||b.type)
   function searchSupp(s,q){return [s.name,s.displayName,s.group,...s.tags,s.keywords,studyGuide(s.name)?.outcome,...s.uses.map(x=>x.title)].join(' ').toLowerCase().includes(q.trim().toLowerCase())}
@@ -872,7 +878,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   <div class="topline">
    <div class="rail">
     <button class="word" on:click={()=>go(0)}>{@render logo()}</button>
-    <div class="primaryNav" role="navigation" aria-label="Main">{#each [0,healthPage,6,5] as n}
+    <div class="primaryNav" role="navigation" aria-label="Main">{#each [0,healthPage,nutritionPage,6,5] as n}
      <button class:active={page===n} aria-current={page===n ? "page" : undefined} on:click={()=>{if(n===6)tab=-1;go(n)}}><svelte:component this={icons[n]}/>{n===healthPage ? "Health Profile" : pages[n]}</button>
     {/each}</div>
     <div class="row actions">
@@ -947,6 +953,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         </button>
       </div>{/if}
     {#if loading}<p>Loading…</p>
+    {:else if page === nutritionPage}
+      <Nutrition {profile} entries={supplements} {today} {foodJournal} {saveProfileField}
+        library={()=>go(9)} healthPage={()=>go(healthPage)}/>
     {:else if page === healthPage}
       <HealthProfile health={profile.health} {today} unit={profile.unit} persist={saveHealth} openCoverage={()=>coverageOpen=true} />
     {:else if page === ouraPage && ouraEnabled}
@@ -1430,7 +1439,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if demo}<footer>Demo · Changes reset on reload</footer>{/if}
   </main>
   {#if coverageOpen}
-    <NutrientCoverage {foodJournal} entries={supplements} value={profile.nutrition} {today}
+    <NutrientCoverage {foodJournal} entries={supplements} value={profile.nutrition} {today} saved={profile.savedFoods}
       initialDate={(page===0 || page===6) && day<=today ? day : today}
       health={profile.health} unit={profile.unit} {saveHealth} library={()=>{coverageOpen=false;go(9)}}
       persist={value=>saveProfileField("nutrition", value)} close={()=>coverageOpen=false}/>

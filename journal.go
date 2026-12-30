@@ -142,6 +142,9 @@ func summary(kind, id string, b obj) (string, obj, error) {
 		if raw, present := b["nutrition"]; present && !validNutrition(raw) {
 			return bad()
 		}
+		if raw, present := b["savedFoods"]; present && !validSavedFoods(raw) {
+			return bad()
+		}
 		if raw, present := b["health"]; present && !validHealth(raw) {
 			return bad()
 		}
