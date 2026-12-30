@@ -1,40 +1,75 @@
 <script>
   import Modal from "./Modal.svelte";
-  import { foods } from "./foodData.js";
-  import { nutrients } from "./nutrition.js";
+  import { mealNames, nutrients } from "./nutrition.js";
+  import { searchFoods, loadSurvey, withPortion, portionLabel, overlap, sameFood } from "./foodCatalog.js";
   import { untrack } from "svelte";
+  import FoodScan from "./FoodScan.svelte";
+  import ScanBarcode from "@lucide/svelte/icons/scan-barcode";
+  import ScanText from "@lucide/svelte/icons/scan-text";
+  import PenLine from "@lucide/svelte/icons/pen-line";
+  import Search from "@lucide/svelte/icons/search";
+  import Bookmark from "@lucide/svelte/icons/bookmark";
 
-  let { date, source, fromPlan, existing, save, close, busy, error, writable, editing = false } = $props();
-  let selected = $state(untrack(() => existing));
-  let servings = $state(untrack(() => existing?.servings ?? 1));
-  let manual = $state(false);
-  let name = $state(""), portion = $state(""), query = $state("");
-  let fields = $state({});
-  let matches = $derived.by(()=>{
-    const rows = foods.filter(f => f.name.toLowerCase().includes(query.trim().toLowerCase()));
-    return source ? rows.filter(f=>f.nutrients[source.key]).sort((a,b)=>b.nutrients[source.key]-a.nutrients[source.key]) : rows;
+  let { date, today=date, source, fromPlan, existing, save, close, busy, error, writable,
+    editing=false, saved=[], meal, active=[], changeDate=false, saveOnly }=$props();
+  const initial=untrack(()=>existing);
+  let selected=$state.raw(initial);
+  let servings=$state(initial?.servings ?? 1);
+  let mealName=$state(untrack(()=>meal ?? initial?.meal ?? "Breakfast"));
+  let day=$state(untrack(()=>date));
+  let planned=$state(untrack(()=>editing ? !!initial?.planned : date>today));
+  let manual=$state(false), scan=$state(""), query=$state(""), name=$state(""), portion=$state("");
+  let origin=$state(""), barcode=$state(""), fields=$state({}), confirmed=$state(false);
+  let shown=$state([]);
+  let survey=$state.raw([]), catalogError=$state(""), tab=$state("Search"), count=$state(30);
+  let portionIndex=$state(0);
+  let matches=$derived(searchFoods(query,survey,source?.key,saved));
+  let results=$derived(tab==="My Foods"?saved:matches.slice(0,count).map(({food})=>withPortion(food)));
+  let values=$derived(selected?.nutrients ?? Object.fromEntries(Object.entries(fields).filter(([,v])=>v>0)));
+  let label=$derived(selected && portionLabel(selected));
+  let duplicate=$derived(!editing && overlap(selected?.name || name, active));
+  const updating=$derived(manual && saved.some(f=>sameFood(f,{barcode,name:name.trim(),portion:portion.trim()})));
+  const scanWarning=$derived(manual && origin && values.calories &&
+    (9*(values.fat??0)+4*(values.protein??0)>values.calories*1.25+15));
+  let ready=$derived(writable && !busy && servings>=0.0001 && servings<=1000 && Object.keys(values).length>0 &&
+    (!manual || (name.trim() && portion.trim() && Object.values(fields).every(v=>v==null || (v>=0 && v<=1000000)))));
+  $effect(()=>{
+    if(query.trim() && !survey.length && !catalogError)
+      loadSurvey().then(rows=>survey=rows).catch(()=>catalogError="USDA search unavailable. Try a label or saved food.");
   });
-  let values = $derived(selected?.nutrients ?? Object.fromEntries(Object.entries(fields).filter(([,v])=>v>0)));
-  function portionLabel(food) {
-    const weight = food.grams + " g";
-    return food.grams && food.portion !== weight ? food.portion + " (" + weight + ")" : food.portion;
+  const compact = text=>Array.from(text).length>120?Array.from(text).slice(0,119).join("").trimEnd()+"…":text;
+  function review(data) {
+    name=data.name??""; portion=data.portion??""; fields={...data.nutrients};
+    shown=nutrients.filter(n=>["calories","protein","carbs","fat",source?.key].includes(n.key) || fields[n.key]!=null);
+    origin=data.origin??""; barcode=data.barcode??""; scan=""; selected=undefined; manual=true;
   }
-  let label = $derived(selected && portionLabel(selected));
+  function back() {
+    selected=undefined;manual=false;servings=1;confirmed=false;scan="";portionIndex=0;
+    fields={};origin="";name="";portion="";barcode="";
+  }
   const fmt = n => n > 0 && n < 0.01 ? "<0.01" : n.toLocaleString("en-US",{maximumFractionDigits:2});
   function share(amount, target) {
     const percent = 100 * amount / target;
     return percent < 1 ? "<1%" : Math.round(percent) + "%";
   }
+  function item(){
+    const sourceName=manual ? origin : selected.origin || (selected.fdcId?"USDA "+selected.fdcId:"");
+    const code=manual ? barcode : selected.barcode;
+    return {name:manual?name.trim():compact(selected.name),portion:manual?portion.trim():label,
+      servings, nutrients:{...values}, meal:mealName,
+      ...(planned||day>today?{planned:true}:{}), ...(sourceName?{origin:sourceName}:{}), ...(code?{barcode:code}:{})};
+  }
   function submit(e) {
     e.preventDefault();
-    save({name:manual ? name.trim() : selected.name, portion:manual ? portion.trim() : label,
-      servings, nutrients: { ...values }});
+    if(ready && (!duplicate || confirmed)) save(item(),day);
   }
 </script>
 
-<Modal title={editing ? "Edit food" : selected || manual ? "Log food" : source ? source.name + " sources" : "Add food"}
+<Modal title={editing ? "Edit food" : scan || (manual && origin ? "Review label" : selected || manual ? "Log food" : source ? source.name + " sources" : "Add food")}
   close={()=>{if(!busy)close()}}>
-  {#if !selected && !manual}
+  {#if scan}
+    <FoodScan barcode={scan==="Scan barcode"} {review} {saved} {back}/>
+  {:else if !selected && !manual}
     {#if source}
       <details class="breakdown">
         <summary>
@@ -57,31 +92,49 @@
       </details>
     {/if}
     <div class="find">
-      <input type="search" placeholder="Find a food" aria-label="Find a food" bind:value={query}/>
-      <button class="outline" onclick={()=>manual=true}>Use label</button>
+      <Search size={19}/><input type="search" placeholder="Search foods and dishes" aria-label="Find a food" bind:value={query} oninput={()=>{tab="Search";count=30}}/>
+    </div>
+    <div class="methods">
+      <button onclick={()=>scan="Scan barcode"}><ScanBarcode/>Scan barcode</button>
+      <button onclick={()=>scan="Scan label"}><ScanText/>Scan label</button>
+      <button onclick={()=>review({})}><PenLine/>Enter manually</button>
     </div>
     {#if source}
-      <small>Highest amount per serving first. Percentages use {fromPlan ? "your Macro plan" : "the FDA Daily Value"}. Select a food to log it.</small>
+      <small>{query.trim()?"Matching foods.":"Highest amount per serving first."} Percentages use {fromPlan ? "your Macro plan" : "the FDA Daily Value"}.</small>
+    {:else}
+      <div class="browse">
+        <button aria-pressed={tab==="Search"} onclick={()=>tab="Search"}>{query.trim()?"Results":"Popular foods"}</button>
+        <button aria-pressed={tab==="My Foods"} onclick={()=>tab="My Foods"}><Bookmark size={15}/>My Foods</button>
+      </div>
     {/if}
+    {#if catalogError}<small role="alert">{catalogError}</small>{/if}
     <div class="choices">
-      {#each matches as food (food.fdcId)}
-        <button onclick={()=>selected=food}>
-          <span><b>{food.name}</b><small>{portionLabel(food)}</small></span>
+      {#each results as food}
+        <button onclick={()=>{selected=food;servings=food.servings??1}}>
+          <span><b>{food.name}</b><small>{portionLabel(food)}{food.saved?" · Saved":food.origin?" · "+food.origin:""}</small></span>
           {#if source}
             <strong>{fmt(food.nutrients[source.key])} {source.unit}
               <small>{share(food.nutrients[source.key],source.target)} of goal</small>
             </strong>
           {:else}
-            <strong>{fmt(food.nutrients.calories)} kcal</strong>
+            <strong>{food.nutrients.calories ? fmt(food.nutrients.calories)+" kcal" : "Review"}
+              {#if food.nutrients.protein}<small>{fmt(food.nutrients.protein)} g protein</small>{/if}
+            </strong>
           {/if}
         </button>
       {:else}
-        <p>No match here. Use a package label to enter a food.</p>
+        <p>{tab==="My Foods"?"Save a diary entry to reuse it here.":query && !survey.length && !catalogError?"Searching…":"No match. Try another name or scan a label."}</p>
       {/each}
+      {#if tab==="Search" && matches.length>count}
+        <button onclick={()=>count+=30}>Show more results</button>
+      {/if}
     </div>
     <small>Portion estimates from <a href="https://fdc.nal.usda.gov/download-datasets/" target="_blank" rel="noreferrer">USDA FoodData Central</a> and <a href="https://ods.od.nih.gov/factsheets/list-all/" target="_blank" rel="noreferrer">NIH nutrient tables</a>. Missing values are unknown.</small>
   {:else}
     <form onsubmit={submit} class="entry">
+      {#if manual && origin}
+        <small>{origin} · Check the food, portion and every amount before saving. Blank fields are unknown.</small>
+      {/if}
       {#if manual}
         <label>Food name<input required maxlength="120" bind:value={name}/></label>
         <label>One serving<input required maxlength="120" placeholder="e.g. 1 cup (170 g)" bind:value={portion}/></label>
@@ -91,17 +144,53 @@
           <small>{label} per serving</small>
         </div>
       {/if}
+      {#if selected?.url}
+        <small><a href={selected.url} target="_blank" rel="noreferrer">Recipe estimate</a> · Eggs, tortilla chips, cheese and salsa. Restaurant portions vary. Log sides separately.</small>
+      {/if}
+      {#if selected?.portions}
+        <label>Serving size<select bind:value={portionIndex} onchange={e=>selected=withPortion(selected,Number(e.currentTarget.value))}>
+          {#each selected.portions as [desc,g],i}<option value={i}>{desc}{desc===g+" g"?"":" ("+g+" g)"}</option>{/each}
+        </select></label>
+      {/if}
+      <div class="pairFields">
+        <label>Meal<select bind:value={mealName}>{#each mealNames as meal}<option>{meal}</option>{/each}</select></label>
+        {#if changeDate && !editing}
+          <label>Date<input type="date" required min="1000-01-02" max="9999-12-31" bind:value={day}/></label>
+        {:else}
+          <small>{day}</small>
+        {/if}
+      </div>
       <div class="portion">
         <label>Servings<input type="number" step="any" inputmode="decimal" min="0.0001" max="1000" required bind:value={servings}/></label>
-        <small>{date}{#if selected?.grams && servings > 0} · {fmt(selected.grams * servings)} g total{/if}</small>
+        {#if day>today}<small>Planned · Future meal</small>
+        {:else}
+          <div class="seg" role="group" aria-label="Food status">
+            <button type="button" aria-pressed={!planned} onclick={()=>planned=false}>Eaten</button>
+            <button type="button" aria-pressed={planned} onclick={()=>planned=true}>Planned</button>
+          </div>
+        {/if}
       </div>
+      {#if duplicate}
+        <label class="duplicate"><input type="checkbox" bind:checked={confirmed}/>Count an extra serving. {duplicate.name} already contributes to your supplement plan.</label>
+      {/if}
+      {#if selected?.grams && servings>0}<small>{fmt(selected.grams*servings)} g total</small>{/if}
       {#if manual}
         <small>Enter amounts per serving. Leave unlisted nutrients blank.</small>
-        <div class="inputs">
-          {#each nutrients as n}
+        {#if scanWarning}<small role="alert">The fat and protein amounts look high for these calories. Check for misread digits or units.</small>{/if}
+        {#snippet fieldList(list)}
+          <div class="inputs">
+          {#each list as n}
             <label>{n.name} ({n.unit})<input type="number" min="0" step="any" inputmode="decimal" max="1000000" bind:value={fields[n.key]}/></label>
           {/each}
-        </div>
+          </div>
+        {/snippet}
+        {@render fieldList(shown)}
+        {#if shown.length<nutrients.length}
+          <details>
+            <summary>More nutrients</summary>
+            {@render fieldList(nutrients.filter(n=>!shown.some(s=>s.key===n.key)))}
+          </details>
+        {/if}
       {:else}
         <div class="totals">
           {#each nutrients.filter(n=>values[n.key] && (n.dv===null || n.unit==="g" || n.key===source?.key)) as n}
@@ -118,15 +207,21 @@
           <small>Estimates from <a href={"https://fdc.nal.usda.gov/food-details/"+selected.fdcId+"/nutrients"} target="_blank" rel="noreferrer">USDA FoodData Central</a> and selected <a href="https://ods.od.nih.gov/factsheets/list-all/" target="_blank" rel="noreferrer">NIH tables</a>.</small>
         {/if}
       {/if}
+      {#if selected && (editing || selected.saved || selected.origin) && !selected.url}
+        <button type="button" onclick={()=>review({...selected,portion:label})}>Edit nutrient amounts</button>
+      {/if}
       {#if error}<small role="alert">{error}</small>{/if}
       <div class="saveFoot">
         {#if editing}
           <button disabled={busy} type="button" onclick={()=>save(null)}>Remove</button>
         {:else if !existing}
-          <button type="button" disabled={busy} onclick={()=>{selected=undefined;manual=false;servings=1}}>Back</button>
+          <button type="button" disabled={busy} onclick={back}>Back</button>
+        {/if}
+        {#if saveOnly && !editing && manual}
+          <button type="button" disabled={!ready} onclick={()=>saveOnly(item())}>{updating?"Update My Foods":"Save to My Foods"}</button>
         {/if}
         <button type="button" disabled={busy} onclick={close}>Cancel</button>
-        <button class="bright" disabled={!writable || busy || !Object.keys(values).length || (manual && (!name.trim() || !portion.trim()))}>{editing ? "Save food" : "Log food"}</button>
+        <button class="bright" disabled={!ready || (duplicate && !confirmed)}>{editing ? "Save food" : planned||day>today?"Plan food":"Log food"}</button>
       </div>
     </form>
   {/if}
@@ -157,4 +252,27 @@
   .saveFoot {flex-wrap:wrap;gap:6px}
   [role=alert] {color:var(--orange)}
   @media(max-width:540px){.saveFoot{margin:0 -12px -12px;padding:10px 12px}.saveFoot button{padding-inline:8px;font-size:.82rem}}
+
+  .find {background:var(--bg);border:1px solid var(--edge);padding:0 13px;border-radius:13px;color:var(--sub);gap:7px}
+  .find input {background:none;border:none;padding:14px 3px;color:var(--text,inherit)}
+  .find:focus-within {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  .find input:focus{outline:none}
+  .browse button:focus-visible{outline:2px solid var(--accent)}
+  details .inputs{margin-top:12px}
+  .methods {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .methods button {background:var(--bg);min-width:0;flex-direction:column;text-align:center;gap:8px;padding:15px 4px;font-size:.88rem;white-space:normal;line-height:1.25}
+  .methods button :global(svg){color:var(--accent);width:24px;height:24px}
+  .methods button:hover,.choices button:hover{background:var(--hover)}
+  .browse{display:flex;gap:19px;border-bottom:1px solid var(--edge)}
+  .browse button{padding:7px 1px 11px;border-radius:0;color:var(--sub);font-size:.93rem;border-bottom:2px solid transparent}
+  .browse button[aria-pressed=true]{color:var(--accent);border-bottom-color:currentColor}
+  .choices button span{overflow-wrap:anywhere}
+  .choices strong small{color:var(--sub);font-weight:400}
+  .pairFields{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+  .pairFields>*,.entry select,.pairFields input{min-width:0;width:100%}
+  .entry select{font-size:1rem}
+  .duplicate{display:flex;align-items:center;gap:9px;color:var(--orange)}
+  .duplicate input{width:auto;flex:none}
+  .entry .seg button[aria-pressed=true]{background:var(--accent);color:#14200a}
+  @media(max-width:460px){.methods button{font-size:.78rem}.portion{flex-wrap:wrap}.pairFields{gap:7px}.pairFields input,.pairFields select{padding-inline:5px}.choices{max-height:40dvh}}
 </style>

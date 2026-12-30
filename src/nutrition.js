@@ -96,15 +96,26 @@ export function validNutrition(value) {
   return true;
 }
 
+export const mealNames = ["Breakfast", "Lunch", "Dinner", "Snacks"];
+const foodKeys = new Set(["name","portion","servings","nutrients","meal","planned","origin","barcode"]);
+export function validSavedFoods(items) {
+  return Array.isArray(items) && items.length <= 100 && items.every(item =>
+    record(item) && Object.keys(item).every(k=>foodKeys.has(k)) &&
+    (!("meal" in item) || mealNames.includes(item.meal)) &&
+    (!("planned" in item) || typeof item.planned === "boolean") &&
+    (!("origin" in item) || text(item.origin)) &&
+    (!("barcode" in item) || (typeof item.barcode === "string" && /^(?:\d{8}|\d{12,14})$/.test(item.barcode))) &&
+    text(item.name) && item.name && text(item.portion) && item.portion &&
+    quantity(item.servings) && item.servings <= 1000 &&
+    amounts(item.nutrients) && Object.keys(item.nutrients).length > 0);
+}
+
 export function validFoodLog(log) {
   if (!record(log) || Object.keys(log).length !== 3 || log.id !== log.date ||
       typeof log.date !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(log.date) ||
       !Number.isFinite(Date.parse(log.date)) || new Date(log.date).toISOString().slice(0, 10) !== log.date ||
       !Array.isArray(log.items) || log.items.length > 100) return false;
-  return log.items.every(item => record(item) && Object.keys(item).length === 4 &&
-    text(item.name) && item.name && text(item.portion) && item.portion &&
-    quantity(item.servings) && item.servings <= 1000 &&
-    amounts(item.nutrients) && Object.keys(item.nutrients).length > 0);
+  return validSavedFoods(log.items);
 }
 
 // Use the same dated windows as Home, after saved windows have replaced templates.
@@ -218,6 +229,7 @@ export function displayAmount(item, nutrition, items) {
 }
 
 export function coverage(entries, { labels = [] } = {}, macros = null, foods = [], doses = new Map(), takenOnly = false) {
+  if (takenOnly) foods = foods.filter(food=>!food.planned);
   const plan = new Set(entries.filter(s => s.inPlan).map(s => s.name));
   const unmatched = new Map();
   const active = labels.flatMap(label => {

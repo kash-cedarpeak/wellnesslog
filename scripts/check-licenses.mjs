@@ -24,7 +24,7 @@ for (const [, name, version] of deps) {
 }
 
 const frontend = read("dist/third-party-licenses.txt");
-for (const name of ["svelte", "@lucide/svelte"]) {
+for (const name of ["svelte", "@lucide/svelte", "@zxing/library"]) {
   assert(frontend.includes(name), `Missing bundle license for ${name}`);
 }
 for (const font of ["dm-sans", "manrope"]) {
