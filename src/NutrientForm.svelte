@@ -2,6 +2,7 @@
   import { untrack, tick } from "svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { brandSuggestions } from "./brands.js";
+  import { supplementTitle } from "./guide.js";
   import { dailyIngredients, doseUnits, parseDose, ingredientUnits, labelUnit, unitText as plural, nutrients, primary, validNutrition } from "./nutrition.js";
 
   let { name, saved, save, cancel, busy, doses = [] } = $props();
@@ -70,7 +71,7 @@
 </script>
 
 <form bind:this={root} onsubmit={submit}>
-  <h3>{name}</h3>
+  <h3>{supplementTitle(name)}</h3>
   {#if choosing}
     <small>Choose your product</small>
     <div class="choices">

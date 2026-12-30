@@ -280,7 +280,7 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
         "summary": "Lysine-fortified flour reduced some stress responses in a population with low dietary lysine."
       }
     ],
-    "keywords": "joint muscle bone skin"
+    "keywords": "joint muscle bone skin l-lysine"
   },
   {
     "name": "Bitter melon",
@@ -393,6 +393,26 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
     "keywords": "vascular arteries heart circulation glucose blood sugar metabolism"
   },
   {
+    "name": "AKG",
+    "group": "Metabolism",
+    "uses": [],
+    "tags": [
+      "Cell Health & Aging"
+    ],
+    "benefit": "Alpha-ketoglutarate participates in cellular energy metabolism. A benefit from taking extra is uncertain.",
+    "caution": "If the label lists calcium alpha-ketoglutarate, choose CA-AKG to track calcium.",
+    "refs": [
+      {
+        "url": "https://pubmed.ncbi.nlm.nih.gov/24828042/",
+        "title": "The metabolite \u03b1-ketoglutarate extends lifespan by inhibiting ATP synthase and TOR.",
+        "journal": "Nature",
+        "year": "2014",
+        "summary": "Alpha-ketoglutarate extended lifespan in worms. This experiment did not test human supplements."
+      }
+    ],
+    "keywords": "alpha-ketoglutaric acid alpha-ketoglutarate alpha ketoglutaric acid alpha ketoglutarate Nutricost longevity aging metabolism"
+  },
+  {
     "name": "CA-AKG",
     "group": "Metabolism",
     "uses": [],
@@ -409,16 +429,9 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
         "journal": "Cell Metabolism",
         "year": "2020",
         "summary": "Calcium AKG reduced frailty in mice. Whether it helps people age more healthily remains unknown."
-      },
-      {
-        "url": "https://pubmed.ncbi.nlm.nih.gov/24828042/",
-        "title": "The metabolite \u03b1-ketoglutarate extends lifespan by inhibiting ATP synthase and TOR.",
-        "journal": "Nature",
-        "year": "2014",
-        "summary": "Alpha-ketoglutarate extended lifespan in worms. This experiment did not test human supplements."
       }
     ],
-    "keywords": "cellular regeneration longevity antioxidant aging glucose blood sugar metabolism"
+    "keywords": "calcium AKG calcium alpha-ketoglutarate cellular regeneration longevity antioxidant aging glucose blood sugar metabolism"
   },
   {
     "name": "Resveratrol",
@@ -537,6 +550,7 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
   },
   {
     "name": "EPA",
+    "displayName": "Omega 3 Fish Oil with EPA and DHA",
     "group": "Circulation",
     "uses": [],
     "tags": [
@@ -560,7 +574,7 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
         "summary": "Adding EPA to statins reduced major coronary events in Japanese patients with high cholesterol."
       }
     ],
-    "keywords": "vascular arteries heart circulation"
+    "keywords": "vascular arteries heart circulation omega-3 omega3 fish oil eicosapentaenoic acid docosahexaenoic acid"
   },
   {
     "name": "CoQ10 ubiquinol",
@@ -1251,6 +1265,13 @@ for (const entry of supplements) {
 }
 byName.set("creatine", byName.get("creatine monohydrate"));
 byName.set("whey", byName.get("whey protein"));
+byName.set("omega-3 fish oil with epa and dha", byName.get("epa"));
+byName.set("l-lysine", byName.get("lysine"));
+for (const name of ["alpha-ketoglutaric acid", "alpha ketoglutaric acid", "alpha-ketoglutarate", "alpha ketoglutarate"]) {
+  byName.set(name, byName.get("akg"));
+}
+byName.set("calcium akg", byName.get("ca-akg"));
+byName.set("calcium alpha-ketoglutarate", byName.get("ca-akg"));
 
 // Older schedules put the strength and a middle-dot brand suffix in the
 // name. Compare whole ingredient labels without rewriting the saved entry.
@@ -1266,6 +1287,10 @@ function ingredient(name) {
 
 export function libraryEntry(name) {
   return typeof name === "string" ? byName.get(ingredient(name)) : undefined;
+}
+
+export function supplementTitle(name) {
+  return libraryEntry(name)?.displayName ?? name;
 }
 
 export function matchesSupplement(supplement, name) {

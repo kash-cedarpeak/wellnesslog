@@ -37,6 +37,13 @@ test("switching supplements clears the previous product links and strengths", as
     expect(link.target).toBe("_blank");
   }
   expect(screen.getByText(/mg.*capsules/)).toBeTruthy();
+  await rerender({ name: "Cocoa flavanols" });
+  for (const [name, asin] of [
+    [/CocoaVia.*Cardio Health/, "B0BLDRVR7J"],
+    [/CocoaVia.*powder/, "B09FTPX1Y2"],
+  ]) {
+    expect(screen.getByRole("link", { name }).href).toBe("https://www.amazon.com/dp/" + asin);
+  }
   await rerender({ name: "Unlisted example" });
   expect(
     screen.queryByRole("region", { name: "Brand suggestions" }),
