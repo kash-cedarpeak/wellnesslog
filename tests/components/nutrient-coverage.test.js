@@ -174,11 +174,39 @@ test("food sources open without a plan, portions can be edited, repeated, or rem
   expect(write.mock.lastCall[1]).toBe(3);
 });
 
+test.each([
+  ["Niacin", /Carlson/, 1, "tablet", {niacin:50}, []],
+  ["Vitamin K1/K2 (MK4, MK7)", /Bronson/, 1, "capsule", {vitaminK:550}, []],
+  ["AKG", /Nutricost/, 2, "capsule", {}, [{name:"AKG",amount:1000,unit:"mg"}]],
+  ["Lysine", /Superior Labs/, 1, "capsule", {}, [{name:"L-lysine",amount:500,unit:"mg"}]],
+  ["Cocoa flavanols", /CocoaVia.*powder/, 1, "scoop", {calories:15,carbs:5,fiber:3},
+    [{name:"Cocoa flavanols",amount:500,unit:"mg"},{name:"Caffeine",amount:30,unit:"mg"}]],
+  ["EPA", /Viva Naturals/, 2, "softgel", {calories:25,fat:2.5,protein:1},
+    [{name:"EPA",amount:1500,unit:"mg"},{name:"DHA",amount:570,unit:"mg"},{name:"DPA",amount:50,unit:"mg"}],
+    "Omega 3 Fish Oil with EPA and DHA"],
+  ["CoQ10 ubiquinol", /Healthy Origins/, 1, "softgel", {calories:9,fat:1}, [{name:"Ubiquinol",amount:300,unit:"mg"}]],
+  ["Lycopene", /NusaPure/, 1, "capsule", {},
+    [{name:"Lycopene & lutein complex",amount:60,unit:"mg"},{name:"BioPerine (black pepper extract)",amount:2.5,unit:"mg"}]],
+  ["Melatonin", /NOW Foods/, 1, "capsule", {}, [{name:"Melatonin",amount:5,unit:"mg"}]],
+])("%s saves the selected brand's serving and nutrient amount",async(name,brand,units,unit,nutrients,ingredients,title=name)=>{
+  const {user,persist}=open([name]);
+  await user.click(button(text=>text.startsWith(title)));
+  expect(screen.getByRole("heading",{name:title})).toBeTruthy();
+  await user.click(button(brand));
+  expect(screen.getByText(`Per serving · ${units} ${unit}${units===1 ? "" : "s"}`)).toBeTruthy();
+  expect(button("Save label").disabled).toBe(true);
+  await user.click(button("Increase daily amount"));
+  await user.click(button("Save label"));
+  expect(persist.mock.lastCall[0].labels).toMatchObject([
+    {name,product:expect.stringMatching(brand),units,unit,daily:1,nutrients,ingredients},
+  ]);
+});
+
 test("choose a product first, scale by capsules and preserve active-only labels",async()=>{
   const {user,persist,update}=open(["Cocoa flavanols"]);
   await user.click(button(/Cocoa flavanols/));
   expect(screen.queryByLabelText("Protein (g)")).toBeNull();
-  await user.click(button(/CocoaVia/));
+  await user.click(button(/CocoaVia.*capsules/));
   expect(screen.getByText(/Per serving · 2 capsules/)).toBeTruthy();
   expect(button("Save label").disabled).toBe(true);
   await user.click(button("Increase daily amount"));
@@ -187,7 +215,7 @@ test("choose a product first, scale by capsules and preserve active-only labels"
   await user.click(button(/Black Forest/));
   expect(screen.getByLabelText(/How many scoops/).value).toBe("");
   await user.click(button("Change"));
-  await user.click(button(/CocoaVia/));
+  await user.click(button(/CocoaVia.*capsules/));
   await user.click(button("Increase daily amount"));
   await user.click(button("Save label"));
   await update();

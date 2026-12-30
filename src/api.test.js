@@ -348,8 +348,11 @@ test("supplement suggestions cover the guide with distinct, direct Amazon US pro
   assert.deepEqual(Object.keys(brandSuggestions).sort(), shoppable.sort());
   for (const name of shoppable) {
     const options = brandSuggestions[name];
-    assert.ok(options.length >= 2 && options.length <= 3, name);
-    assert.equal(new Set(options.map(o => o.brand)).size, options.length, name);
+    if (name === "AKG") assert.equal(options.length, 1);
+    else if (name === "Lysine") assert.equal(options.length, 4);
+    else assert.ok(options.length >= 2 && options.length <= 3, name);
+    // A brand can supply different forms, such as CocoaVia capsules and powder.
+    assert.equal(new Set(options.map(o => o.brand + " · " + o.product)).size, options.length, name);
     for (const {brand, product, strength, asin, manual, label, source} of options) {
       assert.ok(brand.trim() && product.trim(), name);
       if (manual) {
@@ -367,7 +370,7 @@ test("supplement suggestions cover the guide with distinct, direct Amazon US pro
       assert.equal(amazonLink(asin), "https://www.amazon.com/dp/" + asin);
     }
   }
-  assert.equal(listingIds.size,89);
+  assert.equal(listingIds.size,98);
   for (const bad of [null, "", "B123456789?tag=ad", "../redirect", "https://example.org/"]) {
     assert.equal(amazonLink(bad), null);
   }
@@ -411,6 +414,9 @@ test("library and intake logs match saved ingredient labels without changing the
     ["Astaxanthin", "Astaxanthin, 4 mg *"],
     ["Vitamin D-3", "Vitamin D-3 1,000 IU"],
     ["Nattokinase", "Nattokinase 1000 FU"],
+    ["Lysine", "L-Lysine 500 mg · Superior Labs"],
+    ["AKG", "Alpha-Ketoglutaric Acid 1,000 mg · Nutricost"],
+    ["CA-AKG", "Calcium alpha-ketoglutarate 1000mg"],
     ["Glucosamine sulphate 2KCl", "Glucosamine Sulphate\u00a02KCl 500mg"],
   ];
   const morning = { items: names.map(([, name]) => ({ name })) };
@@ -435,9 +441,10 @@ test("similar names, extra ingredients and brands alone do not put an item in pl
   assert.ok(supplementPlan({ repeat: "Once", groups: [{ items }] }).every(s => !s.uses.length));
 });
 
-test("the corrected lutein label still matches previously saved schedules and intake logs", () => {
-  const legacy = "Lucetin + Zeaxanthin";
-  const current = "Lutein + Zeaxanthin";
+for (const [legacy, current] of [
+  ["Lucetin + Zeaxanthin","Lutein + Zeaxanthin"],
+  ["EPA","Omega 3 Fish Oil with EPA and DHA"],
+]) test(`${current} still matches previously saved schedules and intake logs`, () => {
   const entry = supplements.find(s => s.name === legacy);
   assert.equal(entry.displayName, current);
   for (const name of [legacy, current]) {
@@ -1119,6 +1126,39 @@ test("each FDA reference has multiple food sources and food amounts stay separat
   assert.equal(get(true).total,26.0152);
 });
 
+test("old EPA entries and the full fish oil name share a label and daily amount",()=>{
+  const date = "2026-05-04";
+  const title = "Omega 3 Fish Oil with EPA and DHA";
+  const items = [{name:"EPA 1250mg · Sports Research",amount:"1 softgel",done:true},
+    {name:title,amount:"1 softgel",done:false}];
+  const plan = supplementPlan({groups:[{items}]},["EPA"]).filter(s=>s.inPlan);
+  assert.equal(plan[0].displayName,title);
+  assert.equal(plan[0].uses.length,1);
+  const doses = dailyDoses([{version:1,body:{date,type:"Supplement",title:"Lunch",items}}],date);
+  assert.equal(doses.get("EPA").length,2);
+  const product = brandSuggestions.EPA.find(p=>p.asin==="B014LDT0ZM");
+  const label = {name:"EPA", daily:2, ...product.label};
+  assert.equal(suggestedAmount(label,[items[1]]),"1 softgel");
+  const chart = coverage(plan,{labels:[label]},null,[],doses,true);
+  assert.deepEqual(dailyIngredients(chart.active[0]).map(i=>[i.name,i.amount]),[["EPA",750],["DHA",285],["DPA",25]]);
+});
+
+test("AKG and calcium AKG keep separate doses and calcium contributions",()=>{
+  const date = "2026-05-04";
+  const labels = ["AKG", "CA-AKG"].map(name=>({name, daily:2, ...brandSuggestions[name][0].label}));
+  const items = [{name:"AKG 1000mg · Nutricost",amount:"1 capsule",done:true},
+    {name:"CA-AKG 1000mg",amount:"2 capsules",done:false}];
+  const doses = dailyDoses([{version:1,body:{date,type:"Supplement",title:"Lunch",items}}],date);
+  const chart = taken=>coverage(supplementPlan(),{labels},null,[],doses,taken);
+  const calcium = c=>c.rows.find(r=>r.key==="calcium").total;
+  assert.equal(calcium(chart(false)),180);
+  const taken = chart(true);
+  assert.equal(calcium(taken),0);
+  assert.deepEqual(taken.active.map(l=>l.name),["AKG"]);
+  assert.deepEqual(dailyIngredients(taken.active[0]),[{name:"AKG",amount:500,unit:"mg"}]);
+  assert.equal(suggestedAmount(labels[0],[items[1]]),"2 capsules");
+});
+
 test("catalog ingredients stay separate from Daily Values, including after backup",()=>{
   const name = "Cocoa flavanols";
   const [powder,capsules] = brandSuggestions[name];
@@ -1139,5 +1179,5 @@ test("catalog ingredients stay separate from Daily Values, including after backu
   const combo = brandSuggestions["Calcium magnesium zinc"][1].label;
   assert.equal(combo.nutrients.calcium/combo.units,1000/3);
   assert.deepEqual(brandSuggestions["CA-AKG"].map(p=>p.label.nutrients.calcium),[180,300]);
-  assert.deepEqual(brandSuggestions["Vitamin K1/K2 (MK4, MK7)"].map(p=>p.label.nutrients.vitaminK),[3180,6090]);
+  assert.deepEqual(brandSuggestions["Vitamin K1/K2 (MK4, MK7)"].map(p=>p.label.nutrients.vitaminK),[3180,6090,550]);
 });

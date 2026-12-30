@@ -597,7 +597,7 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await button("Nutrient coverage").click();
   await button("Labels").click();
   await dialog.getByRole("button",{name:/Cocoa flavanols.*Add label/}).click();
-  await dialog.getByRole("button",{name:/CocoaVia/}).click();
+  await dialog.getByRole("button",{name:/CocoaVia.*capsules/}).click();
   await button("Increase daily amount").click();
   await expect(dialog.getByText("250 mg",{exact:true})).toBeVisible();
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);

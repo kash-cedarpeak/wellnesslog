@@ -65,6 +65,7 @@ const research = new Map(
     ["Broccoli sprout extract", "Exposure biomarkers", "indirect"],
     ["Niagen", "NAD+ and insulin sensitivity", "indirect"],
     ["TMG", "Homocysteine", "specific"],
+    ["AKG", "Lifespan in worm studies", "indirect"],
     ["CA-AKG", "Aging in animal studies", "indirect"],
     ["Resveratrol", "Insulin sensitivity", "mixed"],
     ["Vitamin D-3", "Bone health and fractures", "specific"],

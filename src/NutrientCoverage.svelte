@@ -7,6 +7,7 @@
   import { onMount, untrack } from "svelte";
   import FoodEntry from "./FoodEntry.svelte";
   import NutrientForm from "./NutrientForm.svelte";
+  import { supplementTitle } from "./guide.js";
   import { coverage, dailyDoses, dailyIngredients, dailyValueGroups, dailyValues, labelAmount, primary, validNutrition, validFoodLog } from "./nutrition.js";
 
   let { entries, value, persist, close, health, today, initialDate, unit, saveHealth, library, foodJournal } = $props();
@@ -171,7 +172,7 @@
       <small>{takenOnly ? "Checked doses and logged food for this date." : "Daily list amounts replace matching plan amounts. Skipped doses are excluded."} Blank amounts use the saved daily quantity once.</small>
       {#each missing.filter(s=>doses.has(s.name) && !(tab==="Coverage" && needsSetup)) as s}
         <button class="product" onclick={()=>open("Labels",s.name)}>
-          <span><b>{s.name}</b><small>{dailyText(s.name)}</small><small>Confirm the product to count this dose.</small></span>
+          <span><b>{s.displayName ?? s.name}</b><small>{dailyText(s.name)}</small><small>Confirm the product to count this dose.</small></span>
           <span>Add label</span>
         </button>
       {/each}
@@ -181,7 +182,7 @@
           <p>Check the unit and enter a quantity for each split dose.</p>
           {#each chart.unmatched as [name, useDefault]}
             <button class="product" onclick={()=>open("Labels",name)}>
-              <span><b>{name}</b><small>{dailyText(name)}</small>
+              <span><b>{supplementTitle(name)}</b><small>{dailyText(name)}</small>
                 <small>{useDefault ? "Using your saved daily amount." : "Unmatched doses excluded."}</small>
               </span><span>Check label</span>
             </button>
@@ -287,7 +288,7 @@
       {#if paused.length}
         <h3>Out of Plan · Excluded</h3>
         {#each paused as l}
-          <button class="product" onclick={()=>open("Labels", l.name)}><b>{l.name}</b><span>Edit</span></button>
+          <button class="product" onclick={()=>open("Labels", l.name)}><b>{supplementTitle(l.name)}</b><span>Edit</span></button>
         {/each}
       {/if}
     {:else}
@@ -311,7 +312,7 @@
           {#each showAllIngredients ? actives : actives.slice(0,3) as label (label.name)}
             <button class="product" onclick={()=>open("Labels",label.name)}>
               <span>
-                <small>{label.product || label.name}</small>
+                <small>{label.product || supplementTitle(label.name)}</small>
                 {#each dailyIngredients(label) as item}
                   <span class="ingredient"><span>{item.name}</span><b>{amount(item.amount,item.unit)}</b></span>
                 {/each}
@@ -329,7 +330,7 @@
       <div class="legend">
         {#each chart.active as l, i}
           {#if Object.keys(l.nutrients).length}
-            <button onclick={()=>open("Labels",l.name)}><i style:background={color(i)}></i>{l.name}</button>
+            <button onclick={()=>open("Labels",l.name)}><i style:background={color(i)}></i>{supplementTitle(l.name)}</button>
           {/if}
         {/each}
         {#if foods.length}<button onclick={()=>open("Food")}><i style:background={foodColor}></i>Logged food</button>{/if}
