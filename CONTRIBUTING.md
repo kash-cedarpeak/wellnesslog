@@ -2,6 +2,12 @@
 
 A useful contribution can be as small as clarifying the first install, correcting a research link or making a button easier to operate with a keyboard.
 
+## Contribution terms
+
+Individuals and eligible organizations may contribute under the [WellnessLog Community License 1.0](LICENSE). Submit only work you have the right to share. Identify any third-party sources and their terms.
+
+By submitting a contribution, you retain ownership and grant the WellnessLog maintainers a worldwide, royalty-free, nonexclusive right to review, reproduce, modify and distribute your contribution as part of Community under that license. This contribution permission covers Community alone. Using a contribution in a hosted service requires independent rights.
+
 ## Start locally
 
 Use Node.js 24 and npm in the repository root.

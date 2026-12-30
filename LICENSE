@@ -1,21 +1,82 @@
-MIT License
+WellnessLog Community License 1.0
 
 Copyright (c) 2026 WellnessLog contributors
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Scope
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+This license covers the WellnessLog Community Edition code, documentation
+and other material offered under these terms (the Software). Each copyright
+holder grants rights only in material they have the right to license.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. Free personal and public-benefit use
+
+No registration, application, fee or prior approval is required. If you
+qualify under either permission below, you may download, inspect, copy,
+build, modify, back up and run the Software for that purpose. These
+permissions are worldwide, royalty-free, nonexclusive, nontransferable
+and non-sublicensable. Keep this license and all copyright and attribution
+notices with your copies.
+
+Personal use. An individual may self-host a private instance solely for
+their own noncommercial use. This permission does not cover acting for
+a business or organization.
+
+Public-benefit use. The following organizations may self-host the Software
+for their own noncommercial public-benefit activities under section 3:
+
+- Legally recognized nonprofits and charities.
+- Public or nonprofit schools, colleges, universities and research institutes.
+- Government agencies and departments.
+- Public or nonprofit healthcare providers, including hospital systems.
+
+3. Public-benefit conditions
+
+An eligible organization may operate a private, multi-user instance on
+infrastructure it controls. It may give access to its personnel, students,
+volunteers and participants for its own noncommercial educational,
+research, public service or voluntary wellness programs. Access must be
+free of charge and limited to those programs. Ordinary institutional
+funding, grants and donations are allowed. A fee for the Software or
+access to it, even as part of a paid offering, is not allowed.
+
+This permission excludes clinical patient management, commercial research
+and providing the Software or a service based on it to another organization.
+A for-profit entity cannot qualify through a customer, affiliate, sponsor
+or partner. The organization is responsible for access controls, privacy
+and compliance with applicable law.
+
+4. Restrictions on all uses
+
+You may not commercialize the Software or use it for a for-profit business,
+including internal business use. You may not sell, rent, sublicense, publish
+or redistribute the Software, offer it as a hosted service to others, or
+incorporate it into a commercial product or service. You may not share
+access except as section 3 permits. These restrictions also cover modified
+versions and portions of the Software.
+
+You may submit proposed changes directly to the official WellnessLog
+project under its contribution terms. This license does not include the
+managed WellnessLog service, credentials, support or third-party services.
+
+5. Separate rights
+
+All rights not expressly granted are reserved. No trademark rights are
+granted. These terms do not limit rights granted independently under
+another license, including earlier MIT grants and third-party licenses
+identified in NOTICES.txt, applicable repository platform terms, or
+rights that applicable law does not allow the parties to restrict.
+
+6. Termination
+
+If you violate this license, your permissions under it end automatically.
+Stop using the Software and delete copies held under this license. Sections
+5 and 7 continue to apply.
+
+7. Disclaimer
+
+To the fullest extent permitted by law, the Software is provided as is,
+without warranties of any kind, express or implied, including warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+To the fullest extent permitted by law, the authors and copyright holders
+are not liable for any claim, damages or other liability arising from the
+Software or its use, whether in contract, tort or otherwise.

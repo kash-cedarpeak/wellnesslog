@@ -3,6 +3,9 @@
   import { mealNames, nutrients } from "./nutrition.js";
   import { searchFoods, loadSurvey, withPortion, portionLabel, overlap, sameFood } from "./foodCatalog.js";
   import { untrack } from "svelte";
+  import ScanMeal from "./ScanMeal.svelte";
+  import Camera from "@lucide/svelte/icons/camera";
+  import { canScanMeals } from "./api.js";
   import FoodScan from "./FoodScan.svelte";
   import ScanBarcode from "@lucide/svelte/icons/scan-barcode";
   import ScanText from "@lucide/svelte/icons/scan-text";
@@ -67,7 +70,9 @@
 
 <Modal title={editing ? "Edit food" : scan || (manual && origin ? "Review label" : selected || manual ? "Log food" : source ? source.name + " sources" : "Add food")}
   close={()=>{if(!busy)close()}}>
-  {#if scan}
+  {#if scan==="Scan meal"}
+    <ScanMeal {date} {today} {back} {close} {saved} {active} {save} {busy} {writable} {error} meal={mealName}/>
+  {:else if scan}
     <FoodScan barcode={scan==="Scan barcode"} {review} {saved} {back}/>
   {:else if !selected && !manual}
     {#if source}
@@ -94,7 +99,10 @@
     <div class="find">
       <Search size={19}/><input type="search" placeholder="Search foods and dishes" aria-label="Find a food" bind:value={query} oninput={()=>{tab="Search";count=30}}/>
     </div>
-    <div class="methods">
+    <div class={["methods",{photos:canScanMeals()}]}>
+      {#if canScanMeals()}
+        <button onclick={()=>scan="Scan meal"}><Camera/>Scan meal</button>
+      {/if}
       <button onclick={()=>scan="Scan barcode"}><ScanBarcode/>Scan barcode</button>
       <button onclick={()=>scan="Scan label"}><ScanText/>Scan label</button>
       <button onclick={()=>review({})}><PenLine/>Enter manually</button>
@@ -260,6 +268,8 @@
   .browse button:focus-visible{outline:2px solid var(--accent)}
   details .inputs{margin-top:12px}
   .methods {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .methods.photos{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .methods.photos button{flex-direction:row;padding:12px 5px}
   .methods button {background:var(--bg);min-width:0;flex-direction:column;text-align:center;gap:8px;padding:15px 4px;font-size:.88rem;white-space:normal;line-height:1.25}
   .methods button :global(svg){color:var(--accent);width:24px;height:24px}
   .methods button:hover,.choices button:hover{background:var(--hover)}

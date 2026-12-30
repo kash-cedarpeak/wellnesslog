@@ -2,6 +2,8 @@ import { dateKey, starter, validDb } from "./data.js";
 import { validSleep } from "./sleep.js";
 import { validCheckIn, validGoals } from "./checkIn.js";
 let account = "";
+let mealScan = false;
+export const canScanMeals = () => mealScan;
 let oura = false;
 export const canPreviewOura = () => oura;
 let syncSleep = false;
@@ -13,16 +15,27 @@ export function displayName(profile, name = googleName) {
     ? name || saved || "Account"
     : saved;
 }
-export async function request(path, post) {
+export async function request(path, post, signal) {
   if (import.meta.env?.MODE === "demo") return (await import("./demo.js")).request(path, post);
   const r = await fetch("/api/" + (path === "me" ? "me?profile=1" : path), {
     cache: "no-store",
+    ...(signal ? { signal } : {}),
     headers: { "Content-Type": "application/json", "X-Account": account },
     ...(post !== undefined
       ? { method: "POST", body: JSON.stringify(post) }
       : {}),
   });
   if (path === "me" && r.status === 401) return false;
+  if (path === "nutrition/scan" && !r.ok) {
+    throw Error({
+      400: "Try a different image or a shorter description.",
+      401: "Sign in again to scan a meal.",
+      403: "Account changed. Reload this page.",
+      404: "Photo scanning is off. Use food search instead.",
+      413: "Try a smaller image.",
+      429: "Scan limit reached. Try again later or use food search.",
+    }[r.status] || "Couldn’t analyze the photo. Try again or enter the meal manually.");
+  }
   if (!r.ok) {
     const error = Error(
       {
@@ -45,6 +58,7 @@ export const save = (rows) => request("save", rows);
 export async function open() {
   const session = await request("me");
   account = session?.account ?? session;
+  mealScan = session?.mealScan === true;
   oura = session?.oura === true;
   syncSleep = oura && session?.ouraSync === true;
   googleName = session?.name || "";

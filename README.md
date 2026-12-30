@@ -1,8 +1,10 @@
-# WellnessLog
+# WellnessLog Community Edition
 
 **Your workouts, routines, and reflections in one self-hosted wellness journal.**
 
-[wellnesslog.fit](https://wellnesslog.fit) · [Contributing](CONTRIBUTING.md) · [MIT License](LICENSE) · [Security](SECURITY.md) · [Advisory status](SECURITY.md#published-dependency-advisories)
+Community is source-available for free personal and public-benefit use. Individuals can self-host a private copy. Eligible nonprofits, government agencies and public or nonprofit schools, universities, research institutes and healthcare providers can run private instances for eligible programs. No registration or approval is required. Commercial use and redistribution are prohibited. See [examples and conditions](docs/licensing.md).
+
+[wellnesslog.fit](https://wellnesslog.fit) · [Contributing](CONTRIBUTING.md) · [Community license](LICENSE) · [Security](SECURITY.md) · [Advisory status](SECURITY.md#published-dependency-advisories)
 
 [Explore the features](https://wellnesslog.fit/) · [Try the demo](#try-the-demo) · [Self-host](#self-host) · [Architecture and footprint](docs/architecture.md)
 
@@ -36,6 +38,10 @@ These screenshots use sample records. The same eight-card interface runs on your
 
 [![Progress with week navigation, a training chart, and personal records](docs/media/progress.png)](docs/media/progress.png)
 
+## Community Edition
+
+Log meals, supplements, workouts, sleep and your own reflections. Search foods, scan package labels locally and optionally look up barcodes. Home summarizes progress toward weekly goals, sleep and check-ins on your device. You can add your own reflections in Journal. [Meal photo estimates](docs/meal-photos.md) are optional. The operator supplies their own OpenAI API key and pays for scans. Review each meal before saving.
+
 ## Try the demo
 
 With Node.js 24 and npm installed, run the following from the repository root.
@@ -53,7 +59,7 @@ See [releases and packages](docs/releases.md) for the versioned Linux AMD64 arch
 
 For a persistent personal log, the root project bundles a Svelte interface into a Go executable. PostgreSQL stores each account’s records. Caddy handles HTTPS and certificate renewal.
 
-1. Prepare a fresh, dedicated Debian 12 or 13 AMD64 server, a domain, and a Google OAuth web client. Enter your primary Google address at the installer’s [sign-in prompt](docs/self-hosting.md#private-sign-in) to keep access personal.
+1. Prepare a fresh, dedicated Debian 12 or 13 AMD64 server, a domain, and a Google OAuth web client. Enter only the permitted Google addresses at the installer’s [sign-in prompt](docs/self-hosting.md#private-sign-in).
 2. Follow the [build and installation guide](docs/self-hosting.md). The installer configures system services and expects a clean server.
 3. Verify sign-in and configure [encrypted backups](docs/self-hosting.md#security-and-backups) before relying on the server for personal records.
 
@@ -88,4 +94,4 @@ See [Continuous integration](docs/continuous-integration.md) for the checks that
 - [Product overview](PRODUCT.md) · [Design notes](DESIGN.md) · [Validation](VALIDATION.md)
 - WellnessLog is a tracking tool. Supplement topics describe areas of research and do not establish effectiveness or provide personal medical advice.
 - Browsers request exercise thumbnails directly from YouTube before playback. YouTube receives the requested video IDs, IP address and browser information. Screenshots show the fallback icons to avoid copying these images.
-- WellnessLog code is available under the [MIT License](LICENSE). Third-party material retains its own terms. Review the [distribution inventory](docs/licensing.md) and [third-party notices](NOTICES.txt) before redistribution.
+- The self-hosted Community Edition uses the [WellnessLog Community License 1.0](LICENSE). See [licensing and notices](docs/licensing.md).

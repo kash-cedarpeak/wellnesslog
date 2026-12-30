@@ -29,11 +29,15 @@ tar -czf WellnessLog-Spark-linux-amd64.tar.gz wellnesslog SHA256SUMS deploy READ
 4. Keep your SSH session open and confirm a second SSH key login. Restrict SSH at the firewall to trusted management addresses when possible. If using UFW on a clean host, explicitly allow your actual SSH port before enabling the firewall. Open TCP 80 and 443. Do not open 5432, 8787 or Caddy's admin port. Allow outbound HTTPS and DNS. Apply Debian security updates. Keep provider console recovery available. The installer leaves SSH and firewall policy alone.
 5. For the 1 GB plan, check free memory and swap. Consider 1 GB swap on encrypted storage if none exists. Run builds elsewhere. Keep at least 4 GB of disk free. Plan for a second location for encrypted backups.
 
+## Optional meal estimates
+
+See [meal photos](meal-photos.md) for privacy, costs and operator setup. The scanner stays off unless you supply a server-side key.
+
 ## Private sign-in
 
-The installer asks which Google accounts may sign in. Enter your primary Google address, or a comma-separated list without spaces. Type `OPEN` only if anyone with a verified Google account should be able to create a journal.
+The [Community license](../LICENSE) requires no registration or approval. Sign-in protects access to journals. For personal use, enter your own Google address. For an eligible public-benefit program, enter only authorized participants' addresses, separated by commas without spaces.
 
-For unattended installation or a container, supply exactly one of `GOOGLE_ALLOWED_EMAILS` (the list) or `GOOGLE_OPEN_SIGNUP=true`. Keep addresses outside Git. To switch policies on an installed server, replace the old setting in `/etc/wellnesslog/app.env` and run `systemctl restart wellnesslog`. A conflicting configuration prevents startup.
+For unattended installation or a container, set `GOOGLE_ALLOWED_EMAILS` to the permitted addresses. The legacy `OPEN` or `GOOGLE_OPEN_SIGNUP=true` option admits any verified account. Leave it disabled. Keep addresses outside Git. To switch policies on an installed server, replace the old setting in `/etc/wellnesslog/app.env` and run `systemctl restart wellnesslog`. A conflicting configuration prevents startup.
 
 - A configured list admits exact, case-insensitive matches for verified Gmail accounts and verified Google Workspace accounts with a hosted domain claim. Google [may no longer control third-party mailbox verification](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token). Use primary addresses and review the list when addresses change hands.
 - The email check controls new sign-ins. Google's subject ID still owns each journal. Removing an address leaves existing sessions valid for up to 14 days. An empty or malformed list prevents startup. For compatibility, servers without either setting still admit all verified Google accounts. Review existing configuration before an upgrade.

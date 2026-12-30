@@ -76,13 +76,13 @@
       if(index!=null){
         if(item)items[index]=item;
         else items.splice(index,1);
-      }else items.push(item);
+      }else items.push(...(Array.isArray(item) ? item : [item]));
       const body={id:day,date:day,items};
       if(!validFoodLog(body))throw Error("Check the amounts and names. A day holds up to 100 foods.");
       const version=await foodJournal.write(body,current.row?.version??0);
       apply(day,{...current,row:{body,version}});
       draft=undefined;favorites=false;
-      if(item?.planned) planned=true;
+      if(Array.isArray(item) ? item.some(f=>f.planned) : item?.planned) planned=true;
     }catch(e){error=e.message||"Couldn’t save. Please retry."}
     finally{busy=false}
   }
@@ -178,7 +178,7 @@
                     onclick={()=>write({...item,planned:!item.planned},date,index)}>{#if !item.planned}<Check size={16}/>{/if}</button>
                 {/if}
                 <button class="body" onclick={()=>open({existing:item,index})}><b>{item.name}</b>
-                  <small>{item.planned?"Planned · ":""}{portion(item)}{item.origin==="Recipe estimate"?" · Estimate":""}</small>
+                  <small>{item.planned?"Planned · ":""}{portion(item)}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":item.origin==="Recipe estimate"?" · Estimate":""}</small>
                 </button>
                 {#if item.nutrients.calories}<span class="kcal">{amount(item.nutrients.calories*item.servings)} kcal</span>{/if}
                 <button class={{saved:present(item)>=0}} disabled={busy} aria-label={present(item)>=0?"Remove "+item.name+" from My Foods":"Save "+item.name+" to My Foods"} aria-pressed={present(item)>=0} onclick={()=>bookmark(item)}><Bookmark size={18} fill={present(item)>=0?"currentColor":"none"}/></button>

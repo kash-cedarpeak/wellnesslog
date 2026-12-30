@@ -34,6 +34,7 @@ import (
 var files embed.FS
 
 type app struct {
+	photos        *photoService
 	oura          *ouraPilot
 	db            *pgxpool.Pool
 	origin        string
@@ -184,7 +185,8 @@ func main() {
 	provider, e := oidc.NewProvider(ctx, "https://accounts.google.com")
 	must(e)
 	a := &app{
-		db: db, origin: origin, provider: provider,
+		photos: photoServiceFor(os.Getenv("WELLNESSLOG_MEAL_API_KEY")),
+		db:     db, origin: origin, provider: provider,
 		oauth: oauth2.Config{
 			ClientID: id, ClientSecret: env("GOOGLE_CLIENT_SECRET"), Endpoint: provider.Endpoint(),
 			Scopes:      []string{oidc.ScopeOpenID, "email", "profile"},
@@ -498,6 +500,9 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/me" && r.Method == "GET" {
 		if r.URL.Query().Get("profile") == "1" {
 			profile := obj{"account": key, "name": name}
+			if a.photos != nil {
+				profile["mealScan"] = true
+			}
 			if a.oura.enabled(key) {
 				profile["oura"] = true
 				if a.oura.syncer != nil {
@@ -523,6 +528,9 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.oura.serve(w, r, c.Value)
+		return
+	case "POST /api/nutrition/scan":
+		a.photos.scan(w, r, key)
 		return
 	case "POST /api/logout":
 		if a.oura.enabled(key) {

@@ -2,7 +2,7 @@ import "./dialog.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import DailyReport from "../../src/DailyReport.svelte";
-import { reportFor, reportRange } from "../../src/dayReport.js";
+import { reportFor, reportRange, reportBrief } from "../../src/dayReport.js";
 import { shift } from "../../src/data.js";
 
 afterEach(cleanup);
@@ -216,4 +216,34 @@ test("the preview opens the report and avoids journal text, products and double 
   await rerender({...props,day:next,link:null,entries:[],checkIn:null});
   expect(preview()).toBeNull();
   expect(screen.getByRole("button",{name:/Daily wellness report/})).toBeTruthy();
+});
+
+test("the headline explains the weekly impact without counting future plans, skips or past weeks",()=>{
+  const profile={habitGoals:{Cardio:3}};
+  const earlier=shift(day,-1);
+  const week={
+    [earlier]:[row(),row(),row({skipped:true}),row({status:"planned"})],
+    [next]:[row()],
+    [shift(day,-4)]:[row()]
+  };
+  function summary(status,when=day){
+    const entries=[row({status})];
+    return reportBrief(reportFor(day,entries,finished,null),entries,finished,null,when,profile,week);
+  }
+  expect(summary("planned")).toContain("1 cardio session from your weekly goal");
+  expect(summary("done")).toContain("weekly goal of 3 cardio sessions");
+  expect(summary("planned",next)).not.toContain("Today’s plan");
+  profile.restByCategory={Cardio:[day]};
+  expect(summary("planned")).not.toContain("covers the gap");
+  expect(summary("done")).not.toContain("Brisk walk");
+});
+
+test("sleep comparisons use the configured goal and preserve the subjective check-in",()=>{
+  const entries=[row({type:"Sleep",minutes:390})];
+  const report=reportFor(day,entries,finished,null);
+  const checkIn={morning:"Rested",context:"Personal"};
+  const brief=reportBrief(report,entries,finished,checkIn,day,{habitGoals:{sleepHours:8}});
+  expect(brief).toContain("1h 30m short of your goal, yet you woke up feeling rested");
+  expect(brief).not.toContain("Personal");
+  expect(reportBrief(report,entries,finished,checkIn,day,{})).not.toContain("goal");
 });

@@ -11,10 +11,10 @@
   import { duration } from "./oura.js";
   import { sleepDuration } from "./sleep.js";
   import { eventTime, reportFor, reportBrief } from "./dayReport.js";
-  let { day, today, profile, checkIn, entries, finished, link, active, open, close } = $props();
+  let { day, today, profile, byDay, checkIn, entries, finished, link, active, open, close } = $props();
 
   const report = $derived(reportFor(day, entries, finished, link));
-  const brief = $derived(profile && reportBrief(report, entries, finished, checkIn, today));
+  const brief = $derived(profile && reportBrief(report, entries, finished, checkIn, today, profile, byDay));
   const { daily, avg, readiness, steps, done, total } = $derived(report);
   const withMetrics = $derived(
     report.linked && !!(link.expanded || link.metrics?.length || report.night),
