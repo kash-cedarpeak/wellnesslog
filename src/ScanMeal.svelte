@@ -2,14 +2,15 @@
   import { onDestroy, untrack } from "svelte";
   import EstimateRange from "./EstimateRange.svelte";
   import RefineMeal from "./RefineMeal.svelte";
-  import {currentParts, scaledEntries} from "./mealRefine.js";
+  import MealPortions from "./MealPortions.svelte";
+  import {currentParts, scaledEntries, portionUnit} from "./mealRefine.js";
   import Camera from "@lucide/svelte/icons/camera";
   import Images from "@lucide/svelte/icons/images";
   import X from "@lucide/svelte/icons/x";
   import { request } from "./api.js";
   import { loadSurvey, overlap } from "./foodCatalog.js";
   import { foodTitle, mealNames, nutrients } from "./nutrition.js";
-  import { previewMeal, options, identify, choose, serving, totals, unit, source } from "./plate.js";
+  import { previewMeal, options, identify, choose, serving, totals, unit, source, recipeServing } from "./plate.js";
 
   let {date,today,meal,back,close,active,saved,save,saveRecipe,busy,error,writable}=$props();
   let camera=$state(), library=$state(), photo=$state(""), hint=$state("");
@@ -51,6 +52,8 @@
   const overlaps=$derived([...new Set(rows.flatMap((row,i)=>row.parts?row.parts.map(p=>p.food.name):[entries[i]?.name])
     .filter(name=>name&&overlap(name,active)))]);
   const incomplete=$derived(!entries.length || entries.some(entry=>!entry));
+  const hasEstimate=$derived(entries.some(Boolean));
+  const oneRecipe=$derived(rows.length===1 && recipeServing(rows[0].food) && !rows[0].food.adjusted);
   const ready=$derived(!busy && writable && !incomplete && (!overlaps.length || accepted));
   const display=n=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:1});
 
@@ -84,7 +87,7 @@
       history=[];
       rows=data.foods.map(guess=>identify(guess,catalog,saved));
       const scanEntries=rows.map(r=>serving(r,1,slot,false));
-      original={...totals(scanEntries),partial:scanEntries.includes(null)};
+      original={...totals(scanEntries),partial:scanEntries.includes(null),recipe:rows.some(row=>recipeServing(row.food))};
       accepted=false;
       share=1;
       review=true;
@@ -124,19 +127,40 @@
 {:else}
   <div class="summary" aria-live="polite">
     <img src={photo} alt="Meal to review"/>
-    <div>
-      <small>{incomplete?"Partial estimate":"Photo estimate"} · {share*100}% of plate</small>
-      <strong>{display(amounts.calories)} kcal</strong>
-      <div class="macros">
-        <span>Protein<b>{display(amounts.protein)} g</b></span>
-        <span>Carbs<b>{display(amounts.carbs)} g</b></span>
-        <span>Fiber<b>{display(amounts.fiber)} g</b></span>
-        <span>Fat<b>{display(amounts.fat)} g</b></span>
+    {#if !hasEstimate}
+      <div class="resolve">
+        {#if !rows.length}
+          <b>Add a food</b><small>Add a food below to calculate nutrition.</small>
+        {:else if rows.some(row=>row.editing)}
+          <b>Choose a match</b><small>Select a food or recipe below to see nutrition.</small>
+        {:else}
+          <b>Choose a portion</b>
+          {#if rows.length===1 && rows[0].food?.per100?.calories}
+            <small>{foodTitle(rows[0].food)} · {display(rows[0].food.per100.calories)} kcal per 100 g</small>
+          {:else}
+            <small>Set the amount below to see nutrition.</small>
+          {/if}
+        {/if}
       </div>
-    </div>
+    {:else}
+      <div>
+        {#if oneRecipe}
+          <small>Recipe estimate · {display(entries[0].servings)} {portionUnit(rows[0].food,entries[0].servings)}</small>
+        {:else}
+          <small>{incomplete?"Partial estimate":"Photo estimate"} · {share*100}% of plate</small>
+        {/if}
+        <strong>{display(amounts.calories)} kcal</strong>
+        <div class="macros">
+          <span>Protein<b>{display(amounts.protein)} g</b></span>
+          <span>Carbs<b>{display(amounts.carbs)} g</b></span>
+          <span>Fiber<b>{display(amounts.fiber)} g</b></span>
+          <span>Fat<b>{display(amounts.fat)} g</b></span>
+        </div>
+      </div>
+    {/if}
   </div>
-  {#if original?.calories && (reviewing||history.length||rows.some(r=>r.measure)||share!==1||amounts.calories!==original.calories)}
-    <small>Original photo · {original.partial?"Matched items":"Full plate"} · {display(original.calories)} kcal · {display(original.protein)} g protein</small>
+  {#if original?.calories && (reviewing||history.length||rows.some(r=>r.measure==="fixed")||share!==1||amounts.calories!==original.calories)}
+    <small>{original.recipe?"Original estimate":"Original photo"} · {original.partial?"Matched items":"Full plate"} · {display(original.calories)} kcal · {display(original.protein)} g protein</small>
   {/if}
   {#if reviewing}
     <RefineMeal {rows} {share} {catalog} review={reviewKey} {apply} cancel={()=>reviewing=false}/>
@@ -159,7 +183,7 @@
   </div>
   <div class="foods">
     <b>Review the plate</b>
-    <small>Check portions and add any missing sides or oil. Missing nutrient values are unknown.</small>
+    {#if !oneRecipe}<small>Check portions and add any missing sides or oil. Missing nutrient values are unknown.</small>{/if}
     {#each rows as row,i (row)}
       <div class="food">
         <div class="line">
@@ -171,22 +195,32 @@
           {#if row.query.trim()}
             <div class="results">
               {#each options(row.query,catalog,saved) as food}
-                <button disabled={busy} onclick={()=>{choose(row,food);accepted=false}}>{foodTitle(food)} <small>{source(food)}</small></button>
-              {:else}<small>No match. Try another name or remove this food.</small>{/each}
+                <button disabled={busy} onclick={()=>{choose(row,food);accepted=false}}>{foodTitle(food)}
+                  <small>{source(food)}{food.nutrients?.calories?" · "+display(food.nutrients.calories)+" kcal per "+(recipeServing(food)?"serving":food.portion):food.per100?.calories?" · "+display(food.per100.calories)+" kcal per 100 g":""}</small>
+                  {#if food.reviewOnly}<small>Use as a base only. Check toppings and preparation.</small>{/if}
+                </button>
+              {:else}<small>No match. Try a shorter name or choose a similar food.</small>{/each}
             </div>
           {/if}
           {#if row.food}<button disabled={busy} onclick={()=>row.editing=false}>Keep {foodTitle(row.food)}</button>{/if}
         {:else}
           <div class="portion">
-            <button class="change" disabled={busy} onclick={()=>{row.query=row.food.name;row.editing=true;accepted=false}}>
+            <button class="change" disabled={busy} onclick={()=>{row.query=row.guess.name||row.food.name;row.editing=true;accepted=false}}>
               <span>{foodTitle(row.food)}</span>
               <small>{source(row.food)} · Change</small>
             </button>
-            <label>{unit(row.food)==="servings"?row.food.portion:unit(row.food)}
+            <label>{recipeServing(row.food)?"Servings":unit(row.food)==="servings"?row.food.portion:unit(row.food)}
               <input type="number" min="0.01" max={unit(row.food)==="g"?5000:100} inputmode="decimal" step="any"
                 aria-label={row.food.name+" in "+unit(row.food)} bind:value={row.amount} oninput={()=>row.measure="fixed"} disabled={busy}/>
             </label>
           </div>
+          {#if recipeServing(row.food) && row.measure==="recipe" && row.amount===1}
+            <small>Using 1 recipe serving for the full plate. Adjust servings if needed.</small>
+          {:else if row.measure==="listed" && row.amount===1}
+            <small>Using the listed portion ({row.food.portion}) for the full plate. Adjust the amount if needed.</small>
+          {:else if row.measure==="saved" && row.amount===1}
+            <small>Using 1 saved serving ({row.food.portion}) for the full plate. Adjust the amount if needed.</small>
+          {/if}
           {#if row.adjustment}
             <small>Last swap · {display(row.amount*row.adjustment.ratio)} g of {row.adjustment.minus} replaced with {row.adjustment.plus}</small>
           {/if}
@@ -199,7 +233,9 @@
               {/each}
             </details>
           {/if}
-          {#if !entries[i]}<small role="alert">Check the amount served or remove this food.</small>{/if}
+          {#if row.food.reviewOnly}<small>Base food only. Add any toppings or extra ingredients separately.</small>{/if}
+          <MealPortions food={row.food} missing={!entries[i]} {busy}
+            select={amount=>{row.amount=amount;row.measure="fixed";accepted=false}}/>
         {/if}
       </div>
     {/each}
@@ -261,6 +297,7 @@
   .summary{display:grid;grid-template-columns:24% minmax(0,1fr);align-items:center;gap:12px}
   .summary img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
   .summary strong{display:block;font-size:1.6rem}
+  .resolve{display:grid;gap:5px}
   .macros{font-size:.8rem}
   .macros b{display:block;font-size:.9rem}
   .food{border-bottom:1px solid var(--edge);padding:4px 0 12px;overflow-wrap:anywhere}
@@ -268,7 +305,8 @@
   .change{white-space:normal;text-align:left;padding:4px 0;overflow-wrap:anywhere}
   .portion label{flex:0 0 31%}
   .results{max-height:175px;overflow:auto}
-  .results button{width:100%;display:block;text-align:left;white-space:normal;border-bottom:1px solid var(--edge)}
+  .results button{width:100%;display:grid;gap:4px;text-align:left;white-space:normal;border-bottom:1px solid var(--edge)}
+  .results button small{color:var(--accent)}
   details .line{margin-top:8px}
   summary{cursor:pointer}
   a{color:inherit}

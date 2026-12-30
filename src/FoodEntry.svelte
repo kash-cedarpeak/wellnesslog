@@ -31,7 +31,7 @@
   let results=$derived(tab==="My Foods"?filterSavedFoods(saved,query):matches.slice(0,count).map(({food})=>withPortion(food)));
   let values=$derived(selected?.nutrients ?? Object.fromEntries(Object.entries(fields).filter(([,v])=>v>0)));
   let label=$derived(selected && portionLabel(selected));
-  const isRecipe=$derived((manual?origin:selected?.origin)==="My Recipes");
+  const isRecipe=$derived(["My Recipes","Photo estimate · My Recipes"].includes(manual?origin:selected?.origin));
   let duplicate=$derived(!editing && overlap(selected?.name || name, active));
   const updating=$derived((manual || selected) && saved.some(f=>sameFood(f,{
     barcode:manual?barcode:selected.barcode,name:manual?name.trim():selected.name,

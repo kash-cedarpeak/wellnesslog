@@ -1,10 +1,17 @@
 // Whole phrases only. A preparation or allergen qualifier can change the food.
 // Present the actual USDA match and keep ambiguous blends available for review.
 const synonyms = [
+  [2707613,"naan","naans","naan bread","plain naan","plain naan bread","naan flatbread","tandoori naan"],
+  [2707616,"pita","pita bread","pitta","pitta bread","plain pita"],
+  [2707713,"roti","rotis","roti bread","chapati","chapatis","chapatti","chappati","chappatti","chapati bread"],
+  [2707715,"paratha","parathas","plain paratha","paratha bread"],
+  [2707154,"boiled egg","boiled eggs","hard boiled egg","hard boiled eggs","poached egg","poached eggs"],
   [2708408,"rice","white rice","cooked rice","cooked white rice","basmati rice","cooked basmati rice","steamed white rice"],
   [2708414,"brown rice","cooked brown rice"],
   [2708404,"white rice cooked with oil","cooked white rice with oil"],
   [2709001,"white rice with peas and oil","cooked white rice with peas and oil","seasoned white rice with peas and oil"],
+  [2708999,"rice with peas","cooked rice with peas","cooked seasoned rice with peas","white rice with peas"],
+  [2705929,"cooked chicken"],
   [2705968,"chicken breast","grilled chicken breast","cooked chicken breast","skinless chicken breast","grilled skinless chicken breast"],
   [2705966,"cooked skinless chicken","stewed chicken breast","skinless stewed chicken breast"],
   [2706032,"cooked chicken thigh","cooked skinless chicken thigh"],
@@ -27,11 +34,61 @@ const synonyms = [
 ];
 export const normalizeFood = s=>s.toLowerCase().replace(/[-,()]+/g," ").trim().replace(/\s+/g," ");
 const lookup=new Map(synonyms.flatMap(([id,...names])=>names.map(name=>[name,id])));
-export function matchFood(query,catalog){
-  const key=normalizeFood(query);
-  if(!key)return;
-  const id=lookup.get(key);
-  return id ? catalog.find(f=>f.fdcId===id) : catalog.find(f=>f.name.toLowerCase()===query.trim().toLowerCase());
+// Survey names often encode a generic match as "Milk, NFS" (not further
+// specified). For raw foods require a named whole-item portion, e.g. one
+// banana. Do not reduce a qualified preparation to an arbitrary search hit.
+const indexes=new WeakMap();
+function foodIndex(catalog){
+  if(indexes.has(catalog))return indexes.get(catalog);
+  const byName=new Map(),byId=new Map(),generic=new Map();
+  for(const food of catalog){
+    if(food.fdcId)byId.set(food.fdcId,food);
+    const key=normalizeFood(food.name);
+    if(!byName.has(key))byName.set(key,food);
+    // USDA sometimes puts a category before the actual food name.
+    const title=food.name.replace(/^(?:Fish|Fruit|Vegetable|Meat), /i,"");
+    if(title!==food.name){
+      const short=normalizeFood(title).split(" ").sort().join(" ");
+      generic.set(short,generic.has(short)?null:food);
+    }
+    const m=/^([^,]+), (NFS|raw|NS as to (?:fat|type))$/i.exec(title);
+    if(!m)continue;
+    const base=normalizeFood(m[1]);
+    if(m[2].toLowerCase()==="raw" && !food.portions?.some(([label])=>{
+      const size=normalizeFood(label);
+      return size==="1 "+base || size==="1 "+base.replace(/s$/,"") || size==="1 fruit" ||
+        /^1 (?:small|medium|large)$/.test(size);
+    }))continue;
+    generic.set(base,generic.has(base)?null:food);
+  }
+  const index={byName,byId,generic};
+  indexes.set(catalog,index);
+  return index;
 }
-// A generic curry sauce has an unknown recipe. Offer it as a choice only.
-export const sauceSuggestion=query=>/^(?:biryani )?curry sauce with tomato and yogh?urt$/.test(normalizeFood(query));
+// Try regular singular/plural forms only as a fallback to literal names.
+export function alternateName(name){
+  if(!/[a-z]{3}$/i.test(name))return "";
+  if(/ies$/.test(name))return name.slice(0,-3)+"y";
+  if(/(?:ches|shes|xes|oes|sses)$/.test(name))return name.slice(0,-2);
+  if(/s$/.test(name) && !/(ss|us|is)$/.test(name))return name.slice(0,-1);
+  if(/[^aeiou]y$/.test(name))return name.slice(0,-1)+"ies";
+  return name+(/(?:ch|sh|x|ss|ato)$/.test(name)?"es":"s");
+}
+export function matchFood(query,catalog){
+  const key=normalizeFood(query).replace(/^(?:a|an) /,"");
+  if(!key)return;
+  const {byName,byId,generic}=foodIndex(catalog);
+  const find=k=>byName.get(k)??byId.get(lookup.get(k))??generic.get(k)??generic.get(k.split(" ").sort().join(" "));
+  return find(key)??find(alternateName(key))??undefined;
+}
+
+// These choices always require a tap. Extra ingredients or preparation
+// details in the detected name may be missing from the base food.
+export function baseSuggestion(query,catalog){
+  const key=normalizeFood(query);
+  if(/^(?:biryani sauce|(?:biryani )?curry sauce with tomato and yogh?urt)$/.test(key))
+    return foodIndex(catalog).byId.get(2710178);
+  const base=key.replace(/^(?:(?:garlic|butter|buttered|cheese|stuffed|toasted|grilled|seasoned|fresh|small|medium|large) )+/,"")
+    .replace(/ (?:with|topped with) .+$/,"");
+  if(base && base!==key)return matchFood(base,catalog);
+}

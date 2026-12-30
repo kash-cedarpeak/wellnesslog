@@ -228,7 +228,7 @@ test("existing recipes can import only steps, personalize and reopen without aff
   await user.click(btn(/^My soup/));
   expect(screen.getByText("1 cup peas")).toBeTruthy();
   await user.click(btn("Cooking steps"));
-  await user.click(btn("Add steps"));
+  expect(screen.getByText(/No source link was saved/)).toBeTruthy();
   await user.type(screen.getByLabelText("Source link"),url);
   await user.click(btn("Import steps"));
   await screen.findByDisplayValue("Simmer.");

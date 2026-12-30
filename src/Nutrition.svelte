@@ -27,7 +27,7 @@
   let date=$state(""), reading=$state(true),busy=$state(false),error=$state(""),readError=$state("");
   let row=$state.raw(), doses=$state.raw(new Map()), yesterday=$state.raw([]);
   let draft=$state.raw(), showCoverage=$state(false), planned=$state(true), tab=$state("diary");
-  let editor=$state(null), viewing=$state(null), editMethod=$state(false);
+  let editor=$state(null), viewing=$state(null), methodDraft=$state(null);
   const recipes=$derived(profile.recipes??[]);
   const dishes=$derived(recipes.map(recipe=>({recipe,food:asServing(recipe),items:recipe.review??recipe.items})));
   const catalog=$derived(reusable(profile));
@@ -131,7 +131,7 @@
     busy=true;error="";
     try{
       await saveProfileField("recipes",list.length?list:null);
-      editor=null;editMethod=false;
+      editor=null;methodDraft=null;
       return true;
     }catch(e){error=e.message||"Couldn’t save this recipe.";return false}
     finally{busy=false}
@@ -280,11 +280,11 @@
 </div>
 {#if viewing!==null && dishes[viewing]}
   <RecipeDetails {...dishes[viewing]} close={()=>viewing=null}
-    edit={()=>{error="";editMethod=true;editor=viewing;viewing=null}}
+    edit={(changes={})=>{error="";methodDraft=changes;editor=viewing;viewing=null}}
     log={()=>{open({existing:dishes[viewing].food});viewing=null}}/>
 {:else if editor!==null}
-  <RecipeEditor existing={recipes[editor]} {saved} {busy} {error} {editMethod}
-    save={recipe=>saveRecipe(recipe,editor)} close={()=>{editor=null;editMethod=false;error=""}}/>
+  <RecipeEditor existing={methodDraft?{...recipes[editor],...methodDraft}:recipes[editor]} {saved} {busy} {error} editMethod={!!methodDraft}
+    save={recipe=>saveRecipe(recipe,editor)} close={()=>{editor=null;methodDraft=null;error=""}}/>
 {:else if draft}
   <FoodEntry {date} {today} saved={catalog} {saveRecipe} existing={draft.existing} editing={draft.index!=null} meal={draft.meal}
     active={full.active} changeDate error={error} writable={!locked&&!readError} {busy} save={write}

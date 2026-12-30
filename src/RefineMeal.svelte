@@ -4,7 +4,7 @@
   import {onDestroy} from "svelte";
   import {request} from "./api.js";
   import {cupGrams, serving, totals, unit} from "./plate.js";
-  import {ingredient, partOptions, emptyPart, currentParts, fromParts, fitted, weight, portionChange, correctionFor} from "./mealRefine.js";
+  import {ingredient, partOptions, emptyPart, currentParts, fromParts, fitted, weight, portionChange, correctionFor, portionUnit} from "./mealRefine.js";
 
   let {rows,share,catalog,review,apply,cancel}=$props();
   let index=$state(0), text=$state(""), mode=$state(""), note=$state(""), problem=$state("");
@@ -39,7 +39,7 @@
   const valid=$derived(!!mode&&!!changed&&!!after[index]&&draft.length<=12&&
     (mode!=="add"||!rows.some(r=>r.food?.fdcId===changed.food.fdcId)));
   const fmt=n=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:1});
-  const summary=r=>r?.food&&r.amount>0?fmt(r.amount)+" "+(unit(r.food)==="servings"?r.food.portion:unit(r.food)):"Check portion";
+  const summary=r=>r?.food&&r.amount>0?fmt(r.amount)+" "+portionUnit(r.food,r.amount):"Check portion";
   const metrics=[["calories","Calories"],["protein","Protein (g)"],["carbs","Carbs (g)"],["fat","Fat (g)"],["fiber","Fiber (g)"]];
   const initial=$derived(totals(before)), revised=$derived(totals(after));
   const cup=$derived(cupGrams(row.food));
