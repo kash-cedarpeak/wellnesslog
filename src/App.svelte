@@ -1013,7 +1013,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
           <button title="Copy day" aria-label="Copy day" class="outline copyDay" on:click={()=>show="copy"}><Copy/></button>
         </div>
         {#if day <= today}
-          <DailyReport {day} {today} {profile} checkIn={checkIn?.body} entries={entriesToday} {finished}
+          <DailyReport {day} {today} {profile} {byDay} checkIn={checkIn?.body} entries={entriesToday} {finished}
             link={ouraLink?.selectedDay === day || ouraLink?.failed ? ouraLink : null}
             open={()=>show="dailyReport"} active={show==="dailyReport"} {close}/>
         {/if}

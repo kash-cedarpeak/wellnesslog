@@ -3,8 +3,8 @@
 choose_signup() {
   local response
   if [[ ! -v GOOGLE_ALLOWED_EMAILS && ! -v GOOGLE_OPEN_SIGNUP ]]; then
-    printf '%s\n' 'Enter allowed Google addresses separated by commas.' >&2
-    read -rp 'To accept every verified Google account, type OPEN instead: ' response || return 1
+    printf '%s\n' 'Enter your own Google address or the permitted addresses for an eligible public-benefit program, separated by commas.' >&2
+    read -rp 'Allowed Google addresses: ' response || return 1
     if [[ $response == OPEN ]]; then
       GOOGLE_OPEN_SIGNUP=true
     else

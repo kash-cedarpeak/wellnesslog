@@ -8,6 +8,16 @@ const go = (...args) => execFileSync("go", args, { encoding: "utf8" }).trim();
 const read = path => readFileSync(path, "utf8");
 const compact = text => text.replace(/\s+/g, "");
 const notices = compact(read("NOTICES.txt"));
+const title = "WellnessLog Community License 1.0";
+const license = read("LICENSE");
+assert(license.startsWith(title + "\n") && notices.includes(compact(title)), "Missing Community terms");
+const terms = license.replace(/\s+/g, " ");
+for (const clause of [
+  "No registration, application, fee or prior approval is required.",
+  "Personal use.", "Public-benefit use.", "private, multi-user instance",
+  "You may not commercialize the Software",
+]) assert(terms.includes(clause), "Missing Community license condition: " + clause);
+assert(notices.includes(compact("MIT License Copyright (c) 2026 WellnessLog contributors")), "Missing earlier application notice");
 function check(path) {
   const terms = compact(read(path));
   assert(terms && notices.includes(terms), `Missing or outdated notice for ${path}`);

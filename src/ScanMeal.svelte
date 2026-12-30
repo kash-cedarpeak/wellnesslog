@@ -1,0 +1,212 @@
+<script>
+  import { onDestroy, untrack } from "svelte";
+  import Camera from "@lucide/svelte/icons/camera";
+  import Images from "@lucide/svelte/icons/images";
+  import X from "@lucide/svelte/icons/x";
+  import { request } from "./api.js";
+  import { loadSurvey, overlap } from "./foodCatalog.js";
+  import { mealNames, nutrients } from "./nutrition.js";
+  import { previewMeal, options, identify, choose, serving, totals, unit, source } from "./plate.js";
+
+  let {date,today,meal,back,close,active,saved,save,busy,error,writable}=$props();
+  let camera=$state(), library=$state(), photo=$state(""), hint=$state("");
+  let waiting=$state(""), problem=$state(""), review=$state(false);
+  let catalog=$state.raw([]), rows=$state([]), share=$state(1);
+  let slot=$state(untrack(()=>meal)), planned=$state(untrack(()=>date>today));
+  let accepted=$state(false);
+  const controller=new AbortController();
+  onDestroy(()=>controller.abort());
+
+  const entries=$derived(rows.map(row=>serving(row,share,slot,planned)));
+  const amounts=$derived(totals(entries));
+  const extra=$derived(nutrients.filter(n=>amounts[n.key] && !["calories","protein","carbs","fat"].includes(n.key)));
+  const overlaps=$derived([...new Set(entries.filter(item=>item && overlap(item.name,active)).map(item=>item.name))]);
+  const incomplete=$derived(!entries.length || entries.some(entry=>!entry));
+  const ready=$derived(!busy && writable && !incomplete && (!overlaps.length || accepted));
+  const display=n=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:1});
+
+  async function pick(event) {
+    const file=event.target.files?.[0];
+    if (!file || waiting) return;
+    event.target.value="";
+    waiting="Preparing photo on this device…";
+    problem=photo="";
+    try { photo=await previewMeal(file); }
+    catch { problem="Choose a JPG, PNG or supported phone photo up to 20 MB."; }
+    finally { waiting=""; }
+  }
+
+  async function scan() {
+    if (waiting || !photo || !writable || busy) return;
+    const {signal}=controller;
+    problem="";
+    try {
+      waiting="Opening food library…";
+      if (!catalog.length) catalog=await loadSurvey();
+      if (signal.aborted) return;
+      waiting="Estimating foods and portions…";
+      const data=await request("nutrition/scan", {consent:true,jpeg:photo.split(",")[1],hint:hint.trim()},signal);
+      if (signal.aborted) return;
+      if (!data.foods.length) {
+        problem="No clear food found. Try a closer photo or use food search.";
+        return;
+      }
+      rows=data.foods.map(guess=>identify(guess,catalog,saved));
+      accepted=false;
+      share=1;
+      review=true;
+    } catch (err) {
+      if (!signal.aborted) problem=catalog.length?err.message:"Couldn’t open the food library. Try again.";
+    } finally { waiting=""; }
+  }
+</script>
+
+{#if !review}
+  <div class="preview">
+    {#if photo}
+      <img src={photo} alt="Meal preview"/>
+    {:else}
+      <Camera size={34}/>
+      <strong>Fit the whole plate in the photo</strong>
+      <small>Keep faces and personal information out of the frame.</small>
+    {/if}
+  </div>
+  <div class="pair">
+    <button class="outline" onclick={()=>camera.click()} disabled={!!waiting}><Camera size={18}/>Take photo</button>
+    <button class="outline" onclick={()=>library.click()} disabled={!!waiting}><Images size={18}/>Choose image</button>
+  </div>
+  <input type="file" hidden accept="image/*" capture="environment" bind:this={camera} aria-label="Take meal photo" onchange={pick}/>
+  <input type="file" hidden accept="image/*" bind:this={library} aria-label="Meal image" onchange={pick}/>
+  <label>Food description (optional)
+    <input bind:value={hint} type="text" maxlength="160" placeholder="Chicken biryani with raita" disabled={!!waiting}/>
+  </label>
+  <small>Only <b>Send to OpenAI</b> shares the resized photo and description. OpenAI may keep them for safety checks. WellnessLog saves only the foods you confirm. <a href="https://developers.openai.com/api/docs/guides/your-data/" rel="noreferrer" target="_blank">Data policy</a></small>
+  {#if waiting}<small role="status">{waiting}</small>{/if}
+  {#if problem}<small role="alert">{problem}</small>{/if}
+  <div class="saveFoot">
+    <button onclick={back}>{waiting?"Cancel":"Back"}</button>
+    <button class="bright" disabled={!!waiting||!photo||busy||!writable} onclick={scan}>Send to OpenAI</button>
+  </div>
+{:else}
+  <div class="summary" aria-live="polite">
+    <img src={photo} alt="Meal to review"/>
+    <div>
+      <small>{incomplete?"Partial estimate":"Photo estimate"} · {share*100}% of plate</small>
+      <strong>{display(amounts.calories)} kcal</strong>
+      <div class="macros">
+        <span>Protein<b>{display(amounts.protein)} g</b></span>
+        <span>Carbs<b>{display(amounts.carbs)} g</b></span>
+        <span>Fat<b>{display(amounts.fat)} g</b></span>
+      </div>
+    </div>
+  </div>
+  <div class="when">
+    <label>Meal<select bind:value={slot} disabled={busy}>{#each mealNames as name}<option>{name}</option>{/each}</select></label>
+    <small>{date}</small>
+    {#if date>today}<small>Planned</small>
+    {:else}
+      <div class="seg" role="group" aria-label="Meal status">
+        <button disabled={busy} onclick={()=>planned=false} aria-pressed={!planned}>Eaten</button>
+        <button disabled={busy} onclick={()=>planned=true} aria-pressed={planned}>Planned</button>
+      </div>
+    {/if}
+  </div>
+  <div class="foods">
+    <b>Review the plate</b>
+    <small>Check portions and add any missing sides or oil. Missing nutrient values are unknown.</small>
+    {#each rows as row,i (row)}
+      <div class="food">
+        <div class="line">
+          <b>{row.guess.name || "Additional food"}{row.guess.uncertain?" · Check estimate":""}</b>
+          <button disabled={busy} aria-label={"Remove "+(row.guess.name||"food")} onclick={()=>{rows.splice(i,1);accepted=false}}><X size={16}/></button>
+        </div>
+        {#if row.editing}
+          <input type="search" bind:value={row.query} disabled={busy} placeholder="Find a food or recipe" aria-label={"Find match for "+(row.guess.name||"additional food")}/>
+          {#if row.query.trim()}
+            <div class="results">
+              {#each options(row.query,catalog,saved) as food}
+                <button disabled={busy} onclick={()=>{choose(row,food);accepted=false}}>{food.name} <small>{source(food)}</small></button>
+              {:else}<small>No match. Try another name or remove this food.</small>{/each}
+            </div>
+          {/if}
+          {#if row.food}<button disabled={busy} onclick={()=>row.editing=false}>Keep {row.food.name}</button>{/if}
+        {:else}
+          <div class="portion">
+            <button class="change" disabled={busy} onclick={()=>{row.query=row.food.name;row.editing=true;accepted=false}}>
+              <span>{row.food.name}</span>
+              <small>{source(row.food)} · Change</small>
+            </button>
+            <label>{unit(row.food)==="servings"?row.food.portion:unit(row.food)}
+              <input type="number" min="0.01" max={unit(row.food)==="g"?5000:100} inputmode="decimal" step="any"
+                aria-label={row.food.name+" in "+unit(row.food)} bind:value={row.amount} disabled={busy}/>
+            </label>
+          </div>
+          {#if !entries[i]}<small role="alert">Check the amount served or remove this food.</small>{/if}
+        {/if}
+      </div>
+    {/each}
+    {#if rows.length<12}
+      <button class="green" disabled={busy} onclick={()=>rows.push(identify({name:"",grams:null,cups:null},catalog,saved))}>+ Add missing food</button>
+    {/if}
+  </div>
+  <div class="when">
+    <b>{planned?"Planned share":"How much did you eat?"}</b>
+    <div class="seg" role="group" aria-label="Share of plate">
+      {#each [0.25,0.5,0.75,1] as f,i}
+        <button aria-pressed={share===f} disabled={busy} onclick={()=>share=f}>{["¼","½","¾","All"][i]}</button>
+      {/each}
+    </div>
+  </div>
+  {#if extra.length}
+    <details><summary>More nutrients</summary>
+      {#each extra as n}
+        <div class="line"><span>{n.name}</span><span>{display(amounts[n.key])} {n.unit}</span></div>
+      {/each}
+    </details>
+  {/if}
+  {#if overlaps.length}
+    <label class="confirm"><input type="checkbox" bind:checked={accepted}/>{overlaps.join(", ")} may already count as supplements. Count these extra servings.</label>
+  {/if}
+  {#if error}<small role="alert">{error}</small>{/if}
+  <div class="saveFoot">
+    <button disabled={busy} onclick={()=>review=false}>Back</button>
+    <button disabled={busy} onclick={close}>Cancel</button>
+    <button class="bright" disabled={!ready} onclick={()=>{if(ready)save(entries)}}>{planned?"Plan meal":"Log meal"}</button>
+  </div>
+{/if}
+
+<style>
+  input[hidden]{display:none}
+  .preview,.summary{background:var(--bg);padding:14px;border-radius:14px}
+  .preview{display:grid;justify-items:center;text-align:center;gap:8px}
+  .preview :global(svg),.summary strong,.change small,summary{color:var(--accent)}
+  .preview img{width:100%;max-height:210px;object-fit:contain}
+  .pair,.when,.line,.portion,.macros,.confirm{display:flex;gap:8px;align-items:center;justify-content:space-between}
+  .pair,.when,.macros,.saveFoot{flex-wrap:wrap}
+  .pair button{flex:1}
+  label,.change,.foods,.food{display:grid;min-width:0;gap:5px;grid-template-columns:minmax(0,1fr)}
+  label,.change{font-size:.9rem}
+  label input:not([type=checkbox]),select,.food input[type=search]{width:100%;min-width:0;font-size:1rem}
+  label.confirm{display:flex;color:var(--orange)}
+  .confirm input{width:18px;flex:none}
+  .summary{display:grid;grid-template-columns:24% minmax(0,1fr);align-items:center;gap:12px}
+  .summary img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
+  .summary strong{display:block;font-size:1.6rem}
+  .macros{font-size:.8rem}
+  .macros b{display:block;font-size:.9rem}
+  .food{border-bottom:1px solid var(--edge);padding:4px 0 12px;overflow-wrap:anywhere}
+  .line button{padding:5px;min-width:40px}
+  .change{white-space:normal;text-align:left;padding:4px 0;overflow-wrap:anywhere}
+  .portion label{flex:0 0 31%}
+  .results{max-height:175px;overflow:auto}
+  .results button{width:100%;display:block;text-align:left;white-space:normal;border-bottom:1px solid var(--edge)}
+  details .line{margin-top:8px}
+  summary{cursor:pointer}
+  a{color:inherit}
+  [role=alert]{color:var(--orange)}
+  @media(max-width:410px){
+    .summary{grid-template-columns:20% minmax(0,1fr);padding:10px}
+    .pair button,.saveFoot button{font-size:.83rem;padding-inline:8px}
+    .when .seg{width:100%}
+  }
+</style>

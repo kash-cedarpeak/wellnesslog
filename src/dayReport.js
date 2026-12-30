@@ -1,4 +1,4 @@
-import { dateKey, shift } from "./data.js";
+import { dateKey, shift, weekStart } from "./data.js";
 import { recoveryLabel } from "./recovery.js";
 import { sleepDay } from "./oura.js";
 import { sleepDuration } from "./sleep.js";
@@ -177,25 +177,73 @@ export function eventTime(event, day) {
   return time(event.start) + (event.end ? "–" + time(event.end) : "");
 }
 
-// Compose from the selected day only. Keep the baseline and habits query
-// behind View report. Never surface journal text, custom titles or products.
+// Rank the implications of today's entries. Only use the visible week up to
+// the selected day. Device-detected events never add a second workout.
+function trainingNote(day, today, entries, finished, profile, byDay) {
+  if (!byDay || day > today) return "";
+  const prior = Object.entries(byDay)
+    .filter(([d]) => d >= weekStart(day) && d < day)
+    .flatMap(([, rows]) => rows);
+  const notes = [];
+  for (const name of ["Strength", "Cardio", "Mobility"]) {
+    const belongs = r => !r.body.skipped && labels[category(r.body)] === name;
+    const rows = entries.filter(belongs);
+    if (!rows.length) continue;
+    const done = rows.filter(finished);
+    const earlier = prior.filter(r => belongs(r) && finished(r));
+    const count = earlier.length + done.length;
+    const missing = rows.length - done.length;
+    const target = profile.habitGoals?.[name];
+    const rest = profile.rest?.includes(day) || profile.restByCategory?.[name]?.includes(day);
+    const label = name.toLowerCase();
+    const duration = rs => rs.reduce((sum,r) => sum + (Number.isFinite(r.body.minutes) && r.body.minutes > 0 ? r.body.minutes : 0), 0);
+    const minutes = duration(done);
+    const total = duration(earlier) + minutes;
+    const progress = minutes ? sleepDuration(minutes) + " of " + label : name;
+    if (target && count >= target && earlier.length < target) {
+      notes.push([4, progress + " brought you to your weekly goal of " + target + " " + label + (target === 1 ? " session." : " sessions.")]);
+    } else if (target && count < target && !rest && day === today && missing >= target - count) {
+      const remaining = target - count;
+      notes.push([3, "You’re " + remaining + " " + label + (remaining === 1 ? " session" : " sessions") +
+        " from your weekly goal. Today’s plan covers the gap."]);
+    } else if (target && done.length && count < target) {
+      notes.push([2, name + " reached " + count + " of " + target + " sessions for the week."]);
+    } else if (minutes && total > minutes) {
+      notes.push([1, progress + " brought your week to " + sleepDuration(total) + " across " + count + " " + label + " sessions."]);
+    }
+  }
+  return notes.sort((a,b) => b[0]-a[0])[0]?.[1] ?? "";
+}
+
+// Never surface journal text, custom titles, products or private context.
 const joinNames = new Intl.ListFormat("en", { type: "conjunction" });
-export function reportBrief(report, entries, finished, checkIn, today) {
+export function reportBrief(report, entries, finished, checkIn, today, profile = {}, byDay) {
   const lines = [];
   const ring = !report.partial && report.night;
   const minutes = ring
     ? Math.round(ring.v.total_sleep_duration / 60)
     : report.manual.reduce((sum, b) => sum + b.minutes, 0);
+  const training = trainingNote(report.day, today, entries, finished, profile, byDay);
+  const goal = profile.habitGoals?.sleepHours * 60;
+  const gap = goal - minutes;
+  const tired = checkIn?.morning === "Exhausted";
+  const rested = ["Rested", "Energized"].includes(checkIn?.morning);
+  const mismatch = minutes > 0 && goal > 0 && ((gap <= 0 && tired) || (gap >= 30 && rested));
+  if (training) lines.push(training);
   if (minutes > 0) {
     const naps = ring?.naps ? (ring.naps === 1 ? " including a nap" : " including naps") : "";
-    lines.push((ring ? "Oura recorded " : "You logged ") + sleepDuration(minutes) + " of sleep" + naps + ".");
+    const recorded = (ring ? "Oura recorded " : "You logged ") + sleepDuration(minutes) + " of sleep" + naps;
+    const delta = !goal ? "" : gap === 0 ? ", exactly your sleep goal" :
+      ", " + sleepDuration(Math.abs(gap)) + (gap > 0 ? " short of" : " above") + " your goal";
+    const waking = mismatch ? ", yet you woke up feeling " + checkIn.morning.toLowerCase() : "";
+    lines.push(recorded + delta + waking + ".");
   }
   if (checkIn?.morning || checkIn?.evening) {
     const feelings = [
-      checkIn.morning && "felt " + checkIn.morning.toLowerCase() + " on waking",
+      !mismatch && checkIn.morning && "felt " + checkIn.morning.toLowerCase() + " on waking",
       checkIn.evening && "described the day as " + checkIn.evening.toLowerCase(),
     ].filter(Boolean);
-    lines.push("You " + feelings.join(" and ") + ".");
+    if (feelings.length) lines.push("You " + feelings.join(" and ") + ".");
   }
   const groups = new Map();
   for (const row of entries) {
@@ -215,21 +263,28 @@ export function reportBrief(report, entries, finished, checkIn, today) {
     if (group.done === group.total) complete.push(label);
     else pending.push({ label, minutes: group.minutes });
   }
-  if (complete.length) {
+  if (complete.length && !training) {
     const what = complete.length > 3 ? complete.length + " parts of your plan" : joinNames.format(complete);
     lines.push("You finished " + what + ".");
   }
   const movement = pending.filter(item => item.minutes > 0);
   if (movement.length) {
-    const focus = movement.slice(0, 2).map(item => sleepDuration(item.minutes) + " of " + item.label);
-    lines.push((report.day === today ? "Your remaining plan includes " : "You left open ") + joinNames.format(focus) + ".");
+    const remaining = movement.reduce((sum, item) => sum + item.minutes, 0);
+    const first = movement.reduce((a,b) => a.minutes <= b.minutes ? a : b);
+    if (movement.length > 1 && report.day === today) {
+      lines.push("Of the " + sleepDuration(remaining) + " still planned, " + first.label +
+        " is the shortest block at " + sleepDuration(first.minutes) + ".");
+    } else {
+      lines.push((report.day === today ? "Still planned: " : "Left open: ") +
+        sleepDuration(remaining) + " of " + joinNames.format(movement.map(x => x.label)) + ".");
+    }
   } else if (pending.length) {
     const subjects = joinNames.format(pending.map(item => item.label));
     const verb = report.day === today
       ? (pending.length === 1 ? " is" : " are") + " still on your plan."
       : (pending.length === 1 ? " was" : " were") + " left open.";
     lines.push(subjects[0].toUpperCase() + subjects.slice(1) + verb);
-  } else if (complete.length) {
+  } else if (complete.length && !training) {
     lines.push("Everything on your plan is complete.");
   }
   return lines.join(" ");

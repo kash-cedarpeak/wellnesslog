@@ -71,7 +71,7 @@
     if (foodDraft.index != null) {
       if (item) items[foodDraft.index] = item;
       else items.splice(foodDraft.index,1);
-    } else items.push(item);
+    } else items.push(...(Array.isArray(item) ? item : [item]));
     const body = {id:date, date, items};
     if (!validFoodLog(body)) {
       writeError = "Check the portion and nutrient amounts. A day holds up to 100 foods.";
@@ -209,7 +209,7 @@
       </div>
       {#each foods as item, i}
         <button class="product" onclick={()=>chooseFood({existing:item,index:i})}>
-          <span><b>{item.name}</b><small>{item.planned?"Planned · ":""}{number(item.servings)} × {item.portion}</small></span>
+          <span><b>{item.name}</b><small>{item.planned?"Planned · ":""}{number(item.servings)} × {item.portion}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":""}</small></span>
           <span>Edit</span>
         </button>
       {:else}
@@ -222,7 +222,7 @@
         <h3>Repeat from yesterday</h3>
         {#each yesterday as item}
           <button class="product" onclick={()=>chooseFood({existing:item})}>
-            <span>{item.name}<small>{number(item.servings)} × {item.portion}</small></span><span>Repeat</span>
+            <span>{item.name}<small>{number(item.servings)} × {item.portion}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":""}</small></span><span>Repeat</span>
           </button>
         {/each}
       {/if}
