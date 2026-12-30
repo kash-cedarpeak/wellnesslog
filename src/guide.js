@@ -578,6 +578,7 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
   },
   {
     "name": "CoQ10 ubiquinol",
+    "displayName": "CoQ10",
     "group": "Metabolism",
     "uses": [],
     "tags": [
@@ -602,7 +603,7 @@ export const topics=["Brain & Nerves", "Eyes & Vision", "Heart & Arteries", "Cel
         "summary": "CoQ10 did not reduce muscle pain in patients with confirmed statin-related symptoms."
       }
     ],
-    "keywords": "cellular regeneration longevity antioxidant aging vascular arteries heart circulation"
+    "keywords": "coenzyme q10 ubiquinone ubiquinol doctor’s best doctors best bioperine cellular regeneration longevity antioxidant aging vascular arteries heart circulation"
   },
   {
     "name": "Calcium magnesium zinc",
@@ -1262,6 +1263,9 @@ const byName = new Map();
 for (const entry of supplements) {
   byName.set(entry.name.toLowerCase(), entry);
   if (entry.displayName) byName.set(entry.displayName.toLowerCase(), entry);
+}
+for (const name of ["coenzyme q10", "coq10 ubiquinone", "ubiquinone", "ubiquinol"]) {
+  byName.set(name, byName.get("coq10 ubiquinol"));
 }
 byName.set("creatine", byName.get("creatine monohydrate"));
 byName.set("whey", byName.get("whey protein"));

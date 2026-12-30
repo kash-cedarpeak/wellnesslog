@@ -42,6 +42,16 @@ export const brandSuggestions = {
         ingredients: [ingredient("Creatine monohydrate", 5, "g")],
       },
     },
+    {
+      brand: "Orgain", product: "Micronized Creatine Monohydrate · Unflavored, 17.64 oz", asin: "B0DWGM5ZXQ",
+      strength: "5 g per scoop",
+      source: "https://orgain.com/products/creatine-monohydrate-micronized-powder",
+      note: "One scoop weighs 5 g.",
+      label: { units: 1, unit: "scoop",
+        nutrients: {},
+        ingredients: [ingredient("Creatine monohydrate", 5, "g")],
+      },
+    },
   ],
   "Garlic extract": [
     {
@@ -550,6 +560,16 @@ export const brandSuggestions = {
       label: { units: 1, unit: "softgel",
         nutrients: { calories: 9, fat: 1 },
         ingredients: [ingredient("Ubiquinol", 300)],
+      },
+    },
+    {
+      brand: "Doctor’s Best", product: "High Absorption CoQ10 with BioPerine · 120 softgels", asin: "B0019GW3G8",
+      strength: "100 mg ubiquinone + 5 mg BioPerine per softgel",
+      source: "https://doctorsbest.com/products/doctor-s-best-high-absorption-coq10-100-mg-120-softgels-10930",
+      note: "BioPerine is black pepper fruit extract standardized to 95% piperine.",
+      label: { units: 1, unit: "softgel",
+        nutrients: {},
+        ingredients: [ingredient("Ubiquinone", 100), ingredient("BioPerine (black pepper extract)", 5)],
       },
     },
   ],

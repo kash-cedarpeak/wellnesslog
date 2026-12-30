@@ -349,7 +349,7 @@ test("supplement suggestions cover the guide with distinct, direct Amazon US pro
   for (const name of shoppable) {
     const options = brandSuggestions[name];
     if (name === "AKG") assert.equal(options.length, 1);
-    else if (name === "Lysine") assert.equal(options.length, 4);
+    else if (["Lysine","CoQ10 ubiquinol"].includes(name)) assert.equal(options.length, 4);
     else assert.ok(options.length >= 2 && options.length <= 3, name);
     // A brand can supply different forms, such as CocoaVia capsules and powder.
     assert.equal(new Set(options.map(o => o.brand + " · " + o.product)).size, options.length, name);
@@ -370,7 +370,7 @@ test("supplement suggestions cover the guide with distinct, direct Amazon US pro
       assert.equal(amazonLink(asin), "https://www.amazon.com/dp/" + asin);
     }
   }
-  assert.equal(listingIds.size,98);
+  assert.equal(listingIds.size,100);
   for (const bad of [null, "", "B123456789?tag=ad", "../redirect", "https://example.org/"]) {
     assert.equal(amazonLink(bad), null);
   }
