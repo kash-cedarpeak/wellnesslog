@@ -89,7 +89,7 @@
     <input bind:value={hint} type="text" maxlength="160" placeholder="Chicken biryani with raita" disabled={!!waiting}/>
   </label>
   <small>Up to 10 meal photos a day per account. Resets at midnight UTC. Each submission for analysis counts, including retries.</small>
-  <small>Only <b>Send to OpenAI</b> shares the resized photo and description. OpenAI may keep them for safety checks. WellnessLog saves only the foods you confirm. <a href="https://developers.openai.com/api/docs/guides/your-data/" rel="noreferrer" target="_blank">Data policy</a></small>
+  <small>Only <b>Send to OpenAI</b> shares the resized photo and description. OpenAI may keep them for safety checks. WellnessLog does not save your photo. It counts submissions and saves only foods you confirm. <a href="https://developers.openai.com/api/docs/guides/your-data/" rel="noreferrer" target="_blank">Data policy</a></small>
   {#if waiting}<small role="status">{waiting}</small>{/if}
   {#if problem}<small role="alert">{problem}</small>{/if}
   <div class="saveFoot">

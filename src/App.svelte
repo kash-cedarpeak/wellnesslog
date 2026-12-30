@@ -44,6 +44,8 @@
   import TemplateLane from "./TemplateLane.svelte"
   import Daily from "./Daily.svelte"
   import SwitchRow from "./SwitchRow.svelte"
+  import SupplementLabels from "./SupplementLabels.svelte"
+  let supplementView = "List"
   import SupplementHistory from "./SupplementHistory.svelte"
   import NutrientCoverage from "./NutrientCoverage.svelte"
   import Nutrition from "./Nutrition.svelte"
@@ -90,6 +92,7 @@
   async function filterFunction(tag){
     detailName=""
     if(page!==9) await go(9)
+    supplementView="List"
     query="";scope="All items";topic=tag
     await tick()
     document.querySelector('.topicGrid [aria-pressed="true"]')?.focus({preventScroll:true})
@@ -214,7 +217,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   icons.push(Watch);
   intro.push("Manage your ring connection and automatic sync.");
   const healthPage = pages.length;
-  pages.push("Health profile");
+  pages.push("Health Profile");
   icons.push(HeartPulse);
   intro.push("Keep your medical history and lab results together.");
   const nutritionPage = pages.length;
@@ -616,12 +619,13 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
       }
     }
   }
-  async function go(p, d) {
+  async function go(p, d, view = "List") {
     menu = false;
     logDay = "";
     expanded = "";
     if (!(await flush())) return;
     browsingWeek="";day = d || (p === 0 || p===6 || p===5 ? today : day);
+    if (p===9) supplementView=view;
     topic="";scope="All items";page = p; window.scrollTo(0,0);
     query = "";
     offset = 0;
@@ -879,8 +883,8 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   <div class="topline">
    <div class="rail">
     <button class="word" on:click={()=>go(0)}>{@render logo()}</button>
-    <div class="primaryNav" role="navigation" aria-label="Main">{#each [0,healthPage,nutritionPage,6,5] as n}
-     <button class:active={page===n} aria-current={page===n ? "page" : undefined} on:click={()=>{if(n===6)tab=-1;go(n)}}><svelte:component this={icons[n]}/>{n===healthPage ? "Health Profile" : pages[n]}</button>
+    <div class="primaryNav" role="navigation" aria-label="Main">{#each [0,nutritionPage,6,5] as n}
+     <button class:active={page===n} aria-current={page===n ? "page" : undefined} on:click={()=>{if(n===6)tab=-1;go(n)}}><svelte:component this={icons[n]}/>{pages[n]}</button>
     {/each}</div>
     <div class="row actions">
      <button title="Settings" aria-label="Settings" on:click={()=>go(8)}><Settings/></button>
@@ -894,7 +898,6 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         {#if ouraEnabled}<button on:click={() => go(ouraPage)}><Watch/>Oura Integration</button>{/if}
         {#each [healthPage,3,2,tennisPage,9,7] as n}<button on:click={()=>go(n)}><svelte:component this={icons[n]}/>{pages[n]}</button>{/each}
       {:else}
-       <button on:click={() => go(healthPage)}><HeartPulse/>Health profile</button>
        {#if demo}
        <button on:click={()=>location.reload()}><History/>Reset demo</button>
        {:else}
@@ -956,9 +959,9 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if loading}<p>Loading…</p>
     {:else if page === nutritionPage}
       <Nutrition {profile} entries={supplements} {today} {foodJournal} {saveProfileField}
-        library={()=>go(9)} healthPage={()=>go(healthPage)}/>
+        library={()=>go(9)} labelsPage={()=>go(9,undefined,"Labels")}/>
     {:else if page === healthPage}
-      <HealthProfile health={profile.health} {today} unit={profile.unit} persist={saveHealth} openCoverage={()=>coverageOpen=true} />
+      <HealthProfile health={profile.health} {today} persist={saveHealth} />
     {:else if page === ouraPage && ouraEnabled}
       <OuraIntegration link={ouraLink} reload={loadOura} removed={removeOura}
         connect={() => connectOura(true, true)} busy={ouraBusy} message={ouraMessage}
@@ -1196,10 +1199,20 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         />
       {/each}
     {:else if page===9}
-      <div class="row libraryActions">
-        <button class="green" on:click={()=>coverageOpen=true}><ChartNoAxesCombined/>Nutrient coverage</button>
-        <button class="outline" on:click={()=>historyOpen=true}>Supplement history</button>
+      <div class="seg supplementViews" role="group" aria-label="Supplement library">
+        {#each ["List","Labels","History"] as view}
+          <button aria-pressed={supplementView===view} on:click={()=>supplementView=view}>{view}</button>
+        {/each}
       </div>
+      {#if supplementView==="History"}
+        <section class="panel stack supplementPage">
+          <h2>Supplement history</h2>
+          <SupplementHistory {today}/>
+        </section>
+      {:else if supplementView==="Labels"}
+        <SupplementLabels entries={supplements} value={profile.nutrition} {today} {foodJournal}
+          persist={value=>saveProfileField("nutrition",value)} showList={()=>supplementView="List"}/>
+      {:else}
       <div class="row filters"><input type="search" placeholder="Search supplements or functions" aria-label="Find supplement" bind:value={query}/>
       <select aria-label="Library filter" bind:value={scope}><option>All items</option>{#each planSections as section}<option>{section}</option>{/each}</select></div>
       <div class="topicGrid" role="group" aria-label="Browse by function">
@@ -1230,6 +1243,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
         </div>
        {/if}
       {/each}
+      {/if}
     {:else if page===6}
      <div class="feedSummary">
       <b>{records.filter(finished).length} of {records.length} completed</b>
@@ -1442,11 +1456,14 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
   {#if coverageOpen}
     <NutrientCoverage {foodJournal} entries={supplements} value={profile.nutrition} {today} saved={reusable(profile)}
       initialDate={(page===0 || page===6) && day<=today ? day : today}
-      health={profile.health} unit={profile.unit} {saveHealth} library={()=>{coverageOpen=false;go(9)}}
+      health={profile.health} library={()=>{coverageOpen=false;go(9)}}
+      labelsPage={()=>{coverageOpen=false;go(9,undefined,"Labels")}}
       persist={value=>saveProfileField("nutrition", value)} close={()=>coverageOpen=false}/>
   {/if}
   {#if historyOpen}
-    <SupplementHistory entry={detail} {today} close={()=>historyOpen=false}/>
+    <Modal title="Supplement history" close={()=>historyOpen=false}>
+      <SupplementHistory entry={detail} {today}/>
+    </Modal>
   {/if}
   {#if detail}
     <Modal title={detail.displayName ?? detail.name} close={()=>detailName=""}>
@@ -1522,7 +1539,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if which===3}
       <button class="choice" on:click={()=>openDaily()}><Pill/><span>Daily supplements<small>Five windows · {profile.daily.repeat}</small></span><ChevronRight/></button>
       <button class="choice" on:click={()=>beginWell('Supplement',null,pickTemplate)}><Plus/>Separate supplement list</button>
-      <button class="choice" on:click={()=>{close();coverageOpen=true}} aria-label="Nutrient coverage"><ChartNoAxesCombined/><span>Nutrient coverage<small>Macro plan and FDA Daily Values</small></span></button>
+      <button class="choice" on:click={()=>{close();coverageOpen=true}} aria-label="Nutrient coverage"><ChartNoAxesCombined/><span>Nutrient coverage<small>Food, supplements and FDA Daily Values</small></span></button>
       <button class="choice" on:click={()=>historyOpen=true}><Pill/><span>Supplement history<small>Intake and regimen changes</small></span></button>
     {:else if which===5||which===2}
       <button class="choice" on:click={()=>beginWell(which===5?'Meditation':'Journal',null,pickTemplate)}><Plus/>{which===5?'Meditation':'Journal entry'}</button>

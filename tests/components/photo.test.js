@@ -26,7 +26,7 @@ async function show(enabled=true) {
   render(Nutrition,{today:"2026-05-04",profile:{},entries:[],foodJournal,saveProfileField,library:vi.fn(),healthPage:vi.fn()});
   await user.click(await screen.findByRole("button",{name:"Add to Lunch"}));
   if (enabled) {
-    await user.click(button("Scan meal"));
+    await user.click(button("Meal Photo"));
     expect(button("Send to OpenAI").disabled).toBe(true);
     const files=[new File(["sample"],"private.jpg",{type:"image/jpeg"})];
     await fireEvent.change(screen.getByLabelText("Meal image"),{target:{files}});
@@ -38,7 +38,7 @@ async function show(enabled=true) {
 
 test("manual and package logging remain available with no AI key",async()=>{
   await show(false);
-  expect(screen.queryByRole("button",{name:"Scan meal"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Meal Photo"})).toBeNull();
   expect(button("Scan label")).toBeTruthy();
   expect(button("Enter manually")).toBeTruthy();
 });

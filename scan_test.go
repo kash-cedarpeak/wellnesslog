@@ -37,6 +37,9 @@ func TestPhotoGate(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
+		if path == "/api/nutrition/scan" && !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatal("meal photo responses must not be cached")
+		}
 		if status == 429 && w.Header().Get("X-Meal-Scans-Remaining") != "0" {
 			t.Fatal("missing daily limit indicator")
 		}

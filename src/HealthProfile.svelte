@@ -8,7 +8,6 @@
     Download,
     Upload,
   } from "@lucide/svelte";
-  import MacroPlan from "./MacroPlan.svelte";
   import { macroFields } from "./macros.js";
   import Modal from "./Modal.svelte";
   import LabTrend from "./LabTrend.svelte";
@@ -26,8 +25,6 @@
   } from "./health.js";
 
   export let health = undefined,
-    unit = "lb",
-    openCoverage = undefined,
     today,
     persist;
   let dialog = "",
@@ -214,7 +211,6 @@
             </button>{/if}
         {/if}
       </section>
-      <MacroPlan {health} {today} {unit} {persist} {openCoverage} />
       <section class="panel stack storage">
         <h3>Profile data</h3>
         <p>

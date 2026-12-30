@@ -40,6 +40,9 @@ func TestJournalAPIContract(t *testing.T) {
 	if key == "" || other == "" || key == other {
 		t.Fatal("distinct account keys required")
 	}
+	request("", key, "POST", "/api/nutrition/recipe", "{}", 401, nil)
+	request(alice, other, "POST", "/api/nutrition/recipe", "{}", 403, nil)
+	request(alice, key, "POST", "/api/nutrition/recipe", "{}", 400, nil)
 	const note = `{"kind":"wellness","id":"same","body":{"id":"same","type":"Journal","date":"2026-01-01","text":"sample"}}`
 	const export = "/api/list?kind=export"
 	for _, bad := range []string{"[", "[]", `[{"kind":"wellness","unknown":true}]`} {

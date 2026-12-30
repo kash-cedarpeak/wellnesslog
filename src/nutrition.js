@@ -96,6 +96,16 @@ export function validNutrition(value) {
   return true;
 }
 
+export function updateLabel(labels, name, data) {
+  const next=labels.slice();
+  const index=next.findIndex(label=>label.name===name);
+  if(index<0 && data)next.push(data);
+  else if(index>=0 && data)next[index]=data;
+  else if(index>=0)next.splice(index,1);
+  if(!validNutrition({labels:next}))throw Error("Check the quantities and product name.");
+  return next.length?{labels:next}:null;
+}
+
 export const foodTitle = ({name,restaurant}) => restaurant ? name+" · "+restaurant : name;
 export const mealNames = ["Breakfast", "Lunch", "Dinner", "Snacks"];
 const foodKeys = new Set(["name","portion","servings","nutrients","meal","planned","origin","barcode","restaurant"]);

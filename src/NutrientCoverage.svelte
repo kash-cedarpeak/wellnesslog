@@ -2,15 +2,14 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChartBar from "@lucide/svelte/icons/chart-bar";
   import Modal from "./Modal.svelte";
-  import MacroPlan from "./MacroPlan.svelte";
   import { macroPlan } from "./macros.js";
   import { onMount, untrack } from "svelte";
   import FoodEntry from "./FoodEntry.svelte";
   import NutrientForm from "./NutrientForm.svelte";
   import { supplementTitle } from "./guide.js";
-  import { foodTitle, coverage, dailyDoses, dailyIngredients, dailyValueGroups, dailyValues, labelAmount, primary, validNutrition, validFoodLog } from "./nutrition.js";
+  import { foodTitle, coverage, dailyDoses, dailyIngredients, dailyValueGroups, dailyValues, primary, updateLabel, validFoodLog, nutrients } from "./nutrition.js";
 
-  let { entries, value, persist, close, health, today, initialDate, unit, saveHealth, library, foodJournal, saved=[], initialTaken=false } = $props();
+  let { entries, value, persist, close, health, today, initialDate, library, labelsPage, foodJournal, saved=[], initialTaken=false } = $props();
   let tab = $state("Coverage");
   let editing = $state("");
   let filter = $state("Highlights");
@@ -92,7 +91,14 @@
   const relevant = name => doses.get(name)?.some(d => !d.skipped && (!takenOnly || d.taken)) ?? !takenOnly;
   let missing = $derived(products.filter(s => primary[s.name] && !s.label && relevant(s.name)));
   let other = $derived(products.filter(s => !primary[s.name] && !s.label));
-  let paused = $derived(labels.filter(l => !plan.some(s => s.name===l.name)));
+  const portions=$derived(foods.map((item,index)=>({item,index})).filter(({item})=>!takenOnly || !item.planned));
+  function contributions(item){
+    return nutrients.filter(n=>item.nutrients[n.key]>0).map(n=>{
+      const total=item.nutrients[n.key]*item.servings;
+      const target=macros?.[n.key]??n.dv;
+      return {...n,total,target,left:target-total>0,over:total>target};
+    });
+  }
   let visible = $derived(chart.rows.filter((row, i) => {
     if (filter === "All nutrients") return true;
     if (filter === "Below target") return row.left > 0;
@@ -115,27 +121,23 @@
   }
 
   function open(next, name = "") {
-    tab = next;
+    if (next==="Labels" && !name) {
+      if(labelsPage) labelsPage();
+      else library?.();
+      return;
+    }
+    tab = next==="Labels" ? "Coverage" : next;
     editing = name;
     error = "";
     root.closest("dialog")?.scrollTo?.(0, 0);
   }
   async function save(data) {
     if (busy) return;
-    const next = { labels: [...labels] };
-    const index = labels.findIndex(l => l.name === editing);
-    if (index < 0) next.labels.push(data);
-    else if (data) next.labels[index] = data;
-    else next.labels.splice(index, 1);
-    if (!validNutrition(next)) {
-      error = "Check the quantities and product name.";
-      return;
-    }
     busy = true;
     error = "";
     try {
-      await persist(next.labels.length ? next : null);
-      open(!data ? "Labels" : "Coverage");
+      await persist(updateLabel(labels,editing,data));
+      open("Coverage");
     } catch (e) {
       error = e.message || "Couldn’t save these changes. Try again.";
     } finally {
@@ -144,17 +146,17 @@
   }
 </script>
 
-<Modal title="Nutrient coverage" close={()=>{ if (!busy) close(); }}>
+<Modal title={editing?"Supplement Labels":"Nutrient coverage"} close={()=>{ if (!busy) close(); }}>
   <div class="coverage" bind:this={root}>
     {#if !editing}
       <div class="seg" role="group" aria-label="Nutrient view">
-        {#each ["Coverage", "Daily Values", "Food", "Labels"] as t}
+        {#each ["Coverage", "Coverage by Food"] as t}
           <button aria-pressed={t===tab} disabled={busy} onclick={()=>open(t)}>{t}</button>
         {/each}
       </div>
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
-    {#if !editing && foodJournal && tab !== "Labels"}
+    {#if !editing && foodJournal}
       <div class="foodDay">
         <input type="date" aria-label="Food date" min="1000-01-02" max="9999-12-31" value={date}
           disabled={reading || busy} onchange={e=>{
@@ -165,11 +167,12 @@
         <button class="outline" disabled={busy || reading || !!readError} onclick={()=>chooseFood()}>+ Add food</button>
       </div>
     {/if}
-    {#if !editing && !reading && !readError && foodJournal?.supplements && (tab==="Coverage" || tab==="Daily Values")}
-      <div class="seg" role="group" aria-label="Supplement amounts">
-        <button aria-pressed={!takenOnly} onclick={()=>takenOnly=false}>Daily plan</button>
-        <button aria-pressed={takenOnly} onclick={()=>takenOnly=true}>Taken only</button>
+    {#if !editing && !reading && !readError && (foodJournal?.supplements || (foodJournal && tab==="Coverage by Food"))}
+      <div class="seg" role="group" aria-label="Amounts to include">
+        <button aria-pressed={!takenOnly} onclick={()=>takenOnly=false}>{tab==="Coverage"?"Daily plan":"Full plan"}</button>
+        <button aria-pressed={takenOnly} onclick={()=>takenOnly=true}>{tab==="Coverage"?"Taken only":"Eaten only"}</button>
       </div>
+      {#if tab==="Coverage"}
       <small>{takenOnly ? "Checked doses and eaten food for this date." : "Includes planned food. Daily list amounts replace matching plan amounts. Skipped doses are excluded."} Blank amounts use the saved daily quantity once.</small>
       {#each missing.filter(s=>doses.has(s.name) && !(tab==="Coverage" && needsSetup)) as s}
         <button class="product" onclick={()=>open("Labels",s.name)}>
@@ -190,9 +193,7 @@
           {/each}
         </details>
       {/if}
-    {/if}
-    {#if !editing && tab === "Coverage" && saveHealth}
-      <MacroPlan compact {health} {today} {unit} persist={saveHealth}/>
+      {/if}
     {/if}
     {#if reading}
       <small role="status">Loading daily entries…</small>
@@ -201,23 +202,33 @@
     {:else if editing}
       <NutrientForm name={editing} saved={labels.find(l=>l.name===editing)} {save} {busy}
         doses={doses.get(editing)}
-        cancel={()=>open("Labels")}/>
-    {:else if tab === "Food"}
-      <div>
-        <h3>Food log</h3>
-        <small>Review meals and portions for this date. Use Nutrition to mark planned meals as eaten.</small>
-      </div>
-      {#each foods as item, i}
-        <button class="product" onclick={()=>chooseFood({existing:item,index:i})}>
-          <span><b>{foodTitle(item)}</b><small>{item.planned?"Planned · ":""}{number(item.servings)} × {item.portion}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":""}</small></span>
-          <span>Edit</span>
-        </button>
+        cancel={()=>open("Coverage")}/>
+    {:else if tab === "Coverage by Food"}
+      <small>Each portion is measured against your macro goals or the FDA Daily Value. Only reported nutrients are shown.</small>
+      {#each portions as {item,index}}
+        <section class="portionCard" aria-label={foodTitle(item)}>
+          <button class="product" onclick={()=>chooseFood({existing:item,index})}>
+            <span><b>{foodTitle(item)}</b>
+              <small>{[item.meal,item.planned?"Planned":"Eaten",number(item.servings)+" × "+item.portion,item.origin].filter(Boolean).join(" · ")}</small>
+            </span>
+            <span>Edit</span>
+          </button>
+          {#each contributions(item) as row (row.key)}
+            <div class="foodRow">
+              <span>{row.name}</span>
+              <b>{amount(row.total,row.unit)}</b>
+              {#if row.target}
+                <span class="foodMeter" aria-hidden="true"><i style:width={Math.min(100,100*row.total/row.target)+"%"}></i></span>
+                <span class="share">{percent(row)} {macros?.[row.key]?"of goal":"DV"}</span>
+              {:else}
+                <span class="share">No goal</span>
+              {/if}
+            </div>
+          {/each}
+        </section>
       {:else}
-        {#if !reading && !readError}<p>No food logged for this date.</p>{/if}
+        <p>{takenOnly?"No eaten food for this date.":"No food logged for this date."}</p>
       {/each}
-      {#if foods.length}
-        <button class="green" onclick={()=>open("Coverage")}>See combined coverage</button>
-      {/if}
       {#if yesterday.length}
         <h3>Repeat from yesterday</h3>
         {#each yesterday as item}
@@ -226,73 +237,23 @@
           </button>
         {/each}
       {/if}
-    {:else if tab === "Daily Values"}
-      <div class="referenceIntro">
-        <h3>{chart.rows.filter(row => row.dv != null).length} FDA Daily Values</h3>
-        <small><a href={dailyValues} target="_blank" rel="noreferrer">FDA Daily Values</a> are general label references.
-          Tap any row to see foods ranked by amount per serving. Supplements use confirmed labels. A dash means no amount is listed.</small>
-        {#if macros}
-          <small>Your Macro plan sets protein, carbs and fat goals for {number(macros.calories)} kcal/day.</small>
-        {/if}
-      </div>
-      {#each dailyValueGroups(chart.rows) as group (group.title)}
-        <table aria-label={group.title} class={{withFood:includedFoods.length>0}}>
-          <thead>
-            <tr><th scope="col">{group.title}</th><th scope="col">FDA DV</th><th scope="col">{takenOnly ? "Taken" : "Plan"}</th>{#if includedFoods.length}<th scope="col">Food</th>{/if}</tr>
-          </thead>
-          <tbody>
-            {#each group.items as row (row.key)}
-              <tr>
-                <th scope="row">
-                  <button class="sourceLink" aria-label={row.name+" food sources"} aria-haspopup="dialog" onclick={()=>chooseFood({key:row.key})}>{row.name}</button>
-                  {#if macros?.[row.key]}<small>Goal · {amount(row.target,row.unit)}</small>{/if}
-                </th>
-                <td>{amount(row.dv, row.unit)}</td>
-                <td>{row.parts.length ? amount(row.supplementTotal, row.unit) : "—"}</td>
-                {#if includedFoods.length}<td>{row.meals.length ? amount(row.foodTotal, row.unit) : "—"}</td>{/if}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/each}
-      <small>Vitamin E is measured as alpha-tocopherol. RAE means retinol activity equivalents, NE means niacin equivalents and DFE means dietary folate equivalents.</small>
-    {:else if !plan.length && ((tab === "Coverage" && !includedFoods.length) || (tab === "Labels" && !paused.length))}
-      <div class="empty">
-        <ChartBar/>
-        <h3>Build your plan</h3>
-        <p>Open a supplement in the library and switch on <b>In plan</b>. Then confirm its label here to see how much it contributes.</p>
-        <button class="green" onclick={library ?? close}>Back to library</button>
-      </div>
-    {:else if tab === "Labels" || needsSetup}
-      <div>
-        <h3>{doses.size ? "Daily list and plan" : "In Plan"} · {plan.length}</h3>
-        <p>Confirm each product once. In plan products use the saved daily amount on days without a listed dose.</p>
-      </div>
-      {#each products.filter(s => s.label || primary[s.name]) as {name, displayName, label} (name)}
-        <button class="product" onclick={()=>open("Labels", name)}>
-          <span><b>{displayName ?? name}</b>
-            <small>{label ? [label.product, labelAmount(label) + " per day"].filter(Boolean).join(" · ") : "Label needed"}</small>
-            {#if doses.has(name)}<small>{dailyText(name)}</small>{/if}
-          </span>
-          <span>{label ? "Edit" : "Add label"}</span>
-        </button>
-      {/each}
-      {#if other.length}
-        <div>
-          <h3>Other supplements</h3>
-          <p>Track daily amounts even when an ingredient has no Daily Value.</p>
-        </div>
-        {#each other as s (s.name)}
-          <button class="product" onclick={()=>open("Labels", s.name)}><b>{s.displayName ?? s.name}</b><span>Add label</span></button>
-        {/each}
-      {/if}
-      {#if paused.length}
-        <h3>Out of Plan · Excluded</h3>
-        {#each paused as l}
-          <button class="product" onclick={()=>open("Labels", l.name)}><b>{supplementTitle(l.name)}</b><span>Edit</span></button>
-        {/each}
-      {/if}
     {:else}
+      {#if !plan.length && !includedFoods.length}
+        <div class="empty">
+          <ChartBar/>
+          <h3>Start tracking coverage</h3>
+          <p>Log food or choose supplements in the library to see how they contribute.</p>
+          <button class="green" onclick={library ?? close}>Back to library</button>
+        </div>
+      {:else if needsSetup}
+        <h3>Confirm your supplements</h3>
+        {#each products.filter(s=>relevant(s.name)) as s (s.name)}
+          <button class="product" onclick={()=>open("Labels",s.name)}>
+            <span><b>{s.displayName??s.name}</b><small>{dailyText(s.name)??"In plan"}</small></span>
+            <span>Add label</span>
+          </button>
+        {/each}
+      {:else}
       <div class="titleLine">
         <div>
           <h3>Daily coverage</h3>
@@ -334,10 +295,10 @@
             <button onclick={()=>open("Labels",l.name)}><i style:background={color(i)}></i>{supplementTitle(l.name)}</button>
           {/if}
         {/each}
-        {#if includedFoods.length}<button onclick={()=>open("Food")}><i style:background={foodColor}></i>Logged food</button>{/if}
+        {#if includedFoods.length}<button onclick={()=>open("Coverage by Food")}><i style:background={foodColor}></i>Logged food</button>{/if}
         <span><i class="stripe"></i>Left to target</span>
       </div>
-      <small>Tap a nutrient to see food sources and your breakdown.</small>
+      <small>Bars use your macro goals where set and FDA Daily Values otherwise. Tap a nutrient for its sources.</small>
       <div class="graph" role="group" aria-label="Supplement plan and food by nutrient">
         {#each visible as row (row.key)}
           <div class="line">
@@ -364,7 +325,37 @@
       {#if untracked.length}
         <button class="other" onclick={()=>open("Labels")}>No tracked amounts · {untracked.map(s=>s.displayName ?? s.name).join(", ")}</button>
       {/if}
-      <small><a href={dailyValues} target="_blank" rel="noreferrer">FDA Daily Values</a> are general label references. Macro estimates use your Health Profile when complete. A value above 100% alone doesn’t establish safety or risk.</small>
+      {/if}
+      {#if labelsPage}<button class="green" onclick={labelsPage}>Supplement Labels</button>{/if}
+      <div class="referenceIntro">
+        <h3>{chart.rows.filter(row => row.dv != null).length} FDA Daily Values</h3>
+        <small><a href={dailyValues} target="_blank" rel="noreferrer">FDA Daily Values</a> are general label references.
+          Tap any row to see foods ranked by amount per serving. Supplements use confirmed labels. A dash means no amount is listed.</small>
+        {#if macros}
+          <small>Your Macro plan sets protein, carbs and fat goals for {number(macros.calories)} kcal/day.</small>
+        {/if}
+      </div>
+      {#each dailyValueGroups(chart.rows) as group (group.title)}
+        <table aria-label={group.title} class={{withFood:includedFoods.length>0}}>
+          <thead>
+            <tr><th scope="col">{group.title}</th><th scope="col">FDA DV</th><th scope="col">{takenOnly ? "Taken" : "Plan"}</th>{#if includedFoods.length}<th scope="col">Food</th>{/if}</tr>
+          </thead>
+          <tbody>
+            {#each group.items as row (row.key)}
+              <tr>
+                <th scope="row">
+                  <button class="sourceLink" aria-label={row.name+" food sources"} aria-haspopup="dialog" onclick={()=>chooseFood({key:row.key})}>{row.name}</button>
+                  {#if macros?.[row.key]}<small>Goal · {amount(row.target,row.unit)}</small>{/if}
+                </th>
+                <td>{amount(row.dv, row.unit)}</td>
+                <td>{row.parts.length ? amount(row.supplementTotal, row.unit) : "—"}</td>
+                {#if includedFoods.length}<td>{row.meals.length ? amount(row.foodTotal, row.unit) : "—"}</td>{/if}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/each}
+      <small>Vitamin E is measured as alpha-tocopherol. RAE means retinol activity equivalents, NE means niacin equivalents and DFE means dietary folate equivalents.</small>
     {/if}
   </div>
 </Modal>
@@ -397,6 +388,18 @@
   @media(max-width:375px){.coverage .seg button {padding-inline:1px;min-width:0}.coverage .seg button:nth-child(2){flex:1.4}}
   .seg button {flex:1; padding-inline:4px}
   .coverage .seg button:nth-child(2){flex:1.5}
+  .referenceIntro{margin-top:6px;padding-top:16px;border-top:1px solid var(--edge)}
+  .portionCard{background:var(--bg);border:1px solid var(--edge);border-radius:14px;padding:0 15px 12px;min-width:0}
+  .portionCard .product{border:0;width:100%;padding-inline:0;border-bottom:1px solid var(--edge);border-radius:0;margin-bottom:5px}
+  .foodRow{display:grid;grid-template-columns:minmax(0,1.2fr) auto minmax(56px,1fr) 95px;gap:10px;align-items:center;padding:6px 0;font-size:.88rem;overflow-wrap:anywhere}
+  .foodMeter{background:var(--edge);border-radius:8px;height:6px;overflow:hidden}
+  .foodMeter i{display:block;height:100%;background:#50cbbb}
+  .share{grid-column:-2;text-align:right;color:var(--sub)}
+  @media(max-width:540px){
+    .foodRow{grid-template-columns:minmax(0,1fr) auto auto;gap:6px 8px}
+    .foodMeter{grid-column:1/-1;grid-row:2;height:4px}
+    .share{grid-row:1;font-size:.8rem}
+  }
   .referenceIntro small + small {margin-top:7px}
   table {border-collapse:collapse; width:100%; table-layout:fixed; font-size:.9rem}
   th,td {padding:11px 9px; text-align:right; overflow-wrap:anywhere}

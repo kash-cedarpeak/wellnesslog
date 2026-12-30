@@ -428,3 +428,7 @@ button.bar:hover{background:var(--hover)}
 @media(min-width:871px) and (max-width:1030px){.rail .primaryNav svg{display:none}}
 @media(max-width:640px){.rail .primaryNav svg{display:none}.rail .primaryNav button{font-size:clamp(.72rem,3.3vw,.92rem);padding-inline:3px}}
 @media(max-width:350px){.rail .primaryNav button{font-size:.69rem;padding-inline:2px}}
+
+.supplementViews{display:flex;width:min(100%,420px);margin:0 auto 18px}
+.supplementViews button{flex:1;min-width:0}
+.supplementPage{max-width:850px;width:100%;margin-inline:auto;min-width:0}

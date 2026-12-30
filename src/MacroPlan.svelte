@@ -4,7 +4,7 @@
   import { planDetails, macroRanges, measurements, withMeasurements, energySource, macroSource, levels, validMeasurement } from "./macros.js";
   import { checkHealth } from "./health.js";
 
-  let { health, today, unit = "lb", persist, openCoverage, compact = false } = $props();
+  let { health, today, unit = "lb", persist } = $props();
   let plan = $derived(planDetails(health, today));
   let adjusting = $state(false);
   let metric = $state(false);
@@ -92,7 +92,7 @@
   </div>
 {/snippet}
 
-<section class={["macro", compact ? "compact" : "panel"]} aria-label="Macro plan">
+<section class="macro panel" aria-label="Macro plan">
   <div class="headline">
     <h3>Macro plan</h3>
     {#if plan}
@@ -102,11 +102,7 @@
     {/if}
   </div>
   {#if plan}
-    {#if compact}
-      <small>{plan.amounts.calories.toLocaleString("en-US")} kcal/day · {plan.reduction ? plan.reduction + " kcal below maintenance" : "Estimated maintenance"} · Health Profile</small>
-    {:else}
-      {@render breakdown(plan)}
-    {/if}
+    {@render breakdown(plan)}
     {#if health.macroSettings?.reduction > plan.reduction}
       <small>The calorie reduction is limited for your current estimate. Edit the plan to update it.</small>
     {/if}
@@ -119,10 +115,7 @@
     {/if}
   {:else}
     {#if health?.heightCm || health?.weightKg}<b>{summary(health, unit)}</b>{/if}
-    <small>Estimate maintenance calories, protein, carbs and fat from your Health Profile. For adults 19 and older.</small>
-  {/if}
-  {#if !compact && openCoverage}
-    <button class="green" onclick={openCoverage}>Nutrient coverage</button>
+    <small>Estimate daily calories, protein, carbs and fat from your measurements and activity level. For adults 19 and older.</small>
   {/if}
 </section>
 
@@ -130,7 +123,7 @@
   <Modal title="Macro plan" close={()=>{if (!busy) editing=false}}>
     <form class="macroForm" onsubmit={submit}>
       <div class="headline">
-        <h3>Health Profile</h3>
+        <h3>Measurements</h3>
         <div class="seg" role="group" aria-label="Measurement units">
           <button type="button" aria-pressed={!metric} onclick={()=>switchUnits(false)}>US</button>
           <button type="button" aria-pressed={metric} onclick={()=>switchUnits(true)}>Metric</button>
@@ -163,7 +156,7 @@
       {/if}
       <small>Uses <a href={energySource} target="_blank" rel="noreferrer">adult energy equations and activity categories</a> with age estimated from birth year. The default <a href={macroSource} target="_blank" rel="noreferrer">macro split</a> is a balanced example. Pregnancy, breastfeeding and medical diets need separate guidance.</small>
       {#if error}<p role="alert">{error}</p>{/if}
-      <button class="green" disabled={busy || !!problem}>Save to Health Profile</button>
+      <button class="green" disabled={busy || !!problem}>Save measurements</button>
     </form>
   </Modal>
 {/if}

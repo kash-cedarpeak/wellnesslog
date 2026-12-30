@@ -1,6 +1,6 @@
 # Optional meal photos
 
-**Nutrition → Add food → Scan meal** estimates what is on a plate. You can add a detail the camera might miss, such as “chicken biryani with raita.” Picking a picture prepares a local preview. Only **Send to OpenAI** sends it for analysis.
+**Nutrition → Add food → Meal Photo** estimates what is on a plate. You can add a detail the camera might miss, such as “chicken biryani with raita.” Picking a picture prepares a local preview. Only **Send to OpenAI** sends it for analysis.
 
 ## Review before logging
 

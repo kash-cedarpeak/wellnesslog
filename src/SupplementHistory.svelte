@@ -1,11 +1,9 @@
 <script>
-  import Modal from "./Modal.svelte";
   import { list } from "./api.js";
   import { matchesSupplement } from "./guide.js";
   import { intakeHistory, regimenChanges, matchesHistory } from "./regimen.js";
 
-  export let close,
-    today,
+  export let today,
     entry = null;
   let query = "",
     changes = false,
@@ -43,7 +41,7 @@
   });
 </script>
 
-<Modal title="Supplement history" {close}>
+
   {#if entry}
     <strong>{entry.displayName ?? entry.name}</strong>
   {:else}
@@ -147,7 +145,7 @@
     <p role="alert">{error.message}</p>
     <button class="outline" on:click={() => (request = load())}>Retry</button>
   {/await}
-</Modal>
+
 
 <style>
   .historyTabs,
