@@ -1,0 +1,271 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"golang.org/x/net/html"
+)
+
+// Only the reviewed food matches can become journal entries. Never return
+// remote markup, images, instructions, request URLs or response headers.
+type recipeDraft struct {
+	Type        string   `json:"@type"`
+	Name        string   `json:"name,omitempty"`
+	Yield       string   `json:"recipeYield,omitempty"`
+	Ingredients []string `json:"recipeIngredient"`
+}
+
+const recipePageLimit = 4 << 20
+
+var recipeSlots = make(chan struct{}, 4)
+var invalidRecipeURL = errors.New("expected a public HTTPS recipe URL")
+
+func validRecipeURL(u *url.URL) bool {
+	if u == nil || u.Scheme != "https" || u.User != nil || u.Opaque != "" || len(u.String()) > 3072 || (u.Port() != "" && u.Port() != "443") {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if len(host) > 253 || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".localhost") || net.ParseIP(host) != nil {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// IsGlobalUnicast includes private and several special-purpose ranges.
+var nonPublicNetworks = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"), netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
+}
+
+func publicRecipeIP(addr netip.Addr) bool {
+	ip := addr.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Zone() != "" || (ip.Is6() && !netip.MustParsePrefix("2000::/3").Contains(ip)) {
+		return false
+	}
+	for _, block := range nonPublicNetworks {
+		if block.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+// Check the actual addresses at dial time on every hop. Dial a checked
+// address directly, keeping the hostname for TLS verification.
+func dialRecipe(ctx context.Context, network, address string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || port != "443" {
+		return nil, invalidRecipeURL
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host+".")
+	if err != nil || len(ips) == 0 {
+		return nil, invalidRecipeURL
+	}
+	for _, ip := range ips {
+		if !publicRecipeIP(ip) {
+			return nil, invalidRecipeURL
+		}
+	}
+	d := net.Dialer{Timeout: 2 * time.Second}
+	for _, ip := range ips {
+		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+	}
+	return nil, errors.New("unable to connect")
+}
+
+func recipeRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) > 3 || !validRecipeURL(req.URL) {
+		return invalidRecipeURL
+	}
+	req.Header.Del("Referer")
+	return nil
+}
+
+var recipeHTTP = &http.Client{
+	Timeout: 10 * time.Second, CheckRedirect: recipeRedirect,
+	Transport: &http.Transport{DialContext: dialRecipe, DisableKeepAlives: true, MaxResponseHeaderBytes: 64 << 10, TLSHandshakeTimeout: 4 * time.Second},
+}
+
+func importRecipe(w http.ResponseWriter, r *http.Request, client *http.Client) {
+	w.Header().Set("Cache-Control", "no-store")
+	var in struct {
+		URL string `json:"url"`
+	}
+	if !strictJSON(http.MaxBytesReader(w, r.Body, 4096), &in) {
+		w.WriteHeader(400)
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, strings.TrimSpace(in.URL), nil)
+	if err != nil || !validRecipeURL(req.URL) {
+		w.WriteHeader(400)
+		return
+	}
+	select {
+	case recipeSlots <- struct{}{}:
+		defer func() { <-recipeSlots }()
+	default:
+		w.WriteHeader(429)
+		return
+	}
+	req.Header.Set("User-Agent", "WellnessLog/1.0 (user-requested recipe import)")
+	req.Header.Set("Accept", "text/html, application/ld+json, application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		w.WriteHeader(502)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		w.WriteHeader(502)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, recipePageLimit+1))
+	if err != nil || len(body) > recipePageLimit {
+		w.WriteHeader(422)
+		return
+	}
+	draft := recipeDocument(body)
+	if draft == nil {
+		w.WriteHeader(422)
+		return
+	}
+	reply(w, draft)
+}
+
+func recipeDocument(body []byte) *recipeDraft {
+	body = bytes.TrimSpace(body)
+	if len(body) == 0 {
+		return nil
+	}
+	if body[0] == '[' || body[0] == '{' {
+		return recipeJSON(body)
+	}
+	z := html.NewTokenizer(bytes.NewReader(body))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return nil
+		case html.StartTagToken:
+			name, more := z.TagName()
+			if string(name) != "script" {
+				continue
+			}
+			for more {
+				key, value, next := z.TagAttr()
+				more = next
+				kind, _, _ := strings.Cut(string(value), ";")
+				if string(key) == "type" && strings.EqualFold(strings.TrimSpace(kind), "application/ld+json") {
+					if z.Next() == html.TextToken {
+						if r := recipeJSON(z.Text()); r != nil {
+							return r
+						}
+					}
+					break
+				}
+			}
+		}
+	}
+}
+
+func recipeJSON(b []byte) *recipeDraft {
+	var value any
+	if json.Unmarshal(b, &value) != nil {
+		return nil
+	}
+	return recipeNode(value, 0)
+}
+func recipeNode(v any, depth int) *recipeDraft {
+	if depth > 8 {
+		return nil
+	}
+	switch node := v.(type) {
+	case []any:
+		for _, x := range node {
+			if r := recipeNode(x, depth+1); r != nil {
+				return r
+			}
+		}
+	case map[string]any:
+		if isRecipeType(node["@type"]) {
+			lines, _ := node["recipeIngredient"].([]any)
+			if len(lines) < 1 || len(lines) > 50 {
+				return nil
+			}
+			r := &recipeDraft{Type: "Recipe"}
+			for _, x := range lines {
+				s, _ := x.(string)
+				s = strings.TrimSpace(s)
+				if s == "" || utf8.RuneCountInString(s) > 500 || strings.ContainsRune(s, 0) {
+					return nil
+				}
+				r.Ingredients = append(r.Ingredients, s)
+			}
+			if name, ok := node["name"].(string); ok && utf8.RuneCountInString(name) <= 120 && !strings.ContainsRune(name, 0) {
+				r.Name = strings.TrimSpace(name)
+			}
+			y := node["recipeYield"]
+			if list, ok := y.([]any); ok && len(list) > 0 {
+				y = list[0]
+			}
+			switch y.(type) {
+			case float64, string:
+				if s := strings.TrimSpace(fmt.Sprint(y)); len(s) <= 80 {
+					r.Yield = s
+				}
+			}
+			return r
+		}
+		for _, key := range []string{"@graph", "mainEntity"} {
+			if r := recipeNode(node[key], depth+1); r != nil {
+				return r
+			}
+		}
+	}
+	return nil
+}
+
+func isRecipeType(v any) bool {
+	values, ok := v.([]any)
+	if !ok {
+		values = []any{v}
+	}
+	for _, x := range values {
+		switch x {
+		case "Recipe", "https://schema.org/Recipe", "http://schema.org/Recipe":
+			return true
+		}
+	}
+	return false
+}

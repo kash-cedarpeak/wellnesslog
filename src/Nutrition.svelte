@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { shift, fmt } from "./data.js";
   import { foodTitle, mealNames, validFoodLog, validSavedFoods, validRecipes, coverage, dailyDoses } from "./nutrition.js";
+  import MacroPlan from "./MacroPlan.svelte";
   import RecipeEditor from "./RecipeEditor.svelte";
   import {asServing, reusable} from "./recipes.js";
   import {filterSavedFoods,sameFood} from "./foodCatalog.js";
@@ -21,7 +22,7 @@
   import Apple from "@lucide/svelte/icons/apple";
   import Calendar from "@lucide/svelte/icons/calendar-days";
 
-  let {profile,entries,today,foodJournal,saveProfileField,library,healthPage}=$props();
+  let {profile,entries,today,foodJournal,saveProfileField,library,labelsPage}=$props();
   let date=$state(""), reading=$state(true),busy=$state(false),error=$state(""),readError=$state("");
   let row=$state.raw(), doses=$state.raw(new Map()), yesterday=$state.raw([]);
   let draft=$state.raw(), showCoverage=$state(false), planned=$state(true), tab=$state("diary");
@@ -174,7 +175,7 @@
           <button disabled={busy} aria-label={"Edit "+recipe.name} onclick={()=>{error="";editor=i}}>Edit</button>
           <button disabled={!food||busy} aria-label={"Add "+recipe.name} onclick={()=>open({existing:food})}><Plus size={18}/></button>
         </div>
-      {:else}<p class="empty">Create a recipe or import an ingredient list. Log any portion next time.</p>{/each}
+      {:else}<p class="empty">Add ingredients or import a recipe. Save it once and log any portion.</p>{/each}
     </section>
   {:else if tab==="foods"}
     <section class="box">
@@ -201,6 +202,7 @@
     </section>
   {:else}
     <div class="columns">
+      <div class="overview">
       <section class="box summary">
         <div class="summaryHeader">
         <h2>Daily nutrition</h2>
@@ -223,9 +225,10 @@
           {/each}
         </div>
         <small>{planned?"Eaten and planned food plus supplements.":"Eaten food and checked supplements."}</small>
-        {#if !goals}<button class="outline" onclick={healthPage}>Set up Macro plan</button>{/if}
         <button class="green" disabled={busy} onclick={()=>showCoverage=true}><Chart size={17}/>Nutrient coverage <ChevronRight size={16}/></button>
       </section>
+      <MacroPlan health={profile.health} {today} unit={profile.unit} persist={v=>saveProfileField("health",v)}/>
+      </div>
       <div class="meals">
         {#each groups as {meal,Icon,items},i}
           <section class="box meal" aria-label={meal}>
@@ -268,7 +271,7 @@
 {/if}
 {#if showCoverage}
   <NutrientCoverage {foodJournal} {entries} value={profile.nutrition} {today} initialDate={date} initialTaken={!planned} saved={catalog}
-    health={profile.health} unit={profile.unit} saveHealth={v=>saveProfileField("health",v)} {library}
+    health={profile.health} {library} {labelsPage}
     persist={v=>saveProfileField("nutrition",v)} close={()=>{showCoverage=false;load(date)}}/>
 {/if}
 <style>
@@ -300,7 +303,8 @@
   .foodSearch{position:relative;display:flex;align-items:center;margin:14px 0;color:var(--sub)}
   .foodSearch :global(svg){position:absolute;left:12px;pointer-events:none}
   .foodSearch input{width:100%;min-width:0;padding-left:38px;font-size:1rem}
-  .summary{grid-column:2;grid-row:1;padding:22px}
+  .overview{display:grid;min-width:0;grid-column:2;grid-row:1;gap:14px;width:100%}
+  .summary{padding:22px}
   .meals{grid-column:1;grid-row:1;gap:12px}
   .meal{padding-block:12px}
   .title{gap:10px}

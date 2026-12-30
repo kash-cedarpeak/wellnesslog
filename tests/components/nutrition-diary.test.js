@@ -21,7 +21,7 @@ async function open(profile={}){
       return version+1;
     })
   };
-  const view=render(Nutrition,{today,profile,entries:[],foodJournal,saveProfileField,library:vi.fn(),healthPage:vi.fn()});
+  const view=render(Nutrition,{today,profile,entries:[],foodJournal,saveProfileField,library:vi.fn(),labelsPage:vi.fn()});
   await screen.findByRole("button",{name:"Add to Lunch"});
   return {view,rows,saveProfileField,write:foodJournal.write,user:userEvent.setup()};
 }
@@ -153,4 +153,73 @@ test("ingredient review and serving changes create a reusable recipe with indepe
   expect(saveProfileField.mock.lastCall[1][0].items[0].servings).toBe(2);
   expect(recipes[0].items[0].servings).toBe(3);
   expect(rows[today].body.items[0].nutrients.calories).toBe(393);
+});
+
+test("Nutrition owns macro setup and measurement edits, preserving saved health data",async()=>{
+  const {user,view,saveProfileField}=await open();
+  await user.click(btn("Set up macro plan"));
+  await user.type(screen.getByLabelText("Height (ft)"),"5");
+  await user.type(screen.getByLabelText("Inches"),"6");
+  await user.type(screen.getByLabelText("Weight (lb)"),"150");
+  await user.click(btn("Metric"));
+  expect(screen.getByLabelText("Height (cm)").value).toBe("167.64");
+  await user.type(screen.getByLabelText("Year of birth"),"1986");
+  await user.selectOptions(screen.getByLabelText("Sex for estimate"),"Female");
+  await user.selectOptions(screen.getByLabelText("Usual activity"),"Low active");
+  expect(screen.getByText("111 g")).toBeTruthy();
+  await user.click(btn("Save measurements"));
+  expect(saveProfileField.mock.lastCall[1].weightKg).toBe("68.038855");
+  expect(saveProfileField.mock.lastCall[0]).toBe("health");
+  const health={...saveProfileField.mock.lastCall[1],goals:"Keep this note"};
+  await view.rerender({profile:{health}});
+  expect(screen.getAllByText(/111 g/).length).toBeGreaterThan(0);
+  await user.click(btn("Edit measurements"));
+  const weight=screen.getByLabelText("Weight (lb)");
+  await user.clear(weight);
+  await user.type(weight,"160");
+  await user.click(btn("Save measurements"));
+  expect(saveProfileField.mock.lastCall[1]).toEqual({...health,weightKg:"72.574779"});
+  expect(health.weightKg).toBe("68.038855");
+});
+
+test("a recipe URL creates a reviewable draft without saving the link or logging food",async()=>{
+  const {user,saveProfileField,write}=await open();
+  const url="https://recipes.example/migas";
+  const fetch=vi.fn(async()=>new Response(JSON.stringify({"@type":"Recipe",name:"Brunch",recipeYield:"2 servings",recipeIngredient:["3 cups Migas"]})));
+  vi.stubGlobal("fetch",fetch);
+  await user.click(btn("My Recipes"));
+  await user.click(btn("New recipe"));
+  await user.click(btn("Import from URL"));
+  await user.type(screen.getByLabelText("Recipe URL"),url);
+  await user.click(btn("Import recipe"));
+  expect(fetch.mock.calls[0][0]).toEqual("/api/nutrition/recipe");
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({url});
+  expect(screen.getByLabelText("Recipe name").value).toBe("Brunch");
+  expect(screen.getByLabelText("Servings made").value).toBe("2");
+  expect(btn("Save recipe").disabled).toBe(true);
+  expect(saveProfileField).not.toHaveBeenCalled();
+  await user.click(btn(/^3 cups Migas/));
+  await user.click(btn(/^Migas/));
+  await user.click(btn("Use ingredient"));
+  await user.click(btn("Save recipe"));
+  expect(saveProfileField.mock.lastCall[1][0].items[0].servings).toBe(3);
+  expect(JSON.stringify(saveProfileField.mock.lastCall)).not.toContain(url);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test("unsupported recipe pages can fall back to pasted ingredients without losing edits",async()=>{
+  const {user}=await open();
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(null,{status:422})));
+  await user.click(btn("My Recipes"));
+  await user.click(btn("New recipe"));
+  await user.type(screen.getByLabelText("Recipe name"),"Breakfast");
+  await user.click(btn("Import from URL"));
+  await user.type(screen.getByLabelText("Recipe URL"),"https://recipe.example/");
+  await user.click(btn("Import recipe"));
+  expect(screen.getByRole("alert").textContent).toMatch(/ingredient list/);
+  await user.click(btn("Import list"));
+  await user.type(screen.getByLabelText("Ingredient list"),"2 eggs");
+  await user.click(btn("Review ingredients"));
+  expect(screen.getByLabelText("Recipe name").value).toBe("Breakfast");
+  expect(btn(/^2 eggs/)).toBeTruthy();
 });

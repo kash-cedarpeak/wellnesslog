@@ -1,5 +1,6 @@
 <script>
-  import {untrack} from "svelte";
+  import {onDestroy,untrack} from "svelte";
+  import {request} from "./api.js";
   import X from "@lucide/svelte/icons/x";
   import Modal from "./Modal.svelte";
   import {loadSurvey, searchFoods, withPortion, portionLabel} from "./foodCatalog.js";
@@ -13,6 +14,8 @@
   let active=$state(-1), query=$state(""), food=$state.raw(), index=$state(0), servings=$state(1);
   let survey=$state.raw([]), failed=$state(false), count=$state(12);
   let importing=$state(false), raw=$state(""), message=$state(""), reading=$state(false), removing=$state(false);
+  let url=$state(""), controller;
+  onDestroy(()=>controller?.abort());
   const matches=$derived(active<0?[]:searchFoods(query,survey,undefined,saved));
   const selected=$derived(food && withPortion(food,index));
   const candidate=$derived(food && ingredient(food,index,servings));
@@ -37,13 +40,37 @@
     rows[active]={item:candidate,query:candidate.name};
     active=-1;
   }
-  function readList() {
+  function back(){
+    controller?.abort();
+    controller=undefined;
+    reading=false;importing=false;message="";
+  }
+  async function readURL(){
+    if(!url.trim()||reading)return;
+    const current=new AbortController();
+    controller=current;reading=true;message="";
     try{
-      const data=parseImport(raw);
+      const result=await request("nutrition/recipe",{url:url.trim()},current.signal);
+      if(current.signal.aborted)return;
+      append(JSON.stringify(result));
+    }catch(e){
+      if(current.signal.aborted)return;
+      message=({
+        400:"Enter a public recipe link starting with https://.",
+        422:"No usable ingredient list found. Try Import list instead.",
+        502:"Couldn’t open that page. Check the link or use Import list."
+      })[e.status]??(e.status?e.message:"Can’t reach the importer. Try again or use Import list.");
+    }finally{
+      if(controller===current){controller=undefined;reading=false}
+    }
+  }
+  function append(text) {
+    try{
+      const data=parseImport(text);
       if(rows.length+data.rows.length>50)throw Error("A recipe holds up to 50 ingredients.");
       if(!rows.length){if(!name.trim())name=data.name;if(data.makes)makes=data.makes}
       rows.push(...data.rows);
-      raw="";importing=false;message="";
+      raw="";url="";importing=false;message="";
     }catch(e){message=e.message}
   }
   async function readFile(event) {
@@ -58,15 +85,26 @@
   }
 </script>
 
-<Modal title={active>=0?"Choose ingredient":importing?"Import ingredients":existing?"Edit recipe":"New recipe"} close={()=>{if(!busy)close()}}>
-  {#if importing}
+<Modal title={active>=0?"Choose ingredient":importing==="url"?"Import from URL":importing?"Import ingredients":existing?"Edit recipe":"New recipe"} close={()=>{if(!busy)close()}}>
+  {#if importing==="url"}
+    <label>Recipe URL<input type="url" inputmode="url" placeholder="https://…" autocomplete="off" bind:value={url} disabled={reading}/></label>
+    <small>Use a public recipe page. We’ll look for the recipe name, servings and ingredients. Review the portions and match each ingredient before saving.</small>
+    {#if message}
+      <small role="alert">{message}</small>
+      <button onclick={()=>{importing="list";message=""}}>Import list</button>
+    {/if}
+    <div class="saveFoot">
+      <button onclick={back}>Back</button>
+      <button class="bright" disabled={reading||!url.trim()} onclick={readURL}>{reading?"Importing…":"Import recipe"}</button>
+    </div>
+  {:else if importing}
     <small>Paste one ingredient per line or choose a text or Recipe JSON file. Match each ingredient and check the yield before saving.</small>
     <input type="file" aria-label="Recipe file" accept=".txt,.json,.jsonld,text/plain,application/json,application/ld+json" onchange={readFile} disabled={reading}/>
     <label>Ingredient list<textarea rows="7" maxlength="64000" bind:value={raw} placeholder={"200 g chicken\n1 cup rice"} disabled={reading}></textarea></label>
     {#if message}<small role="alert">{message}</small>{/if}
     <div class="saveFoot">
       <button onclick={()=>importing=false}>Back</button>
-      <button class="bright" disabled={reading||!raw.trim()} onclick={readList}>Review ingredients</button>
+      <button class="bright" disabled={reading||!raw.trim()} onclick={()=>append(raw)}>Review ingredients</button>
     </div>
   {:else if active>=0}
     {#if rows[active]?.line}<strong>{rows[active].line}</strong>{/if}
@@ -111,7 +149,10 @@
       {:else}<p>Add ingredients for the entire batch. We’ll divide the totals by the servings made.</p>{/each}
       <div class="actions">
         <button disabled={busy||rows.length>=50} class="green" onclick={()=>find(rows.length)}>+ Add ingredient</button>
-        <button disabled={busy||rows.length>=50} onclick={()=>{importing=true;message=""}}>Import list</button>
+        {#if import.meta.env.MODE!=="demo"}
+          <button disabled={busy||rows.length>=50} onclick={()=>{importing="url";message=""}}>Import from URL</button>
+        {/if}
+        <button disabled={busy||rows.length>=50} onclick={()=>{importing="list";message=""}}>Import list</button>
       </div>
     </div>
     {#if preview}

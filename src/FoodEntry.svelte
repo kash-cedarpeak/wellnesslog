@@ -77,7 +77,7 @@
 
 <Modal title={editing ? "Edit food" : scan || (fromLabel ? "Review label" : selected || manual ? "Log food" : source ? source.name + " sources" : "Add food")}
   close={()=>{if(!busy)close()}}>
-  {#if scan==="Scan meal"}
+  {#if scan==="Meal Photo"}
     <ScanMeal {saveRecipe} {date} {today} {back} {close} {saved} {active} {save} {busy} {writable} {error} meal={mealName}/>
   {:else if scan}
     <FoodScan barcode={scan==="Scan barcode"} {review} {saved} {back}/>
@@ -108,7 +108,7 @@
     </div>
     <div class={["methods",{photos:canScanMeals()}]}>
       {#if canScanMeals()}
-        <button onclick={()=>scan="Scan meal"}><Camera/>Scan meal</button>
+        <button onclick={()=>scan="Meal Photo"}><Camera/>Meal Photo</button>
       {/if}
       <button onclick={()=>scan="Scan barcode"}><ScanBarcode/>Scan barcode</button>
       <button onclick={()=>scan="Scan label"}><ScanText/>Scan label</button>
