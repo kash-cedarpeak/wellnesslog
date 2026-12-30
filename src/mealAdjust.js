@@ -172,7 +172,7 @@ export function uncertainty(rows,share,catalog){
   let photo=false,cups=false,oil=false;
   for(const row of rows){
     if(!atFull(row))return null;
-    const spread=row.measure==="cups" ? .10 : row.measure==="fixed" ? 0 : .20;
+    const spread=row.measure==="cups" ? .10 : row.measure==="fixed" || row.measure==="recipe" ? 0 : .20;
     photo||=spread===.20;
     cups||=spread===.10;
     const cases=[row];

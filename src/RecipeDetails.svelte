@@ -1,6 +1,7 @@
 <script>
   import {untrack} from "svelte";
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import RecipeSource from "./RecipeSource.svelte";
   import Modal from "./Modal.svelte";
   import {foodTitle} from "./nutrition.js";
   import {recipeLink} from "./recipeDetails.js";
@@ -8,6 +9,7 @@
   let {recipe,items,food,edit,log,close}=$props();
   let showSteps=$state(untrack(()=>!!recipe.steps?.length));
   const link=$derived(recipeLink(recipe.sourceUrl));
+  let sourceUrl=$state(untrack(()=>link)),fetchingSteps=$state(false);
   const facts=$derived(food?.nutrients);
   const format=n=>n.toLocaleString("en-US",{maximumFractionDigits:2});
 </script>
@@ -20,7 +22,7 @@
       {#if link}
         <a href={link} target="_blank" rel="noopener noreferrer">Original recipe · {new URL(link).hostname.replace(/^www\./,"")} <ExternalLink size={14}/></a>
       {:else}
-        <button class="green" onclick={edit}>Add source</button>
+        <button class="green" onclick={()=>edit()}>Add source</button>
       {/if}
     </div>
   </div>
@@ -47,9 +49,13 @@
         {/each}
       </ol>
     {:else}
-      <div class="empty">
-        <p>Add your own instructions or import the steps from a recipe link.</p>
-        <button class="green" onclick={edit}>Add steps</button>
+      <div class="directions">
+        {#if import.meta.env.MODE!=="demo"}
+          {#if !link}<p>No source link was saved. Paste the original recipe link to get the steps.</p>{/if}
+          <RecipeSource bind:sourceUrl bind:fetchingSteps imported={(steps,url)=>edit({steps,sourceUrl:url})}/>
+          <small>Review before saving. Your ingredients, servings and nutrition stay the same.</small>
+        {/if}
+        <button class="green" disabled={fetchingSteps} onclick={()=>edit({steps:[""]})}>Write my own steps</button>
       </div>
     {/if}
   {:else}
@@ -60,7 +66,7 @@
     </ul>
   {/if}
   <div class="saveFoot">
-    <button onclick={edit}>Edit recipe</button>
+    <button onclick={()=>edit()}>Edit recipe</button>
     <button class="bright" disabled={!food} onclick={log}>Log serving</button>
   </div>
 </Modal>
@@ -87,5 +93,8 @@
   .number{border-radius:50%;font-weight:600;font-size:.84rem;display:grid;place-items:center;flex:0 0 28px;height:28px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
   ul li{padding:10px 0}
   p{white-space:pre-wrap;line-height:1.55;color:#d7dce0}
+  .directions{display:grid;gap:12px;font-size:.92rem}
+  .directions small{color:var(--sub)}
+  .directions button{justify-self:start}
   .saveFoot{flex-wrap:wrap}
 </style>

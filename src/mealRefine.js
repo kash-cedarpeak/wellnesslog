@@ -1,5 +1,5 @@
-import {matchFood, sauceSuggestion} from "./mealMatches.js";
-import {cupGrams, serving, totals, unit} from "./plate.js";
+import {matchFood, baseSuggestion} from "./mealMatches.js";
+import {cupGrams, recipeServing, serving, totals, unit} from "./plate.js";
 import {searchFoods} from "./foodCatalog.js";
 
 const round=n=>Math.round(n*100)/100;
@@ -8,7 +8,7 @@ const round=n=>Math.round(n*100)/100;
 export function partOptions(query,catalog){
   const key=query.trim().toLowerCase();
   if(!key)return [];
-  const first=matchFood(query,catalog)??(sauceSuggestion(query)?catalog.find(f=>f.fdcId===2710178):null);
+  const first=matchFood(query,catalog)??baseSuggestion(query,catalog);
   const hits=searchFoods(query,catalog).filter(r=>r.food.per100&&r.food!==first).slice(0,8).map(r=>r.food);
   return first?[first,...hits]:hits;
 }
@@ -85,9 +85,14 @@ export function portionChange(raw,row){
     consumed:/^i (ate|had)\b/i.test(raw.trim())};
 }
 
+export function portionUnit(food,amount){
+  if(recipeServing(food))return amount===1?"serving":"servings";
+  return unit(food)==="servings"?food.portion:unit(food);
+}
+
 export function correctionFor(row,change){
   const food=row.food;
-  const portion=food&&row.amount>0 ? row.amount+" "+(unit(food)==="servings"?food.portion:unit(food)):
+  const portion=food&&row.amount>0 ? row.amount+" "+portionUnit(food,row.amount):
     row.guess.grams?row.guess.grams+" g":row.guess.cups?row.guess.cups+" cups":"unknown";
   return {dish:food?.name||row.guess.name,portion,change,
     parts:currentParts(row).map(p=>({name:p.food.name,grams:p.grams}))};

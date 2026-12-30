@@ -84,5 +84,6 @@ test("personal recipes scale once and cannot persist raw photos or dates",()=>{
   expect(validRecipes([{...recipe,items:[{...recipe.items[0],meal:"Lunch"}]}])).toBe(false);
   const match=identify({name:"Lunch",grams:120},[],reusable({recipes:[recipe]}));
   expect(match.food.origin).toBe("My Recipes");
-  expect(match.amount).toBeNull();
+  expect(match.amount).toBe(1);
+  expect(match.measure).toBe("recipe");
 });

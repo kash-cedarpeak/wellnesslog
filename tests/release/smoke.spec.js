@@ -837,6 +837,12 @@ test("personal restaurant foods and a saved recipe survive mobile reload",async(
   await fits();
 });
 
+async function sendSample(page){
+  const sample=await page.evaluate(()=>document.createElement("canvas").toDataURL().split(",")[1]);
+  await page.getByLabel("Meal image",{exact:true}).setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from(sample,"base64")});
+  await page.getByRole("button",{name:"Send to OpenAI",exact:true}).click();
+}
+
 test("Meal Photo refines biryani without another image or a duplicate entry",async({page})=>{
   const button=name=>page.getByRole("button",{name,exact:true});
   await page.setViewportSize({width:375,height:812});
@@ -861,9 +867,7 @@ test("Meal Photo refines biryani without another image or a duplicate entry",asy
   await button("Nutrition").click();
   await button("Add to Lunch").click();
   await button("Meal Photo").click();
-  const sample=await page.evaluate(()=>document.createElement("canvas").toDataURL().split(",")[1]);
-  await page.getByLabel("Meal image",{exact:true}).setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from(sample,"base64")});
-  await button("Send to OpenAI").click();
+  await sendSample(page);
   await button("Refine estimate").click();
   await page.getByLabel("What would you change?").fill("About two cups, more rice and less chicken");
   await button("Preview change").click();
@@ -893,4 +897,129 @@ test("Meal Photo refines biryani without another image or a duplicate entry",asy
   await expect(page.getByLabel("Biryani with chicken in g")).toHaveValue("450");
   await button("Cancel").click();
   expect([photos,corrections]).toEqual([1,1]);
+});
+
+test("Meal Photo previews a single saved recipe for a short dish name on mobile",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const dish={"@type":"Recipe",name:"Easy Pakistani Haleem Recipe (Instant Pot)",recipeYield:"5",
+    recipeIngredient:["1 cup lentils","1 cup grains"],nutrition:{servingSize:"1 serving",
+      calories:"385 kcal",proteinContent:"25 g",carbohydrateContent:"29 g",fatContent:"19 g",fiberContent:"8 g"}};
+  let photos=0;
+  await page.route("**/api/me?profile=1",async route=>{
+    const res=await route.fetch();
+    await route.fulfill({response:res,json:{...await res.json(),mealScan:true}});
+  });
+  await page.route("**/api/nutrition/recipe",route=>route.fulfill({json:dish}));
+  await page.route("**/api/nutrition/scan",async route=>{
+    photos++;
+    await route.fulfill({json:{foods:[{name:"haleem",grams:null,cups:null,uncertain:false}]}});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("My Recipes").click();
+  await button("New recipe").click();
+  await button("Import from URL").click();
+  await page.getByLabel("Recipe URL").fill("https://recipes.example/stew");
+  await button("Import recipe").click();
+  await button("Save recipe").click();
+  await expect(button("Add "+dish.name)).toBeVisible();
+  await page.reload();
+  await button("Nutrition").click();
+  await button("Add to Lunch").click();
+  await button("Meal Photo").click();
+  await sendSample(page);
+  const dialog=page.getByRole("dialog",{name:"Meal Photo",exact:true});
+  await expect(dialog.getByText("385 kcal",{exact:true})).toBeVisible();
+  await expect(dialog.getByText("Recipe estimate · 1 serving")).toBeVisible();
+  await expect(page.getByLabel(dish.name+" in servings")).toHaveValue("1");
+  await expect(button("Log meal")).toBeEnabled();
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  await dialog.getByRole("button",{name:"½",exact:true}).click();
+  await expect(dialog.getByText("192.5 kcal",{exact:true})).toBeVisible();
+  await button("Log meal").click();
+  await expect(page.getByRole("checkbox",{name:dish.name+" eaten",exact:true})).toBeChecked();
+  expect(photos).toBe(1);
+});
+
+test("Meal Photo resolves naan and offers USDA portions when grams are missing",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await page.route("**/api/me?profile=1",async route=>{
+    const res=await route.fetch();
+    await route.fulfill({response:res,json:{...await res.json(),mealScan:true}});
+  });
+  let photos=0;
+  await page.route("**/api/nutrition/scan",async route=>{
+    photos++;
+    await route.fulfill({json:{foods:[{name:"naan",grams:null,cups:null,uncertain:true}]}});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("Add to Lunch").click();
+  await button("Meal Photo").click();
+  await sendSample(page);
+  const dialog=page.getByRole("dialog",{name:"Meal Photo",exact:true});
+  await expect(dialog.getByText("Choose a portion",{exact:true})).toBeVisible();
+  await expect(button("Log meal")).toBeDisabled();
+  await expect(dialog.getByRole("button",{name:/1 piece.*44 g/})).toBeVisible();
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  }
+  await dialog.getByRole("button",{name:/1 Naan.*177 g/}).click();
+  await expect(dialog.getByText("550.5 kcal",{exact:true})).toBeVisible();
+  await expect(button("Log meal")).toBeEnabled();
+  await button("Choose portion size").click();
+  await dialog.getByRole("button",{name:/1 piece.*44 g/}).click();
+  await expect(dialog.getByText("136.8 kcal",{exact:true})).toBeVisible();
+  await button("Cancel").click();
+  expect(photos).toBe(1);
+});
+
+test("Cooking steps restores an older recipe on mobile only after review",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const dish={"@type":"Recipe",name:"Family stew",recipeYield:"5",
+    recipeIngredient:Array.from({length:38},(_,i)=>`1 tbsp ingredient ${i+1}`),
+    nutrition:{servingSize:"1 serving",calories:"385 kcal",proteinContent:"25 g"}};
+  const url="https://recipes.example/family-stew";
+  await page.route("**/api/nutrition/recipe",route=>route.fulfill({json:{
+    ...dish,recipeIngredient:["1 tsp salt"],recipeYield:"7",nutrition:{calories:"123 kcal"},
+    recipeInstructions:Array.from({length:12},(_,i)=>`Direction ${i+1}.`)
+  }}));
+  await page.setViewportSize({width:320,height:740});
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("My Recipes").click();
+  await button("New recipe").click();
+  await button("Import list").click();
+  await page.getByLabel("Ingredient list").fill(JSON.stringify(dish));
+  await button("Review ingredients").click();
+  await button("Save recipe").click();
+  const open=()=>page.getByRole("button",{name:/^Family stew/}).click();
+  const dialog=page.getByRole("dialog");
+  for(const action of ["Cancel","Save recipe"]){
+    await open();
+    await button("Cooking steps").click();
+    await expect(page.getByLabel("Source link")).toHaveValue("");
+    await page.getByLabel("Source link").fill(url+"?utm_source=test#method");
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+    await button("Import steps").click();
+    await expect(page.getByLabel("Step 12",{exact:true})).toHaveValue("Direction 12.");
+    await expect(page.getByLabel("Servings made")).toHaveValue("5");
+    await expect(dialog.getByText("385 kcal per serving",{exact:true})).toBeVisible();
+    await button(action).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.reload();
+  await button("Nutrition").click();
+  await button("My Recipes").click();
+  await open();
+  await expect(dialog.getByRole("link",{name:/Original recipe/})).toHaveAttribute("href",url);
+  await expect(dialog.getByRole("listitem")).toHaveCount(12);
+  await button("Ingredients (38)").click();
+  await expect(dialog.getByText("1 tbsp ingredient 38",{exact:true})).toBeVisible();
 });

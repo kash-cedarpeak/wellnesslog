@@ -4,7 +4,11 @@
 
 ## Review before logging
 
-Check the matches and serving sizes. Change a match to a library item or saved food, add missing ingredients, or remove a suggestion. A dish without a usable match or portion blocks saving. For example, if you have a saved recipe for nihari, select it and enter how many servings were on the plate. Oil, sauces and hidden ingredients are especially easy to miss.
+Check the matches and serving sizes. Change a match to a library item or saved food, add missing ingredients, or remove a suggestion. A dish without a usable match or portion blocks saving. Oil, sauces and hidden ingredients are especially easy to miss.
+
+Meal Photo checks My Recipes, My Foods and the full USDA catalog on your device before limiting the suggestions. A single exact personal match takes priority. For unclear matches, check the food name, source and portion before logging. When the scan includes grams, check the weight shown. Cups can only be converted when the matched food has a cup weight. If the amount is missing, choose a labeled portion or enter a weight. For naan, the listed piece is a quarter of a 10-inch bread. A whole 10-inch naan is a separate option. A per-100-gram reference does not count toward the meal until you select a portion. If the app offers a base food for a variation such as garlic naan, check it and add any extras separately.
+
+If a saved food or recipe is the only result, a shorter dish name can match a whole phrase in its title. For example, “haleem” can match “Easy Pakistani Haleem Recipe (Instant Pot)”. When several titles could fit, choose one to see its nutrition. A selected recipe starts at **one serving** for the full plate. Check the recipe name and edit **Servings** if needed. This is a starting portion, not a weight measured from the photo. Recipes without a known serving weight cannot be converted from grams or cups. My Foods starts at one editable saved portion unless the scan and label share a known measure, such as grams or cups. A half plate scales the chosen amount once.
 
 Choose the fraction of the plate you ate. It scales every item, so adjust individual amounts when you ate different portions of each dish. The app calculates nutrients from the selected records. Missing nutrients stay unknown. Photo estimates are approximate. Choose **Log meal** or **Plan meal** to save the reviewed entries in one diary update. Cancelling leaves the diary unchanged.
 
