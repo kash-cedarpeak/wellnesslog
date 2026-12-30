@@ -728,6 +728,48 @@ test("a food portion contributes across nutrients, persists on reload and can be
   await expect(chart.getByText("No food logged for this date.")).toBeVisible();
 });
 
+test("a recipe import persists published servings or resumes as a draft on mobile",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const dish={"@type":"Recipe",name:"Five bowl soup",recipeYield:"5",
+    recipeIngredient:Array.from({length:38},(_,i)=>`1 tbsp ingredient ${i+1}`),
+    nutrition:{servingSize:"1 serving",calories:"385 kcal",proteinContent:"25 g",fatContent:"19 g",carbohydrateContent:"29 g",fiberContent:"8 g"}};
+  await page.route("**/api/nutrition/recipe",route=>route.fulfill({json:dish}));
+  await page.setViewportSize({width:320,height:740});
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("My Recipes").click();
+  await button("New recipe").click();
+  await button("Import from URL").click();
+  await page.getByLabel("Recipe URL").fill("https://recipes.example/soup");
+  await button("Import recipe").click();
+  await expect(page.getByText("385 kcal per serving",{exact:true})).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveCount(38);
+  await expect(button("Save recipe")).toBeInViewport();
+  expect(await page.getByRole("dialog").evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  await button("Save recipe").click();
+  await expect(button("Add "+dish.name)).toBeVisible();
+  await button("New recipe").click();
+  await page.getByLabel("Recipe name").fill("Soup in progress");
+  await button("Import list").click();
+  await page.getByLabel("Ingredient list").fill("1/4 cup dal\n2 tbsp rice");
+  await button("Review ingredients").click();
+  await button("Save draft").click();
+  await expect(button("Continue Soup in progress")).toBeVisible();
+  await page.reload();
+  await button("Nutrition").click();
+  await button("My Recipes").click();
+  await expect(button("Add Soup in progress")).toHaveCount(0);
+  await button("Continue Soup in progress").click();
+  await expect(page.getByText("0 of 2 ingredients matched")).toBeVisible();
+  await button("Cancel").click();
+  await button("Edit "+dish.name).click();
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(dish.recipeIngredient);
+  await button("Cancel").click();
+  await button("Add "+dish.name).click();
+  await button("Log food").click();
+  await expect(page.getByRole("checkbox",{name:dish.name+" eaten",exact:true})).toBeChecked();
+});
+
 test("personal restaurant foods and a saved recipe survive mobile reload",async({page})=>{
   const button=name=>page.getByRole("button",{name,exact:true});
   const fits=async()=>{

@@ -1,9 +1,17 @@
 import {portionLabel,withPortion} from "./foodCatalog.js";
 import {validSavedFoods} from "./nutrition.js";
 
+export const isDraft = recipe => !!recipe.review && !recipe.perServing;
+
 // Store snapshots, never links to other recipes or diary days. Editing a
 // recipe therefore cannot change previously logged nutrient totals.
-export function asServing({name,makes,items}) {
+export function asServing(recipe) {
+  if(isDraft(recipe))return null;
+  const {name,makes,items,perServing}=recipe;
+  if(perServing){
+    const food={name,portion:"1 serving",servings:1,origin:"My Recipes",nutrients:{...perServing}};
+    return validSavedFoods([food])?food:null;
+  }
   const sums=new Map();
   for (const item of items) {
     for (const [key,n] of Object.entries(item.nutrients)) {
@@ -54,10 +62,26 @@ export function suggest(food,row) {
   return {index:0,servings:row.line?undefined:1};
 }
 
+// Accept only explicit single-serving facts. A weight, an unspecified portion
+// or a whole-batch number cannot safely be divided by recipeYield.
+function servingFacts(label) {
+  if(typeof label?.servingSize!=="string" || !/^1(?:\.0+)?\s+serving$/i.test(label.servingSize.trim()))return;
+  const facts={};
+  for(const [field,key] of Object.entries({calories:"calories",proteinContent:"protein",carbohydrateContent:"carbs",fatContent:"fat",fiberContent:"fiber"})){
+    const raw=label[field];
+    if(typeof raw!=="string")continue;
+    const match=raw.trim().match(/^(\d+(?:\.\d+)?)\s*(kcal|g)$/i);
+    if(!match || match[2].toLowerCase()!==(key==="calories"?"kcal":"g"))continue;
+    const n=Number(match[1]);
+    if(n>=0.0001 && n<=1000000)facts[key]=n;
+  }
+  return facts.calories?facts:undefined;
+}
+
 export function parseImport(raw) {
   if(raw.length>64000)throw Error("Choose a smaller list (up to 64 KB).");
   const s=raw.trim();
-  let name="",makes,lines;
+  let name="",makes,lines,perServing;
   if(s.startsWith("{")||s.startsWith("[")){
     let data;
     try{data=JSON.parse(s)}catch{throw Error("Check the JSON format or paste one ingredient per line.")}
@@ -69,9 +93,10 @@ export function parseImport(raw) {
     const yieldText=String([recipe.recipeYield].flat()[0]??"");
     const match=yieldText.match(/^(\d+(?:\.\d+)?)(?:\s+servings?)?$/i);
     if(match && +match[1]>=1 && +match[1]<=1000)makes=+match[1];
+    if(makes)perServing=servingFacts(recipe.nutrition);
   }else lines=s.split(/\r?\n/);
-  if(lines.some(v=>typeof v!=="string"||v.length>500||v.includes("\0")))throw Error("Use plain ingredient lines up to 500 characters.");
+  if(lines.some(v=>typeof v!=="string"||[...v].length>500||v.includes("\0")))throw Error("Use plain ingredient lines up to 500 characters.");
   lines=lines.map(v=>v.trim()).filter(Boolean);
   if(!lines.length||lines.length>50)throw Error("Include 1 to 50 ingredients.");
-  return {name,makes,rows:lines.map(parseLine)};
+  return {name,makes,rows:lines.map(parseLine),perServing};
 }

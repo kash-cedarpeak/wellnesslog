@@ -38,6 +38,25 @@ test("file import reads only ingredient lines from Recipe JSON-LD, never paths o
   for(const s of ["{}", "[]", "a".repeat(501),"rice\n".repeat(51)]) expect(()=>parseImport(s)).toThrow();
 });
 
+test("nutrition needs a known yield, one serving and explicit units",()=>{
+  const read=(facts,yieldText=5)=>parseImport(JSON.stringify({"@type":"Recipe",recipeIngredient:["1 cup rice"],
+    recipeYield:yieldText,nutrition:{servingSize:"1 serving",calories:"385 kcal",...facts}})).perServing;
+  expect(read({proteinContent:"21.5 g",fatContent:"100 mg",fiberContent:"3",image:"unused"})).toEqual({calories:385,protein:21.5});
+  for(const servingSize of [undefined,"100 g","1 bowl","2 servings","1 recipe"])expect(read({servingSize})).toBeUndefined();
+  for(const calories of ["800 kJ","12",null,"-1 kcal","Infinity kcal"])expect(read({calories})).toBeUndefined();
+  expect(read({},"4-6")).toBeUndefined();
+});
+
+test("incomplete drafts stay out of food search, photos and totals",()=>{
+  const draft={name:"Lunch",makes:5,items:[],review:[ingredient(nihari),{line:"1/4 cup dal"}]};
+  expect(validRecipes([draft])).toBe(true);
+  expect(asServing(draft)).toBeNull();
+  expect(reusable({recipes:[draft]})).toEqual([]);
+  for(const changes of [{items:[ingredient(nihari)]},{review:[{line:""}]},{review:[{line:"x".repeat(501)}]},
+    {review:[{line:"1 cup rice",url:"private"}]},{review:[ingredient(nihari)]},{perServing:{calories:1}},{review:Array(51).fill({line:"x"})}])
+    expect(validRecipes([{...draft,...changes}])).toBe(false);
+});
+
 test("personal recipes scale once and cannot persist raw photos or dates",()=>{
   const recipe={name:"Lunch",makes:2,items:[ingredient(nihari,0,1.5)]};
   expect(validRecipes([recipe])).toBe(true);
