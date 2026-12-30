@@ -22,7 +22,8 @@ async function show(enabled=true) {
   const user=userEvent.setup();
   const write=vi.fn(async()=>1);
   const foodJournal={read:async()=>[],supplements:async()=>[],write};
-  render(Nutrition,{today:"2026-05-04",profile:{},entries:[],foodJournal,saveProfileField:vi.fn(),library:vi.fn(),healthPage:vi.fn()});
+  const saveProfileField=vi.fn();
+  render(Nutrition,{today:"2026-05-04",profile:{},entries:[],foodJournal,saveProfileField,library:vi.fn(),healthPage:vi.fn()});
   await user.click(await screen.findByRole("button",{name:"Add to Lunch"}));
   if (enabled) {
     await user.click(button("Scan meal"));
@@ -32,7 +33,7 @@ async function show(enabled=true) {
     await waitFor(()=>expect(button("Send to OpenAI").disabled).toBe(false));
     expect(request).not.toHaveBeenCalled();
   }
-  return {user,write};
+  return {user,write,saveProfileField};
 }
 
 test("manual and package logging remain available with no AI key",async()=>{
@@ -44,7 +45,7 @@ test("manual and package logging remain available with no AI key",async()=>{
 
 test("review resolves unmatched foods, then saves the corrected share in one diary update",async()=>{
   request.mockResolvedValueOnce({foods:guesses});
-  const {user,write}=await show();
+  const {user,write,saveProfileField}=await show();
   await user.type(screen.getByLabelText("Food description (optional)"),"spicy");
   await user.click(button("Send to OpenAI"));
   const log=await screen.findByRole("button",{name:"Log meal"});
@@ -57,6 +58,16 @@ test("review resolves unmatched foods, then saves the corrected share in one dia
   await user.type(weight,"200");
   await user.click(button("½"));
   expect(screen.getByText("235 kcal")).toBeTruthy();
+  expect(write).not.toHaveBeenCalled();
+  await user.click(screen.getByText("Save the full plate to My Recipes"));
+  await user.type(screen.getByLabelText("Recipe name"),"Mixed plate");
+  await user.click(button("Save recipe"));
+  const [field,recipes]=saveProfileField.mock.lastCall;
+  expect(field).toBe("recipes");
+  expect(recipes[0]).toMatchObject({name:"Mixed plate",makes:1,items:[
+    {portion:"200 g",nutrients:{calories:208}},{name:"Migas",servings:1}
+  ]});
+  expect(JSON.stringify(recipes)).not.toMatch(/spicy|private.jpg|YWJj|Nihari|"meal"|planned/);
   expect(write).not.toHaveBeenCalled();
   await user.click(log);
   await waitFor(()=>expect(write).toHaveBeenCalledTimes(1));

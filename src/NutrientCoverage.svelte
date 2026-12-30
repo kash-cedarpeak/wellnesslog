@@ -8,7 +8,7 @@
   import FoodEntry from "./FoodEntry.svelte";
   import NutrientForm from "./NutrientForm.svelte";
   import { supplementTitle } from "./guide.js";
-  import { coverage, dailyDoses, dailyIngredients, dailyValueGroups, dailyValues, labelAmount, primary, validNutrition, validFoodLog } from "./nutrition.js";
+  import { foodTitle, coverage, dailyDoses, dailyIngredients, dailyValueGroups, dailyValues, labelAmount, primary, validNutrition, validFoodLog } from "./nutrition.js";
 
   let { entries, value, persist, close, health, today, initialDate, unit, saveHealth, library, foodJournal, saved=[], initialTaken=false } = $props();
   let tab = $state("Coverage");
@@ -209,7 +209,7 @@
       </div>
       {#each foods as item, i}
         <button class="product" onclick={()=>chooseFood({existing:item,index:i})}>
-          <span><b>{item.name}</b><small>{item.planned?"Planned · ":""}{number(item.servings)} × {item.portion}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":""}</small></span>
+          <span><b>{foodTitle(item)}</b><small>{item.planned?"Planned · ":""}{number(item.servings)} × {item.portion}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":""}</small></span>
           <span>Edit</span>
         </button>
       {:else}
@@ -222,7 +222,7 @@
         <h3>Repeat from yesterday</h3>
         {#each yesterday as item}
           <button class="product" onclick={()=>chooseFood({existing:item})}>
-            <span>{item.name}<small>{number(item.servings)} × {item.portion}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":""}</small></span><span>Repeat</span>
+            <span>{foodTitle(item)}<small>{number(item.servings)} × {item.portion}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":""}</small></span><span>Repeat</span>
           </button>
         {/each}
       {/if}

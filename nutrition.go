@@ -89,6 +89,32 @@ func validFoodLog(log obj) bool {
 	return len(log) == 3 && len(str(log["date"])) == 10 && str(log["date"])[0] != '0' && validSavedFoods(log["items"])
 }
 
+func validRecipes(raw any) bool {
+	list, ok := raw.([]any)
+	if !ok || len(list) > 50 {
+		return false
+	}
+	count := 0
+	for _, v := range list {
+		r, ok := v.(obj)
+		items, isList := r["items"].([]any)
+		count += len(items)
+		if !ok || len(r) != 3 || str(r["name"]) == "" || !healthText(r["name"], 120) ||
+			!validQuantity(r["makes"]) || num(r["makes"]) < 1 || num(r["makes"]) > 1000 ||
+			!isList || len(items) == 0 || len(items) > 50 || count > 300 || !validSavedFoods(items) {
+			return false
+		}
+		for _, item := range items {
+			for key := range item.(obj) {
+				if key == "meal" || key == "planned" {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
 func validSavedFoods(raw any) bool {
 	items, ok := raw.([]any)
 	if !ok || len(items) > 100 {
@@ -114,6 +140,10 @@ func validSavedFoods(raw any) bool {
 				switch str(v) {
 				case "Breakfast", "Lunch", "Dinner", "Snacks":
 				default:
+					return false
+				}
+			case "restaurant":
+				if str(v) == "" || !healthText(v, 120) {
 					return false
 				}
 			case "origin":

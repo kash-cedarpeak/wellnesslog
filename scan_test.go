@@ -37,6 +37,9 @@ func TestPhotoGate(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
+		if status == 429 && w.Header().Get("X-Meal-Scans-Remaining") != "0" {
+			t.Fatal("missing daily limit indicator")
+		}
 		if w.Code != status {
 			t.Fatalf("status %d want %d", w.Code, status)
 		}
@@ -113,18 +116,60 @@ func TestPhotoGate(t *testing.T) {
 	if strings.Contains(call(account, session, a.origin, body, 502), answer) {
 		t.Fatal("provider error leaked")
 	}
-	for i := 2; i < 20; i++ {
-		if !p.reserve(account) {
-			t.Fatal("quota reached early")
-		}
+	answer = `{"foods":[]}`
+	for i := 2; i < 10; i++ {
+		call(account, session, a.origin, body, 200)
 	}
+	// Replacing the in-memory scanner must not reset the account's usage.
+	a.photos = photoServiceFor("synthetic")
+	a.photos.httpClient = p.httpClient
 	call(account, session, a.origin, body, 429)
-	if calls != 2 || !p.reserve("other") {
-		t.Fatal("quota scope")
+	if calls != 10 {
+		t.Fatal("over-limit request reached provider")
+	}
+	if _, err := a.db.Exec(t.Context(), "update meal_scan_usage set scan_day=scan_day-1 where account=$1", account); err != nil {
+		t.Fatal(err)
+	}
+	call(account, session, a.origin, body, 200)
+	var used int
+	if err := a.db.QueryRow(t.Context(), "select attempts from meal_scan_usage where account=$1", account).Scan(&used); err != nil || used != 1 {
+		t.Fatal("allowance did not reset", err, used)
 	}
 	var count int
 	if err := a.db.QueryRow(t.Context(), "select count(*) from entries where owner=$1", owner).Scan(&count); err != nil || count != 0 {
 		t.Fatal("unexpected diary writes", err)
+	}
+}
+
+func TestConcurrentScanLimit(t *testing.T) {
+	a, owner, _ := fixture(t)
+	account := base64.RawURLEncoding.EncodeToString(digest(owner))
+	type result struct {
+		ok  bool
+		err error
+	}
+	done := make(chan result, 20)
+	for range 20 {
+		go func() {
+			ok, err := a.reserveScan(t.Context(), account)
+			done <- result{ok, err}
+		}()
+	}
+	count := 0
+	for range 20 {
+		r := <-done
+		if r.err != nil {
+			t.Error(r.err)
+		}
+		if r.ok {
+			count++
+		}
+	}
+	if count != 10 {
+		t.Fatalf("reserved %d scans, want 10", count)
+	}
+	if ok, err := a.reserveScan(t.Context(), account+"-other"); err != nil || !ok {
+		t.Fatal("different account blocked", err)
 	}
 }
 

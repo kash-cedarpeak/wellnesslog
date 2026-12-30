@@ -17,6 +17,7 @@ func profileCheckpoint(body obj) obj {
 	snapshot := maps.Clone(body)
 	delete(snapshot, "health")
 	delete(snapshot, "nutrition")
+	delete(snapshot, "recipes")
 	return snapshot
 }
 

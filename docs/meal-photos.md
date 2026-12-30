@@ -17,7 +17,9 @@ The operator supplies and pays for an OpenAI API key. All authorized users of th
 3. Set `WELLNESSLOG_MEAL_API_KEY` only in the Go service's protected environment. The standard installation reads `/etc/wellnesslog/app.env`. Keep the key out of source code, browser builds, logs and support messages.
 4. Restart the service and refresh the app. To disable scanning, remove the variable and restart. An invalid key will show the button but fail during analysis.
 
-The server allows four concurrent requests and 20 scan attempts per account per UTC day. Counters reset on restart and apply separately to each running instance. These controls cannot guarantee a spending limit. Each submission makes one request with a 30-second timeout and no automatic retries.
+Each account can submit up to 10 meal photos per UTC day across devices and servers sharing the database. The allowance resets at midnight UTC. Once the app validates a photo and reserves an analysis attempt, it counts even if the provider fails or the user cancels. Choosing a file, invalid images, local label scans, barcode lookups and busy-server rejections do not use the allowance. Each server allows four concurrent requests. These controls do not cap installation-wide costs.
+
+Run the normal database migration before enabling this version. The meal_scan_usage table stores one opaque account identifier, UTC date and count per scanning account. The scanner declines requests if the database cannot confirm an allowance. Each submission makes one request with a 30-second timeout and no automatic retries.
 
 ## Privacy
 

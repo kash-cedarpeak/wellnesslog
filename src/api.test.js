@@ -7,7 +7,7 @@ import { amazonLink, brandSuggestions } from "./brands.js";
 import { exerciseSource, exercisePlayer, sources, videoNotes } from "./sources.js";
 import { duplicate, journalOption, journalOptions, journalLog } from "./six.js";
 import { chartBuckets } from "./progress.js";
-import { diff, displayName, planImport, unpack } from "./api.js";
+import { diff, displayName, planImport, unpack, request } from "./api.js";
 import { checkHealth, emptyHealth, mergeHealth, seriesFor } from "./health.js";
 import { labTrend } from "./labTrend.js";
 
@@ -1194,6 +1194,10 @@ test("planned meals and saved foods round-trip without changing legacy eaten tot
   const db={...starter(day),foodLogs:[{id:day,date:day,items}],savedFoods:[saved]};
   const copy=unpack(planImport(db,[]));
   assert.deepEqual(copy.savedFoods,db.savedFoods);
+  const recipes=[{name:"Breakfast",makes:2,items:[{name:"Egg",portion:"1 egg",servings:2,nutrients:{protein:6}}]}];
+  assert.deepEqual(unpack(planImport({...db,recipes},[])).recipes,recipes);
+  assert.throws(()=>planImport(db,[{kind:"profile",body:{recipes}}]),/My Recipes/);
+  assert.throws(()=>planImport({...db,recipes:[{...recipes[0],makes:0}]},[]));
   assert.deepEqual(copy.foodLogs,db.foodLogs);
   const protein=taken=>coverage([],{},null,items,new Map(),taken).rows.find(row=>row.key==="protein").foodTotal;
   assert.equal(protein(true),14);
@@ -1222,4 +1226,12 @@ test("barcode validation and product mapping keep per-serving and per-100g data 
     calcium_serving:0.35,"vitamin-d_serving":0.000003,fat_100g:11}};
   assert.deepEqual(productFields(fish),{name:"",portion:"1 tin",nutrients:{protein:20,calcium:350,vitaminD:3}});
   assert.deepEqual(productFields({...fish,serving_size:""}),{name:"",portion:"100 g",nutrients:{protein:17,fat:11}});
+});
+
+test("meal scans distinguish the daily cap from a busy scanner", async t => {
+  const headers = new Headers();
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers }));
+  await assert.rejects(request("nutrition/scan", {}), /scanner is busy/);
+  headers.set("X-Meal-Scans-Remaining", "0");
+  await assert.rejects(request("nutrition/scan", {}), /10 meal photos.*midnight UTC/);
 });

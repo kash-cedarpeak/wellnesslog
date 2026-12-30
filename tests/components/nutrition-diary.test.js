@@ -1,6 +1,6 @@
 import "./dialog.js";
 import {afterEach, expect, test, vi} from "vitest";
-import {cleanup, render, screen, fireEvent, waitFor} from "@testing-library/svelte";
+import {cleanup, render, screen, fireEvent, waitFor, within} from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import Nutrition from "../../src/Nutrition.svelte";
 import {loadSurvey, searchFoods, withPortion} from "../../src/foodCatalog.js";
@@ -84,4 +84,73 @@ test("barcode lookup requires confirmation, then allows corrections and saving w
   await user.click(btn("Save to My Foods"));
   expect(saveProfileField.mock.lastCall[1][0]).toMatchObject({barcode:code,nutrients:{protein:25}});
   expect(write).not.toHaveBeenCalled();
+});
+
+test("save a dish without logging, then find and log the right restaurant",async()=>{
+  const {user,view,saveProfileField,write,rows}=await open();
+  let savedFoods=[];
+  for (const restaurant of ["East Cafe","West Cafe"]) {
+    await user.click(btn("Add food"));
+    const picker=within(screen.getByRole("dialog",{name:"Add food"}));
+    await user.click(picker.getByRole("button",{name:/^Migas/}));
+    await user.type(screen.getByLabelText("Restaurant (optional)"),restaurant);
+    await user.click(btn("Save to My Foods"));
+    savedFoods=saveProfileField.mock.lastCall[1];
+    await view.rerender({profile:{savedFoods}});
+  }
+  expect(savedFoods).toHaveLength(2);
+  expect(write).not.toHaveBeenCalled();
+  const search=screen.getByRole("searchbox",{name:"Search by food or restaurant"});
+  await user.type(search,"café EAST mig");
+  expect(btn("Add Migas · East Cafe")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Add Migas · West Cafe"})).toBeNull();
+  await user.type(search," zzz");
+  expect(screen.getByText("No saved foods match your search.")).toBeTruthy();
+  await user.click(btn("Clear search"));
+  expect(btn("Add Migas · West Cafe")).toBeTruthy();
+  expect(write).not.toHaveBeenCalled();
+  await user.click(btn("Food diary"));
+  await user.click(btn("Add to Lunch"));
+  await user.click(within(screen.getByRole("dialog",{name:"Add food"})).getByRole("button",{name:"My Foods"}));
+  await user.type(screen.getByLabelText("Find a food"),"West Cafe");
+  expect(screen.queryByRole("button",{name:/^Migas · East Cafe/})).toBeNull();
+  await user.click(btn("Results"));
+  await user.click(btn(/^Migas · West Cafe/));
+  expect(screen.getByLabelText("Restaurant (optional)").value).toBe("West Cafe");
+  await user.click(btn("Log food"));
+  expect(rows[today].body.items[0]).toMatchObject({name:"Migas",meal:"Lunch",
+    restaurant:"West Cafe",servings:1,nutrients:{calories:262}});
+  expect(btn("Remove Migas · West Cafe from My Foods")).toBeTruthy();
+});
+
+test("ingredient review and serving changes create a reusable recipe with independent diary snapshots",async()=>{
+  const {user,view,rows,saveProfileField,write}=await open();
+  await user.click(btn("My Recipes"));
+  await user.click(btn("New recipe"));
+  await user.type(screen.getByLabelText("Recipe name"),"Weekend brunch");
+  await fireEvent.input(screen.getByLabelText("Servings made"),{target:{value:"2"}});
+  await user.click(btn("Import list"));
+  await user.type(screen.getByLabelText("Ingredient list"),"3 cups Migas");
+  await user.click(btn("Review ingredients"));
+  expect(btn("Save recipe").disabled).toBe(true);
+  await user.click(btn(/^3 cups Migas/));
+  await user.click(btn(/^Migas/));
+  await user.click(btn("Use ingredient"));
+  expect(screen.getByText("393 kcal per serving")).toBeTruthy();
+  await user.click(btn("Save recipe"));
+  const [key,recipes]=saveProfileField.mock.lastCall;
+  expect(key).toBe("recipes");
+  expect(recipes[0]).toMatchObject({name:"Weekend brunch",makes:2,items:[{portion:"1 cup",servings:3}]});
+  expect(write).not.toHaveBeenCalled();
+  await view.rerender({profile:{recipes}});
+  await user.click(btn("Add Weekend brunch"));
+  await user.click(btn("Log food"));
+  expect(rows[today].body.items[0]).toMatchObject({name:"Weekend brunch",servings:1,nutrients:{calories:393,protein:21}});
+  await user.click(btn("My Recipes"));
+  await user.click(btn("Edit Weekend brunch"));
+  await fireEvent.input(screen.getByLabelText("Migas servings"),{target:{value:"2"}});
+  await user.click(btn("Save recipe"));
+  expect(saveProfileField.mock.lastCall[1][0].items[0].servings).toBe(2);
+  expect(recipes[0].items[0].servings).toBe(3);
+  expect(rows[today].body.items[0].nutrients.calories).toBe(393);
 });

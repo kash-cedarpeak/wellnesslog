@@ -402,8 +402,9 @@ func (a *app) handler() http.Handler {
 		// Readiness must also fail when a migration is missing. LIMIT 0 reads no records.
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		_, err := a.db.Exec(ctx, `SELECT login_sessions.display_name, entries.body, changes.undo, journal_usage.live_bytes
-			FROM login_sessions, entries, changes, journal_usage LIMIT 0`)
+		_, err := a.db.Exec(ctx, `SELECT login_sessions.display_name, entries.body, changes.undo, journal_usage.live_bytes,
+			meal_scan_usage.account, meal_scan_usage.scan_day, meal_scan_usage.attempts
+			FROM login_sessions, entries, changes, journal_usage, meal_scan_usage LIMIT 0`)
 		if err != nil {
 			w.WriteHeader(503)
 			return
@@ -530,7 +531,7 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 		a.oura.serve(w, r, c.Value)
 		return
 	case "POST /api/nutrition/scan":
-		a.photos.scan(w, r, key)
+		a.scanMeal(w, r, key)
 		return
 	case "POST /api/logout":
 		if a.oura.enabled(key) {

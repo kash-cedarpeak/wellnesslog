@@ -96,18 +96,29 @@ export function validNutrition(value) {
   return true;
 }
 
+export const foodTitle = ({name,restaurant}) => restaurant ? name+" · "+restaurant : name;
 export const mealNames = ["Breakfast", "Lunch", "Dinner", "Snacks"];
-const foodKeys = new Set(["name","portion","servings","nutrients","meal","planned","origin","barcode"]);
+const foodKeys = new Set(["name","portion","servings","nutrients","meal","planned","origin","barcode","restaurant"]);
 export function validSavedFoods(items) {
   return Array.isArray(items) && items.length <= 100 && items.every(item =>
     record(item) && Object.keys(item).every(k=>foodKeys.has(k)) &&
     (!("meal" in item) || mealNames.includes(item.meal)) &&
     (!("planned" in item) || typeof item.planned === "boolean") &&
+    (!("restaurant" in item) || (text(item.restaurant) && !!item.restaurant)) &&
     (!("origin" in item) || text(item.origin)) &&
     (!("barcode" in item) || (typeof item.barcode === "string" && /^(?:\d{8}|\d{12,14})$/.test(item.barcode))) &&
     text(item.name) && item.name && text(item.portion) && item.portion &&
     quantity(item.servings) && item.servings <= 1000 &&
     amounts(item.nutrients) && Object.keys(item.nutrients).length > 0);
+}
+
+export function validRecipes(list) {
+  let count=0;
+  return Array.isArray(list) && list.length<=50 && list.every(recipe=>
+    record(recipe) && Object.keys(recipe).length===3 && text(recipe.name) && recipe.name &&
+    quantity(recipe.makes) && recipe.makes>=1 && recipe.makes<=1000 &&
+    validSavedFoods(recipe.items) && recipe.items.length>0 && recipe.items.length<=50 &&
+    (count+=recipe.items.length)<=300 && recipe.items.every(item=>!("meal" in item || "planned" in item)));
 }
 
 export function validFoodLog(log) {
@@ -262,8 +273,8 @@ export function coverage(entries, { labels = [] } = {}, macros = null, foods = [
     const parts = active.flatMap(({name, product, daily, units, nutrients}, index) =>
       nutrients[n.key] ? [{name, product, index, amount: nutrients[n.key] * daily / units}] : []);
     const supplementTotal = parts.reduce((sum, p) => sum + p.amount, 0);
-    const meals = foods.flatMap(({name,servings,nutrients}) => nutrients[n.key]
-      ? [{name, amount:servings * nutrients[n.key]}] : []);
+    const meals = foods.flatMap(item => item.nutrients[n.key]
+      ? [{name:foodTitle(item), amount:item.servings * item.nutrients[n.key]}] : []);
     const foodTotal = meals.reduce((sum, p) => sum + p.amount, 0);
     const total = supplementTotal + foodTotal;
     const delta = Math.abs(target - total) < target * 1e-10 ? 0 : target - total;

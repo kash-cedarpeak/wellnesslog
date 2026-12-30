@@ -33,7 +33,10 @@ export async function request(path, post, signal) {
       403: "Account changed. Reload this page.",
       404: "Photo scanning is off. Use food search instead.",
       413: "Try a smaller image.",
-      429: "Scan limit reached. Try again later or use food search.",
+      429: r.headers?.get("X-Meal-Scans-Remaining")==="0"
+        ? "Daily limit of 10 meal photos reached. It resets at midnight UTC. You can still search or enter food manually."
+        : "The meal scanner is busy. Try again in a moment.",
+      503: "Meal scanning is temporarily unavailable. Use food search or enter food manually.",
     }[r.status] || "Couldn’t analyze the photo. Try again or enter the meal manually.");
   }
   if (!r.ok) {
@@ -120,6 +123,8 @@ export function planImport(db, old) {
     throw Error("Export and clear your health profile before replacing this journal.");
   if (old.some((r) => r.kind === "profile" && r.body.plannedSupplements?.length))
     throw Error("Export your journal and clear your supplement selections before replacing this journal.");
+  if (old.some((r) => r.kind === "profile" && r.body.recipes?.length))
+    throw Error("Export your journal and clear My Recipes before replacing this journal.");
   if (old.some((r) => r.kind === "profile" && r.body.nutrition))
     throw Error("Export your journal and clear your nutrient labels before replacing this journal.");
   if (old.some((r) => ["activity", "wellness", "checkin", "regimen"].includes(r.kind) || (r.kind === "food" && r.body.items.length)))
