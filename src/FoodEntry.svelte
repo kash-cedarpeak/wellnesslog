@@ -31,6 +31,7 @@
   let results=$derived(tab==="My Foods"?filterSavedFoods(saved,query):matches.slice(0,count).map(({food})=>withPortion(food)));
   let values=$derived(selected?.nutrients ?? Object.fromEntries(Object.entries(fields).filter(([,v])=>v>0)));
   let label=$derived(selected && portionLabel(selected));
+  const isRecipe=$derived((manual?origin:selected?.origin)==="My Recipes");
   let duplicate=$derived(!editing && overlap(selected?.name || name, active));
   const updating=$derived((manual || selected) && saved.some(f=>sameFood(f,{
     barcode:manual?barcode:selected.barcode,name:manual?name.trim():selected.name,
@@ -66,7 +67,7 @@
     const code=manual ? barcode : selected.barcode;
     return {name:manual?name.trim():compact(selected.name),portion:manual?portion.trim():label,
       servings, nutrients:{...values}, meal:mealName,
-      ...(restaurant.trim()?{restaurant:restaurant.trim()}:{}),
+      ...(!isRecipe && restaurant.trim()?{restaurant:restaurant.trim()}:{}),
       ...(planned||day>today?{planned:true}:{}), ...(sourceName?{origin:sourceName}:{}), ...(code?{barcode:code}:{})};
   }
   function submit(e) {
@@ -156,10 +157,12 @@
       {:else}
         <div>
           <h3>{selected.name}</h3>
-          <small>{label} per serving</small>
+          <small>{isRecipe?"My Recipes":label+" per serving"}</small>
         </div>
       {/if}
-      <label>Restaurant (optional)<input maxlength="120" bind:value={restaurant} placeholder="Restaurant name"/></label>
+      {#if !isRecipe}
+        <label>Restaurant (optional)<input maxlength="120" bind:value={restaurant} placeholder="Restaurant name"/></label>
+      {/if}
       {#if restaurant.trim() && selected?.fdcId}
         <small>This is a USDA estimate. Edit the amounts if you have the restaurant’s nutrition facts.</small>
       {/if}

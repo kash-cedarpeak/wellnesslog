@@ -3,15 +3,26 @@
   import {request} from "./api.js";
   import X from "@lucide/svelte/icons/x";
   import Modal from "./Modal.svelte";
+  import RecipeMethod from "./RecipeMethod.svelte";
+  import {recipeLink, validRecipeDetails} from "./recipeDetails.js";
   import {loadSurvey, searchFoods, withPortion, portionLabel} from "./foodCatalog.js";
   import {asServing, ingredient, parseImport, parseLine, suggest} from "./recipes.js";
   import {foodTitle,validRecipes,validSavedFoods} from "./nutrition.js";
 
-  let {existing, saved, save, close, busy, error}=$props();
+  let {existing, saved, save, close, busy, error,editMethod=false}=$props();
   const initial=untrack(()=>existing);
   let name=$state(initial?.name??""), makes=$state(initial?.makes??1);
   let rows=$state((initial?.review??initial?.items??[]).map(item=>item.line?parseLine(item.line):{item:{...item},query:item.name}));
   let source=$state(initial?.perServing), useSource=$state(!!initial?.perServing);
+  let sourceUrl=$state(initial?.sourceUrl??""), steps=$state([...(initial?.steps??[])]), notes=$state(initial?.notes??"");
+  let fetchingSteps=$state(false);
+  const method=$derived.by(()=>{
+    const lines=steps.map(step=>step.trim()).filter(Boolean);
+    return {...(sourceUrl.trim()?{sourceUrl:recipeLink(sourceUrl)}:{}),
+      ...(lines.length?{steps:lines}:{}),...(notes.trim()?{notes:notes.trim()}:{})};
+  });
+  const methodError=$derived(sourceUrl.trim() && !method.sourceUrl?"Use a public HTTPS link or clear the source.":
+    !validRecipeDetails(method)?"Shorten the cooking steps to 12,000 characters in total.":"");
   let active=$state(-1), query=$state(""), food=$state.raw(), index=$state(0), servings=$state(1);
   let survey=$state.raw([]), failed=$state(false), count=$state(12);
   let importing=$state(false), raw=$state(""), message=$state(""), reading=$state(false), removing=$state(false);
@@ -23,12 +34,12 @@
   const pending=$derived(rows.filter(r=>!r.item).length);
   const draft=$derived(pending>0 && !useSource);
   // Keep unfinished matches outside items so older clients can't sum a partial recipe.
-  const recipe=$derived({name:name.trim(),makes,...(pending?
+  const recipe=$derived({name:name.trim(),makes,...method,...(pending?
     {items:[],review:rows.map(r=>r.item??{line:r.line}),...(useSource?{perServing:source}:{})}:
     {items:rows.map(r=>r.item)})});
   const preview=$derived(!draft && makes>=1 && asServing({...recipe,name:recipe.name||"Preview"}));
   const n=$derived(preview?.nutrients);
-  const ready=$derived(!busy && (draft || !!preview) && validRecipes([recipe]));
+  const ready=$derived(!busy && !fetchingSteps && (draft || !!preview) && validRecipes([recipe]));
   const fmt=n=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:1});
   $effect(()=>{
     if(active>=0 && !survey.length && !failed)
@@ -58,7 +69,7 @@
     try{
       const result=await request("nutrition/recipe",{url:url.trim()},current.signal);
       if(current.signal.aborted)return;
-      append(JSON.stringify(result));
+      append(JSON.stringify(result),recipeLink(url,true));
     }catch(e){
       if(current.signal.aborted)return;
       message=({
@@ -70,13 +81,18 @@
       if(controller===current){controller=undefined;reading=false}
     }
   }
-  function append(text) {
+  function append(text,link="") {
     try{
       const data=parseImport(text);
       if(rows.length+data.rows.length>50)throw Error("A recipe holds up to 50 ingredients.");
       source=rows.length?undefined:data.perServing;
       useSource=!!source;
-      if(!rows.length){if(!name.trim())name=data.name;if(data.makes)makes=data.makes}
+      if(!rows.length){
+        if(!name.trim())name=data.name;
+        if(data.makes)makes=data.makes;
+        if(!sourceUrl.trim())sourceUrl=link;
+        if(!steps.some(step=>step.trim()))steps=data.steps;
+      }
       rows.push(...data.rows);
       raw="";url="";importing=false;message="";
     }catch(e){message=e.message}
@@ -101,7 +117,7 @@
 <Modal title={active>=0?"Choose ingredient":importing==="url"?"Import from URL":importing?"Import ingredients":existing?"Edit recipe":"New recipe"} close={()=>{if(!busy)close()}}>
   {#if importing==="url"}
     <label>Recipe URL<input type="url" inputmode="url" placeholder="https://…" autocomplete="off" bind:value={url} disabled={reading}/></label>
-    <small>Use a public recipe page. Review nutrition per serving if available, or save the ingredient list as a draft.</small>
+    <small>Import ingredients, cooking steps and nutrition when available. Review or remove the source link before saving.</small>
     {#if message}
       <small role="alert">{message}</small>
       <button onclick={()=>{importing="list";message=""}}>Import list</button>
@@ -149,6 +165,7 @@
       <label>Recipe name<input maxlength="120" bind:value={name} placeholder="Sunday migas" disabled={busy}/></label>
       <label>Servings made<input type="number" min="1" max="1000" step="any" inputmode="decimal" bind:value={makes} oninput={()=>source=undefined} disabled={busy||useSource}/></label>
     </div>
+    <RecipeMethod bind:sourceUrl bind:steps bind:notes bind:fetchingSteps {busy} {editMethod}/>
     {#if useSource}
       <div class="summary">
         {@render totals()}
@@ -203,7 +220,8 @@
     {/if}
     <div class="saveFoot recipeFoot">
       {#if error}<small role="alert">{error}</small>
-      {:else if rows.length && !ready && !busy}<small>{!recipe.name?"Enter a recipe name.":"Check the servings and amounts."}</small>{/if}
+      {:else if methodError}<small role="alert">{methodError}</small>
+      {:else if rows.length && !ready && !busy && !fetchingSteps}<small>{!recipe.name?"Enter a recipe name.":"Check the servings and amounts."}</small>{/if}
       <button disabled={busy} onclick={close}>Cancel</button>
       <button class="bright" disabled={!ready || removing} onclick={()=>save(recipe)}>{draft?"Save draft":"Save recipe"}</button>
     </div>

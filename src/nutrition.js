@@ -1,4 +1,5 @@
 import { libraryEntry } from "./guide.js";
+import { validRecipeDetails } from "./recipeDetails.js";
 
 // Selected FDA Daily Values for adults and children 4+. Each food is an independent example.
 export const dailyValues = "https://www.fda.gov/food/nutrition-facts-label/daily-value-nutrition-and-supplement-facts-labels";
@@ -128,7 +129,8 @@ export function validRecipes(list) {
     if(!record(recipe) || !text(recipe.name) || !recipe.name || !quantity(recipe.makes) ||
         recipe.makes<1 || recipe.makes>1000 || !Array.isArray(recipe.items))return false;
     const imported="review" in recipe, published="perServing" in recipe;
-    if(Object.keys(recipe).length!==3+Number(imported)+Number(published))return false;
+    const extra=["sourceUrl","steps","notes"].filter(k=>k in recipe).length;
+    if(Object.keys(recipe).length!==3+Number(imported)+Number(published)+extra || !validRecipeDetails(recipe))return false;
     if(published && (!imported || !amounts(recipe.perServing) || !recipe.perServing.calories))return false;
     if(imported && recipe.items.length)return false;
     const rows=imported?recipe.review:recipe.items;

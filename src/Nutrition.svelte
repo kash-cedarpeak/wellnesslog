@@ -4,6 +4,7 @@
   import { foodTitle, mealNames, validFoodLog, validSavedFoods, validRecipes, coverage, dailyDoses } from "./nutrition.js";
   import MacroPlan from "./MacroPlan.svelte";
   import RecipeEditor from "./RecipeEditor.svelte";
+  import RecipeDetails from "./RecipeDetails.svelte";
   import {asServing, isDraft, reusable} from "./recipes.js";
   import {filterSavedFoods,sameFood} from "./foodCatalog.js";
   import Search from "@lucide/svelte/icons/search";
@@ -26,7 +27,7 @@
   let date=$state(""), reading=$state(true),busy=$state(false),error=$state(""),readError=$state("");
   let row=$state.raw(), doses=$state.raw(new Map()), yesterday=$state.raw([]);
   let draft=$state.raw(), showCoverage=$state(false), planned=$state(true), tab=$state("diary");
-  let editor=$state(null);
+  let editor=$state(null), viewing=$state(null), editMethod=$state(false);
   const recipes=$derived(profile.recipes??[]);
   const dishes=$derived(recipes.map(recipe=>({recipe,food:asServing(recipe),items:recipe.review??recipe.items})));
   const catalog=$derived(reusable(profile));
@@ -130,7 +131,7 @@
     busy=true;error="";
     try{
       await saveProfileField("recipes",list.length?list:null);
-      editor=null;
+      editor=null;editMethod=false;
       return true;
     }catch(e){error=e.message||"Couldn’t save this recipe.";return false}
     finally{busy=false}
@@ -178,7 +179,7 @@
   {:else if tab==="recipes"}
     <section class="box">
       <h2>My Recipes</h2>
-      <small>Choose a recipe to log a serving for {heading.toLowerCase()}, {fmt(date)}. Changes leave past meals as logged.</small>
+      <small>Open a recipe to cook or edit it. Use + to log a serving for {heading.toLowerCase()}, {fmt(date)}.</small>
       {#each dishes as {recipe,food,items},i}
         <div class="food">
           {#if isDraft(recipe)}
@@ -187,7 +188,7 @@
             </button>
             <button class="green" disabled={busy} aria-label={"Continue "+recipe.name} onclick={()=>{error="";editor=i}}>Continue</button>
           {:else}
-            <button class="body" disabled={!food||busy} onclick={()=>open({existing:food})}>
+            <button class="body" disabled={busy} onclick={()=>viewing=i}>
               <b>{recipe.name}</b><small>{items.length} {items.length===1?"ingredient":"ingredients"} · {food?.nutrients.calories?amount(food.nutrients.calories)+" kcal per serving":food?"1 serving":"Review amounts"}{recipe.perServing?" · Recipe nutrition":""}</small>
             </button>
             <button disabled={busy} aria-label={"Edit "+recipe.name} onclick={()=>{error="";editor=i}}>Edit</button>
@@ -277,9 +278,13 @@
     </div>
   {/if}
 </div>
-{#if editor!==null}
-  <RecipeEditor existing={recipes[editor]} {saved} {busy} {error}
-    save={recipe=>saveRecipe(recipe,editor)} close={()=>{editor=null;error=""}}/>
+{#if viewing!==null && dishes[viewing]}
+  <RecipeDetails {...dishes[viewing]} close={()=>viewing=null}
+    edit={()=>{error="";editMethod=true;editor=viewing;viewing=null}}
+    log={()=>{open({existing:dishes[viewing].food});viewing=null}}/>
+{:else if editor!==null}
+  <RecipeEditor existing={recipes[editor]} {saved} {busy} {error} {editMethod}
+    save={recipe=>saveRecipe(recipe,editor)} close={()=>{editor=null;editMethod=false;error=""}}/>
 {:else if draft}
   <FoodEntry {date} {today} saved={catalog} {saveRecipe} existing={draft.existing} editing={draft.index!=null} meal={draft.meal}
     active={full.active} changeDate error={error} writable={!locked&&!readError} {busy} save={write}

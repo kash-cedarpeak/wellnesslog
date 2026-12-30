@@ -10,6 +10,16 @@ import (
 	"testing"
 )
 
+func TestRecipeDirections(t *testing.T) {
+	d := recipeJSON([]byte(`{"@type":"Recipe","recipeIngredient":["rice"],"recipeInstructions":[{"@type":"HowToSection","itemListElement":[{"@type":"HowToStep","text":"Rinse.","image":"unused","url":"https://unused.example/"},{"text":" Cook. "}]}, "Serve."]}`))
+	if d == nil || strings.Join(d.Instructions, " ") != "Rinse. Cook. Serve." {
+		t.Fatalf("lost ordered steps: %+v", d)
+	}
+	if recipeDirections([]any{"ok", strings.Repeat("a", 2001)}) != nil {
+		t.Fatal("truncated method")
+	}
+}
+
 func TestRecipeNutritionFields(t *testing.T) {
 	d := recipeJSON([]byte(`{"@type":"Recipe","recipeYield":["5","5 servings"],"recipeIngredient":["1/4 cup dal"],"nutrition":{"@type":"NutritionInformation","servingSize":"1 serving","calories":"385 kcal","proteinContent":"25 g","fatContent":"19 g","carbohydrateContent":"29 g","fiberContent":"8 g","image":"unused","url":"unused"}}`))
 	if d == nil || d.Yield != "5" || len(d.Nutrition) != 6 || d.Nutrition["servingSize"] != "1 serving" || d.Nutrition["calories"] != "385 kcal" {

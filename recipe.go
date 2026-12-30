@@ -20,11 +20,12 @@ import (
 
 // Never return the remote document, instructions, request URL or headers.
 type recipeDraft struct {
-	Type        string            `json:"@type"`
-	Name        string            `json:"name,omitempty"`
-	Yield       string            `json:"recipeYield,omitempty"`
-	Ingredients []string          `json:"recipeIngredient"`
-	Nutrition   map[string]string `json:"nutrition,omitempty"`
+	Type         string            `json:"@type"`
+	Name         string            `json:"name,omitempty"`
+	Yield        string            `json:"recipeYield,omitempty"`
+	Ingredients  []string          `json:"recipeIngredient"`
+	Instructions []string          `json:"recipeInstructions,omitempty"`
+	Nutrition    map[string]string `json:"nutrition,omitempty"`
 }
 
 const recipePageLimit = 4 << 20
@@ -223,7 +224,7 @@ func recipeNode(v any, depth int) *recipeDraft {
 			if len(lines) < 1 || len(lines) > 50 {
 				return nil
 			}
-			r := &recipeDraft{Type: "Recipe"}
+			r := &recipeDraft{Type: "Recipe", Instructions: recipeDirections(node["recipeInstructions"])}
 			// Only pass the serving basis and supported label fields to the same
 			// unit checker used for local JSON imports. Never copy the full object.
 			if nutrition, ok := node["nutrition"].(map[string]any); ok {
@@ -264,6 +265,63 @@ func recipeNode(v any, depth int) *recipeDraft {
 		}
 	}
 	return nil
+}
+
+// Read only the ordered instructions, including nested HowToSections. Never
+// forward a step's arbitrary metadata, images or links. Drop oversized lists
+// as a unit rather than presenting a truncated cooking method as complete.
+func recipeDirections(raw any) []string {
+	var steps []string
+	total := 0
+	var visit func(any, int) bool
+	visit = func(v any, depth int) bool {
+		if depth > 12 {
+			return false
+		}
+		switch n := v.(type) {
+		case []any:
+			for _, part := range n {
+				if !visit(part, depth+1) {
+					return false
+				}
+			}
+		case map[string]any:
+			if parts, ok := n["itemListElement"]; ok {
+				first := len(steps)
+				if !visit(parts, depth+1) {
+					return false
+				}
+				heading := strings.TrimSpace(str(n["name"]))
+				if first < len(steps) && heading != "" && healthText(heading, 160) {
+					steps[first] = heading + " — " + steps[first]
+					total += utf8.RuneCountInString(heading) + 3
+					if total > 12000 || utf8.RuneCountInString(steps[first]) > 2000 {
+						return false
+					}
+				}
+				return true
+			}
+			if text, ok := n["text"].(string); ok {
+				return visit(text, depth+1)
+			}
+		case string:
+			step := strings.TrimSpace(n)
+			if step == "" {
+				return true
+			}
+			size := utf8.RuneCountInString(step)
+			total += size
+			if len(steps) >= 60 || total > 12000 || size > 2000 || strings.ContainsRune(step, 0) {
+				return false
+			}
+			steps = append(steps, step)
+		}
+		return true
+	}
+	if !visit(raw, 0) {
+		return nil
+	}
+	return steps
 }
 
 func isRecipeType(v any) bool {

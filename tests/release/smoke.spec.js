@@ -731,6 +731,7 @@ test("a food portion contributes across nutrients, persists on reload and can be
 test("a recipe import persists published servings or resumes as a draft on mobile",async({page})=>{
   const button=name=>page.getByRole("button",{name,exact:true});
   const dish={"@type":"Recipe",name:"Five bowl soup",recipeYield:"5",
+    recipeInstructions:["Wash the vegetables.","Cook until tender."],
     recipeIngredient:Array.from({length:38},(_,i)=>`1 tbsp ingredient ${i+1}`),
     nutrition:{servingSize:"1 serving",calories:"385 kcal",proteinContent:"25 g",fatContent:"19 g",carbohydrateContent:"29 g",fiberContent:"8 g"}};
   await page.route("**/api/nutrition/recipe",route=>route.fulfill({json:dish}));
@@ -743,6 +744,7 @@ test("a recipe import persists published servings or resumes as a draft on mobil
   await page.getByLabel("Recipe URL").fill("https://recipes.example/soup");
   await button("Import recipe").click();
   await expect(page.getByText("385 kcal per serving",{exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:/Original recipe/})).toHaveAttribute("href","https://recipes.example/soup");
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveCount(38);
   await expect(button("Save recipe")).toBeInViewport();
   expect(await page.getByRole("dialog").evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
@@ -762,10 +764,30 @@ test("a recipe import persists published servings or resumes as a draft on mobil
   await button("Continue Soup in progress").click();
   await expect(page.getByText("0 of 2 ingredients matched")).toBeVisible();
   await button("Cancel").click();
+  const viewRecipe=()=>page.getByRole("button",{name:/^Five bowl soup/}).click();
+  await viewRecipe();
+  await expect(page.getByText("Wash the vegetables.")).toBeVisible();
+  await button("Ingredients (38)").click();
+  await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(dish.recipeIngredient);
+  await button("Edit recipe").click();
+  await page.getByLabel("My notes").fill("Add lemon next time.");
+  await page.getByLabel("Step 1",{exact:true}).fill("Chop the vegetables.");
+  await button("Save recipe").click();
+  await expect(button("Add "+dish.name)).toBeVisible();
+  await page.reload();
+  await button("Nutrition").click();
+  await button("My Recipes").click();
+  await viewRecipe();
+  await expect(page.getByText("Chop the vegetables.")).toBeVisible();
+  await expect(page.getByText("Add lemon next time.")).toBeVisible();
+  await button("Log serving").click();
+  await expect(page.getByLabel("Restaurant (optional)")).toHaveCount(0);
+  await button("Cancel").click();
   await button("Edit "+dish.name).click();
   await expect(page.getByRole("dialog").getByRole("listitem")).toHaveText(dish.recipeIngredient);
   await button("Cancel").click();
   await button("Add "+dish.name).click();
+  await expect(page.getByLabel("Restaurant (optional)")).toHaveCount(0);
   await button("Log food").click();
   await expect(page.getByRole("checkbox",{name:dish.name+" eaten",exact:true})).toBeChecked();
 });

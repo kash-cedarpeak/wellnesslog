@@ -3,6 +3,7 @@ import {searchFoods,nihari,loadSurvey,sameFood,withPortion} from "../../src/food
 import {identify} from "../../src/plate.js";
 import {validRecipes,validSavedFoods} from "../../src/nutrition.js";
 import {ingredient,parseImport,asServing,suggest,parseLine,reusable} from "../../src/recipes.js";
+import {recipeLink,cookingSteps} from "../../src/recipeDetails.js";
 
 test("common searches surface generic USDA fast food portions",async()=>{
   const survey=await loadSurvey();
@@ -27,15 +28,32 @@ test("personal restaurant meals stay distinct and photos need an explicit match"
   expect(ingredient(first).restaurant).toBe(first.restaurant);
 });
 
-test("file import reads only ingredient lines from Recipe JSON-LD, never paths or directions",()=>{
+test("file import reads ingredient lines and directions without embedded URLs or metadata",()=>{
   const data=parseImport(JSON.stringify({"@graph":[{"@type":"Recipe",name:"Bowl",recipeYield:"4 servings",
-    recipeIngredient:["1 1/2 cups rice","250 g beef"],recipeInstructions:"discard me"}]}));
+    recipeIngredient:["1 1/2 cups rice","250 g beef"],url:"discard me",recipeInstructions:[{"@type":"HowToSection",
+      name:"prep",itemListElement:[{text:"<p>Mix &amp; season.</p>",image:"discard me",url:"discard me"}]},"Simmer."]}]}));
   expect(data).toMatchObject({name:"Bowl",makes:4,rows:[{query:"rice",amount:1.5},{query:"beef",amount:250}]});
   expect(JSON.stringify(data)).not.toContain("discard me");
+  expect(data.steps).toEqual(["prep — Mix & season.","Simmer."]);
   expect(suggest({portions:[["1 cup",183],["100 g",100]]},data.rows[1])).toEqual({index:1,servings:2.5});
   expect(suggest({portion:"1 cup"},parseLine("½ cup milk")).servings).toBe(0.5);
   expect(suggest({portion:"1 bowl"},parseLine("250 g soup")).servings).toBeUndefined();
   for(const s of ["{}", "[]", "a".repeat(501),"rice\n".repeat(51)]) expect(()=>parseImport(s)).toThrow();
+});
+
+test("only explicit safe recipe links and bounded plain cooking details belong to a recipe",()=>{
+  const recipe={name:"Soup",makes:1,items:[ingredient(nihari)],steps:["Stir","Serve"],notes:"More cumin",sourceUrl:"https://food.example/soup"};
+  expect(validRecipes([recipe])).toBe(true);
+  expect(asServing(recipe)).not.toHaveProperty("notes");
+  expect(recipeLink("https://food.example/soup?p=3&utm_campaign=x&token=hidden#steps",true)).toBe("https://food.example/soup?p=3");
+  for(const sourceUrl of ["javascript:alert(1)","http://food.example/","https://user:x@food.example/a","https://host.local/","https://127.0.0.1/","https://food.example:88/","https://host.example/ bad"]){
+    expect(validRecipes([{...recipe,sourceUrl}])).toBe(false);
+  }
+  for(const steps of [[],[{}],[""],["a".repeat(2001)],Array(61).fill("Stir"),Array(7).fill("b".repeat(1800))])
+    expect(validRecipes([{...recipe,steps}])).toBe(false);
+  expect(cookingSteps("Wash.\nSimmer.")).toEqual(["Wash.","Simmer."]);
+  expect(cookingSteps(["ok","x".repeat(2001)])).toEqual([]);
+  expect(validRecipes([{...recipe,notes:"x".repeat(1501)}])).toBe(false);
 });
 
 test("nutrition needs a known yield, one serving and explicit units",()=>{
