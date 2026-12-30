@@ -12,6 +12,7 @@ Vitamin K totals combine K1, MK-4 and MK-7 in micrograms. The synthetic vitamin 
 | Whey protein | Optimum Nutrition | `B002DYIZH6` | 1 scoop | [24 g protein per scoop](https://www.optimumnutrition.com/en-us/products/gold-standard-100-whey-protein-powder) |
 | Creatine monohydrate | Optimum Nutrition | `B002DYIZEE` | 1 rounded teaspoon | [5 g per serving](https://www.optimumnutrition.com/en-us/products/creatine-monohydrate-micronized-powder) |
 | Creatine monohydrate | Nutricost | `B00GL2HMES` | 1 scoop | [5 g per scoop](https://nutricost.com/products/nutricost-creatine-monohydrate-powder-500-grams) |
+| Creatine monohydrate | Orgain | `B0DWGM5ZXQ` | 1 scoop | [5 g per scoop, unflavored 17.64 oz canister](https://orgain.com/products/creatine-monohydrate-micronized-powder) |
 | Garlic extract | Horbäach | `B07M92SR4M` | 3 softgels | [36 mg concentrate per 3 softgels](https://horbaach.com/products/odorless-garlic-200-softgels-cl795) |
 | Garlic extract | Kyolic | `B00012NGIA` | 2 capsules | [600 mg per 2 capsules](https://kyolic.com/product/kyolic-formula-100/) |
 | Ginger root | Horbäach | `B07Z9P38D1` | 2 capsules | [1,500 mg ginger blend per 2 capsules](https://horbaach.com/products/ginger-root-extract-150-capsules-cl3293) |
@@ -59,9 +60,10 @@ Vitamin K totals combine K1, MK-4 and MK-7 in micrograms. The synthetic vitamin 
 | Omega 3 Fish Oil with EPA and DHA | Sports Research | `B07DX89ZHN` | 1 softgel | [690 mg EPA and 260 mg DHA per softgel](https://www.sportsresearch.com/products/omega-3-fish-oil-alaskaomegar-1250mg) |
 | Omega 3 Fish Oil with EPA and DHA | Nordic Naturals | `B0739KKHWL` | 2 softgels | [650 mg EPA and 450 mg DHA per 2 softgels](https://www.nordic.com/cofa-results/?LotNumber=260546) |
 | Omega 3 Fish Oil with EPA and DHA | Viva Naturals | `B014LDT0ZM` | 2 softgels | [1,500 mg EPA, 570 mg DHA and 50 mg DPA per 2 softgels](https://vivanaturals.com/products/fish-oil) |
-| CoQ10 ubiquinol | Qunol | `B072LD2NZ7` | 1 softgel | [100 mg per softgel](https://www.qunol.com/products/qunol-mega-ubiquinol) |
-| CoQ10 ubiquinol | Life Extension | `B00H4HT0EE` | 1 softgel | [100 mg per softgel](https://www.lifeextension.com/vitamins-supplements/item01929/super-ubiquinol-coq10) |
-| CoQ10 ubiquinol | Healthy Origins | `B00DTXBD6K` | 1 softgel | [300 mg ubiquinol per softgel](https://healthyorigins.com/products/ubiquinol-300mg) |
+| CoQ10 | Qunol | `B072LD2NZ7` | 1 softgel | [100 mg per softgel](https://www.qunol.com/products/qunol-mega-ubiquinol) |
+| CoQ10 | Life Extension | `B00H4HT0EE` | 1 softgel | [100 mg per softgel](https://www.lifeextension.com/vitamins-supplements/item01929/super-ubiquinol-coq10) |
+| CoQ10 | Healthy Origins | `B00DTXBD6K` | 1 softgel | [300 mg ubiquinol per softgel](https://healthyorigins.com/products/ubiquinol-300mg) |
+| CoQ10 | Doctor’s Best | `B0019GW3G8` | 1 softgel | [100 mg ubiquinone + 5 mg BioPerine per softgel](https://doctorsbest.com/products/doctor-s-best-high-absorption-coq10-100-mg-120-softgels-10930) |
 | Calcium magnesium zinc | Nature Made | `B000OD1F7U` | 1 tablet | [Ca 333 mg · Mg 133 mg · Zn 5 mg per tablet](https://www.naturemade.com/products/nature-made-calcium-magnesium-and-zinc-with-vitamin-d3-tablets) |
 | Calcium magnesium zinc | Nature’s Bounty | `B002BXAMJS` | 3 caplets | [Ca 1,000 mg · Mg 400 mg · Zn 25 mg per 3 caplets](https://naturesbounty.com/products/calcium-magnesium-zinc-100-coated-tablets) |
 | Taurine | NOW Foods | `B0019LRYD0` | 1 capsule | [1,000 mg per capsule](https://www.nowfoods.com/products/supplements/taurine-double-strength-1000-mg-veg-capsules) |
