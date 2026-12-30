@@ -533,6 +533,9 @@ func (a *app) api(w http.ResponseWriter, r *http.Request) {
 	case "POST /api/nutrition/recipe":
 		importRecipe(w, r, recipeHTTP)
 		return
+	case "POST /api/nutrition/refine":
+		a.refineMeal(w, r, key)
+		return
 	case "POST /api/nutrition/scan":
 		a.scanMeal(w, r, key)
 		return

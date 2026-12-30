@@ -6,6 +6,7 @@ import Nutrition from "../../src/Nutrition.svelte";
 import {canScanMeals, request} from "../../src/api.js";
 import {loadSurvey, migas} from "../../src/foodCatalog.js";
 import {identify, choose, serving, totals} from "../../src/plate.js";
+import {portionChange, fitted, fromParts, ingredient, currentParts} from "../../src/mealRefine.js";
 import {validFoodLog} from "../../src/nutrition.js";
 
 vi.mock("../../src/api.js",async original=>({...await original(),canScanMeals:vi.fn(()=>true),request:vi.fn()}));
@@ -107,4 +108,91 @@ test("saved servings never infer grams, and replacements reset incompatible port
   expect(row.amount).toBeNull();
   expect(serving(row,1,"Lunch",false)).toBeNull();
   expect(identify({name:"Migas",grams:330,cups:null},catalog,[]).amount).toBeNull();
+});
+
+test("portion benchmark, whole shares and unsupported cup conversions",async()=>{
+  const catalog=await loadSurvey();
+  const row=identify({...guesses[0],grams:450},catalog,[]);
+  const at=n=>serving({...row,amount:n},1,"Lunch",false).nutrients;
+  expect(at(row.amount).calories).toBe(468);
+  expect(at(375).calories).toBe(390);
+  expect(at(375).protein).toBeCloseTo(26.81);
+  expect(portionChange("approximately two cups",row).amount).toBe(392);
+  expect(portionChange("two cups, more rice and less chicken",row)).toMatchObject({amount:392,rest:"more rice and less chicken"});
+  expect(portionChange("I ate only half",row)).toEqual({share:.5});
+  expect(portionChange("1.5 oz",row).amount).toBeCloseTo(42.52);
+  expect(portionChange("two cups of chicken",row)).toBeNull();
+  expect(portionChange("two cups",{food:{portion:"1 bowl"}}).error).toMatch(/no cup/);
+  expect(identify({...guesses[0],grams:null,cups:2},catalog,[]).amount).toBe(392);
+  const parts=["white rice","chicken breast","ghee"].map((name,i)=>ingredient({name,grams:[250,100,5][i]},catalog));
+  const mixed=fromParts(row,fitted(parts,392),"ingredients");
+  expect(mixed.amount).toBe(392);
+  expect(currentParts({...mixed,amount:196}).reduce((n,p)=>n+p.grams,0)).toBeCloseTo(196);
+  expect(fromParts(row,[parts[0],parts[0]],"ingredients")).toBeNull();
+  expect(fromParts(row,[ingredient({name:"unknown ingredient",grams:50},catalog)],"ingredients")).toBeNull();
+});
+
+test("review a cup correction, undo it, adjust ingredients, then log half once",async()=>{
+  request.mockResolvedValueOnce({foods:[{...guesses[0],grams:450}],review:"review-key"});
+  const {user,write,saveProfileField}=await show();
+  await user.click(button("Send to OpenAI"));
+  const refine=async()=>user.click(await screen.findByRole("button",{name:"Refine estimate"}));
+  await refine();
+  await user.type(screen.getByLabelText("What would you change?"),"approximately two cups");
+  await user.click(button("Preview change"));
+  expect(screen.getByText(/2 cups ≈ 392 g/)).toBeTruthy();
+  await user.click(button("Use estimate"));
+  expect(screen.getByLabelText("Biryani with chicken in g").value).toBe("392");
+  await user.click(button("Undo refinement"));
+  expect(screen.getByLabelText("Biryani with chicken in g").value).toBe("450");
+  await refine();
+  await user.click(button("About 2 cups"));
+  await user.click(button("Use estimate"));
+  await refine();
+  await user.click(button("More rice, less chicken"));
+  expect(request).toHaveBeenCalledTimes(1);
+  request.mockResolvedValueOnce({mode:"ingredients",note:"Check the assumed cooking oil.",parts:[
+    {name:"white rice",grams:300},{name:"chicken breast",grams:82},{name:"ghee",grams:10}
+  ]});
+  await user.click(button("Send text to OpenAI"));
+  expect(request.mock.lastCall[1]).toEqual({consent:true,review:"review-key",correction:{
+    dish:"Biryani with chicken",portion:"392 g",change:"More rice and less chicken",parts:[]
+  }});
+  expect(await screen.findByText(/Check the assumed cooking oil/)).toBeTruthy();
+  await fireEvent.input(screen.getByLabelText("Grams for white rice"),{target:{value:"320"}});
+  await fireEvent.input(screen.getByLabelText("Grams for chicken breast"),{target:{value:"62"}});
+  await user.click(button("Use estimate"));
+  expect(write).not.toHaveBeenCalled();
+  await user.click(button("½"));
+  await user.click(screen.getByText("Save the full plate to My Recipes"));
+  await user.type(screen.getByLabelText("Recipe name"),"Adjusted biryani");
+  await user.click(button("Save recipe"));
+  const items=saveProfileField.mock.lastCall[1][0].items;
+  expect(items.map(i=>i.portion)).toEqual(["320 g","62 g","10 g"]);
+  await user.click(button("Log meal"));
+  await waitFor(()=>expect(write).toHaveBeenCalledTimes(1));
+  const day=write.mock.calls[0][0];
+  expect(validFoodLog(day)).toBe(true);
+  expect(day.items).toHaveLength(1);
+  expect(day.items[0].portion).toBe("196 g");
+  expect(day.items[0].nutrients.calories).toBeCloseTo((320*1.29+62*1.76+10*8.76)/2);
+  expect(JSON.stringify(day)).not.toMatch(/review-key|More rice|YWJj|private.jpg/);
+});
+
+test("clarification and text failures leave the original plate intact",async()=>{
+  request.mockResolvedValueOnce({foods:[guesses[0]],review:"key"})
+    .mockResolvedValueOnce({mode:"clarify",note:"How big were the pieces?",parts:[]})
+    .mockRejectedValueOnce(Error("Review expired"));
+  const {user,write}=await show();
+  await user.click(button("Send to OpenAI"));
+  await user.click(await screen.findByRole("button",{name:"Refine estimate"}));
+  await user.type(screen.getByLabelText("What would you change?"),"Only three pieces");
+  await user.click(button("Send text to OpenAI"));
+  expect(await screen.findByText(/How big were the pieces/)).toBeTruthy();
+  await user.type(screen.getByLabelText("What would you change?"),", 25 g each");
+  await user.click(button("Send text to OpenAI"));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  await user.click(button("Cancel"));
+  expect(screen.getByText("208 kcal")).toBeTruthy();
+  expect(write).not.toHaveBeenCalled();
 });

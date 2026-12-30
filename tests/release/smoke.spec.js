@@ -772,3 +772,47 @@ test("personal restaurant foods and a saved recipe survive mobile reload",async(
   await expect(page.getByRole("checkbox",{name:"Weekend breakfast eaten"})).toBeChecked();
   await fits();
 });
+
+test("Meal Photo refines biryani without another image or a duplicate entry",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await page.setViewportSize({width:375,height:812});
+  let photos=0,corrections=0;
+  await page.route("**/api/me?profile=1",async route=>{
+    const res=await route.fetch();
+    await route.fulfill({response:res,json:{...await res.json(),mealScan:true}});
+  });
+  await page.route("**/api/nutrition/scan",async route=>{
+    photos++;
+    await route.fulfill({json:{review:"local",foods:[{name:"Chicken biryani",grams:450,cups:null,uncertain:true}]}});
+  });
+  await page.route("**/api/nutrition/refine",async route=>{
+    corrections++;
+    const body=route.request().postDataJSON();
+    expect(body.jpeg).toBeUndefined();
+    expect(body.correction.portion).toBe("392 g");
+    await route.fulfill({json:{mode:"ingredients",note:"Check the cooking fat and chicken portion.",
+      parts:[{name:"White rice",grams:305},{name:"Chicken breast",grams:80},{name:"Ghee",grams:7}]}});
+  });
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("Add to Lunch").click();
+  await button("Meal Photo").click();
+  const sample=await page.evaluate(()=>document.createElement("canvas").toDataURL().split(",")[1]);
+  await page.getByLabel("Meal image",{exact:true}).setInputFiles({name:"sample.png",mimeType:"image/png",buffer:Buffer.from(sample,"base64")});
+  await button("Send to OpenAI").click();
+  await button("Refine estimate").click();
+  await page.getByLabel("What would you change?").fill("About two cups, more rice and less chicken");
+  await button("Send text to OpenAI").click();
+  await expect(page.getByText("Total 392 g")).toBeVisible();
+  const dialog=page.getByRole("dialog",{name:"Meal Photo",exact:true});
+  for(const width of [320,390,1100]){
+    await page.setViewportSize({width,height:812});
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  }
+  await button("Use estimate").click();
+  await expect(page.getByText("3 estimated ingredients")).toBeVisible();
+  await button("Undo refinement").click();
+  await expect(page.getByLabel("Biryani with chicken in g")).toHaveValue("450");
+  await button("Cancel").click();
+  expect([photos,corrections]).toEqual([1,1]);
+});

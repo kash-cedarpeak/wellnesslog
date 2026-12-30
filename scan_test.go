@@ -112,7 +112,11 @@ func TestPhotoGate(t *testing.T) {
 	if calls != 0 {
 		t.Fatal("provider used prematurely")
 	}
-	if call(account, session, a.origin, body, 200) != answer {
+	var success struct {
+		Foods  json.RawMessage
+		Review string
+	}
+	if json.Unmarshal([]byte(call(account, session, a.origin, body, 200)), &success) != nil || success.Review == "" || "{\"foods\":"+string(success.Foods)+"}" != answer {
 		t.Fatal("unexpected result")
 	}
 	answer = "sensitive provider error"

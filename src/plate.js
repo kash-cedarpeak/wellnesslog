@@ -19,16 +19,22 @@ export function identify(guess, catalog, saved) {
   if (food) choose(row,food);
   return row;
 }
+export function cupGrams(food) {
+  return food?.portions?.find(([label])=>/^1 cup(?:, cooked)?$/i.test(label))?.[1];
+}
 export function choose(row,food) {
+  delete row.parts;
   row.editing = false;
   row.food = food;
   row.query = food.name;
   // A saved serving is arbitrary. Never guess the weight of a bottle or scoop.
-  row.amount = food.saved ? null : unit(food)==="g" ? row.guess.grams :
+  const cup = cupGrams(food);
+  row.amount = food.saved ? null : unit(food)==="g" ? (row.guess.grams ??
+    (cup && row.guess.cups && words(row.guess.name)===words(food.name) ? round(cup*row.guess.cups) : null)) :
     unit(food)==="cups" && words(row.guess.name)===words(food.name) ? row.guess.cups : null;
 }
 export const unit = food => food.per100 || food.grams ? "g" : food.portion==="1 cup" ? "cups" : "servings";
-export const source = food => food.origin==="My Recipes" ? food.origin : food.saved ? "My Foods" : food.fdcId ? "USDA "+food.fdcId : "Recipe estimate";
+export const source = food => food.origin==="Ingredient estimate" ? food.origin : food.origin==="My Recipes" ? food.origin : food.saved ? "My Foods" : food.fdcId ? "USDA "+food.fdcId : "Recipe estimate";
 const round = value=>Math.round(value*10000)/10000;
 export function serving({food,amount,editing},share,meal,planned) {
   if (!food || editing || !Number.isFinite(amount) || amount<=0 || !(share>0 && share<=1)) return null;
