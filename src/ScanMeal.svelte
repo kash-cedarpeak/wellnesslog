@@ -1,5 +1,6 @@
 <script>
   import { onDestroy, untrack } from "svelte";
+  import EstimateRange from "./EstimateRange.svelte";
   import RefineMeal from "./RefineMeal.svelte";
   import {currentParts, scaledEntries} from "./mealRefine.js";
   import Camera from "@lucide/svelte/icons/camera";
@@ -17,6 +18,7 @@
   let slot=$state(untrack(()=>meal)), planned=$state(untrack(()=>date>today));
   let accepted=$state(false), recipeName=$state(""), savedAs=$state("");
   let reviewing=$state(false), reviewKey=$state(""), history=$state.raw([]);
+  let original=$state.raw(null);
   function apply(next,fraction){
     history=[...history.slice(-9),$state.snapshot({rows,share})];
     rows=$state.snapshot(next);
@@ -81,6 +83,8 @@
       reviewKey=data.review||"";
       history=[];
       rows=data.foods.map(guess=>identify(guess,catalog,saved));
+      const scanEntries=rows.map(r=>serving(r,1,slot,false));
+      original={...totals(scanEntries),partial:scanEntries.includes(null)};
       accepted=false;
       share=1;
       review=true;
@@ -131,9 +135,13 @@
       </div>
     </div>
   </div>
+  {#if original?.calories && (reviewing||history.length||rows.some(r=>r.measure)||share!==1||amounts.calories!==original.calories)}
+    <small>Original photo · {original.partial?"Matched items":"Full plate"} · {display(original.calories)} kcal · {display(original.protein)} g protein</small>
+  {/if}
   {#if reviewing}
     <RefineMeal {rows} {share} {catalog} review={reviewKey} {apply} cancel={()=>reviewing=false}/>
   {:else}
+  <EstimateRange {rows} {share} {catalog}/>
   <div class="line">
     <button class="green" disabled={busy||!rows.length||!writable} onclick={()=>reviewing=true}>Refine estimate</button>
     {#if history.length}<button disabled={busy} onclick={undo}>Undo refinement</button>{/if}
@@ -176,9 +184,13 @@
             </button>
             <label>{unit(row.food)==="servings"?row.food.portion:unit(row.food)}
               <input type="number" min="0.01" max={unit(row.food)==="g"?5000:100} inputmode="decimal" step="any"
-                aria-label={row.food.name+" in "+unit(row.food)} bind:value={row.amount} disabled={busy}/>
+                aria-label={row.food.name+" in "+unit(row.food)} bind:value={row.amount} oninput={()=>row.measure="fixed"} disabled={busy}/>
             </label>
           </div>
+          {#if row.adjustment}
+            <small>Last swap · {display(row.amount*row.adjustment.ratio)} g of {row.adjustment.minus} replaced with {row.adjustment.plus}</small>
+          {/if}
+          {#if row.preparation}<small>{row.preparation.style} preparation · {row.preparation.deltaPerUnit>0?"+":""}{display(row.amount*row.preparation.deltaPerUnit)} g cooking fat</small>{/if}
           {#if row.parts}
             <details>
               <summary>{row.parts.length} estimated ingredients</summary>

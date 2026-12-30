@@ -802,6 +802,17 @@ test("Meal Photo refines biryani without another image or a duplicate entry",asy
   await button("Send to OpenAI").click();
   await button("Refine estimate").click();
   await page.getByLabel("What would you change?").fill("About two cups, more rice and less chicken");
+  await button("Preview change").click();
+  await expect(page.getByLabel("Grams to swap")).toHaveValue("20");
+  await button("Light").click();
+  await expect(button("Light")).toHaveAttribute("aria-pressed","true");
+  await button("Regular").click();
+  await button("Use estimate").click();
+  await expect(page.getByText(/Original photo · Full plate · 468 kcal/)).toBeVisible();
+  await expect(page.getByText(/Estimated range/)).toBeVisible();
+  expect(corrections).toBe(0);
+  await button("Refine estimate").click();
+  await button("Suggest ingredients").click();
   await button("Send text to OpenAI").click();
   await expect(page.getByText("Total 392 g")).toBeVisible();
   const dialog=page.getByRole("dialog",{name:"Meal Photo",exact:true});
@@ -809,8 +820,11 @@ test("Meal Photo refines biryani without another image or a duplicate entry",asy
     await page.setViewportSize({width,height:812});
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   }
+  await expect(button("Use estimate")).toBeDisabled();
+  await page.getByLabel("I reviewed the change").check();
   await button("Use estimate").click();
   await expect(page.getByText("3 estimated ingredients")).toBeVisible();
+  await button("Undo refinement").click();
   await button("Undo refinement").click();
   await expect(page.getByLabel("Biryani with chicken in g")).toHaveValue("450");
   await button("Cancel").click();

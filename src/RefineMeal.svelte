@@ -1,4 +1,6 @@
 <script>
+  import EstimateRange from "./EstimateRange.svelte";
+  import {basePreparation,canPrepare,oilStyles,preparation,reviewFlags,swapFood,swapFor} from "./mealAdjust.js";
   import {onDestroy} from "svelte";
   import {request} from "./api.js";
   import {cupGrams, serving, totals, unit} from "./plate.js";
@@ -13,12 +15,24 @@
 
   const row=$derived(rows[index]);
   const name=r=>r.food?.name||r.guess.name||"Additional food";
-  const target=$derived(amount==null?row:{...row,amount});
+  let swapGrams=$state(0), style=$state("Regular"), acknowledged=$state("");
+  const target=$derived(amount==null?row:{...row,amount,measure:cups?"cups":"fixed"});
   const local=$derived(portionChange(text,row));
-  const needsAI=$derived(!local||!!local.rest);
+  const swap=$derived(swapFor(basePreparation(target),local?.rest||text,catalog));
+  const needsAI=$derived(!swap&&(!local||!!local.rest));
   const listMode=$derived(["ingredients","add","replace"].includes(mode));
   const grams=$derived(parts.reduce((s,p)=>s+(p.grams||0),0));
-  const changed=$derived(listMode?fromParts(target,parts,mode):target);
+  const candidate=$derived.by(()=>{
+    if(listMode){
+      const result=fromParts(target,parts,mode);
+      if(result&&mode==="ingredients")result.measure=target.measure;
+      return result;
+    }
+    if(mode==="swap")return swapFood(basePreparation(target),swap,swapGrams);
+    return target;
+  });
+  const adjustable=$derived(["ingredients","swap","fat"].includes(mode)&&canPrepare(candidate));
+  const changed=$derived(adjustable?preparation(candidate,style,catalog):candidate);
   const draft=$derived(mode==="add"?[...rows,changed]:rows.map((r,i)=>i===index?changed:r));
   const before=$derived(rows.map(r=>serving(r,share,"Lunch",false)));
   const after=$derived(draft.map(r=>r&&serving(r,fraction??share,"Lunch",false)));
@@ -29,9 +43,13 @@
   const metrics=[["calories","Calories"],["protein","Protein (g)"],["carbs","Carbs (g)"],["fat","Fat (g)"],["fiber","Fiber (g)"]];
   const initial=$derived(totals(before)), revised=$derived(totals(after));
   const cup=$derived(cupGrams(row.food));
+  const flags=$derived(valid&&["swap","ingredients","replace"].includes(mode)?reviewFlags(target,changed,text):[]);
+  const flagKey=$derived(flags.length?JSON.stringify([flags,revised]):"");
+  const canApply=$derived(valid&&(!flagKey||acknowledged===flagKey));
 
   function clear(){
-    parts=[];problem=mode=note="";amount=fraction=cups=null;
+    parts=[];problem=mode=note=acknowledged="";amount=fraction=cups=null;
+    style="Regular";swapGrams=0;
   }
   function manual(){
     clear();
@@ -59,7 +77,15 @@
   }
   async function propose(){
     if(!text.trim()||pending)return;
-    if(!needsAI){simple(local);return}
+    if(!needsAI){
+      simple(local||{});
+      if(swap&&!problem){
+        style=row.preparation?.style??"Regular";
+        swapGrams=swap.grams;
+        mode="swap";
+      }
+      return;
+    }
     clear();
     if(local){simple(local);mode="";if(problem)return}
     const change=local?.rest||text.trim();
@@ -82,12 +108,36 @@
       if(!controller.signal.aborted)problem=err.message;
     }finally{pending=false}
   }
+  function adjustFat(next){
+    if(!mode){clear();text=followup="";mode="fat"}
+    style=next;
+  }
   function addFat(){
     const existing=parts.find(p=>p.food?.fdcId===2710180);
     if(existing)existing.grams=Math.round((existing.grams+4.7)*100)/100;
     else parts.push(ingredient({name:"Vegetable oil",grams:4.7},catalog));
   }
 </script>
+
+{#snippet fatPicker(base)}
+  <div class="fat">
+    <b>Cooking fat</b>
+    <div role="group" aria-label="Cooking fat" class="seg">
+      {#each oilStyles as option}
+        <button disabled={pending||!preparation(base,option,catalog)}
+          aria-pressed={(mode?style:row.preparation?.style??"Regular")===option}
+          onclick={()=>adjustFat(option)}>{option}</button>
+      {/each}
+    </div>
+    {#if mode&&changed?.preparation}
+      {#if mode==="ingredients"}<small>The editable weights show the Regular recipe. The final estimate includes the selected adjustment.</small>{/if}
+      <small>{changed.preparation.style} · {fmt(Math.abs(changed.preparation.deltaPerUnit*changed.amount))} g {changed.preparation.deltaPerUnit>0?"more":"less"} cooking fat for the full portion. {base.parts?"Other ingredients scale to keep the weight fixed.":""}</small>
+    {:else}
+      <small>Regular uses the existing estimate. Light and Rich adjust by up to 1 tsp per {weight(base)?"375 g":"serving"}.</small>
+    {/if}
+    {#if mode&&!changed}<small role="alert">Choose Regular or review the ingredients.</small>{/if}
+  </div>
+{/snippet}
 
 <div class="refine">
   <div class="line"><h3>Refine estimate</h3><button onclick={cancel}>Cancel</button></div>
@@ -112,11 +162,13 @@
         <button disabled={pending} onclick={()=>quick("About two cups")}>About 2 cups</button>
       {/if}
       <button disabled={pending} onclick={()=>quick("Half the plate")}>Half the plate</button>
-      {#if /rice|biryani|pilaf/i.test(name(row))}
+      {#if swapFor(row,"More rice and less chicken",catalog)}
         <button disabled={pending} onclick={()=>quick("More rice and less chicken")}>More rice, less chicken</button>
       {/if}
       <button disabled={pending} onclick={()=>quick("Estimate the ingredients, including likely cooking fat")}>Suggest ingredients</button>
-      <button disabled={pending} onclick={()=>quick("It was quite oily. Estimate the total cooking oil in the breakdown.")}>Extra oil</button>
+      {#if row.parts&&swapFor(row,"More chicken and less rice",catalog)}
+        <button disabled={pending} onclick={()=>quick("More chicken and less rice")}>More chicken, less rice</button>
+      {/if}
     </div>
     {#if followup}<small role="status">{followup} Add the detail to your correction.</small>{/if}
     {#if needsAI&&text.trim()}
@@ -126,8 +178,20 @@
     <button class="bright" disabled={!text.trim()||pending||(needsAI&&!review)} onclick={propose}>
       {pending?"Estimating ingredients…":needsAI&&text.trim()?"Send text to OpenAI":"Preview change"}
     </button>
+    {#if canPrepare(row)}{@render fatPicker(row)}{/if}
     <button class="green" disabled={pending} onclick={manual}>{row.parts?"Edit ingredients":"Enter ingredients manually"}</button>
   {:else}
+    {#if mode==="swap"&&swap}
+      <div class="swap">
+        <label>Replace {swap.minus.name} with {swap.plus.name}
+          <b>{swapGrams} g each · {summary(target)} total</b>
+          <input type="range" aria-label="Grams to swap" min="1" max={swap.max} step="1" bind:value={swapGrams}/>
+        </label>
+        <small>{target.parts?"Using the reviewed ingredients.":"Estimated exchange within the original dish. The photo cannot tell us the exact ingredient weights."}</small>
+        <small>Less · {swap.minus.food.name}<br/>More · {swap.plus.food.name}</small>
+      </div>
+      {#if !changed}<small role="alert">This swap exceeds the estimated nutrients. Try a smaller amount.</small>{/if}
+    {/if}
     {#if listMode}
       <b>{mode==="add"?"Add a side":mode==="replace"?"Replace food":"Ingredient breakdown"} · {name(row)}</b>
       <small>{note}</small>
@@ -148,6 +212,7 @@
             {#if part.food}<button onclick={()=>part.editing=false}>Keep {part.food.name}</button>{/if}
           {:else}
             <button class="match" onclick={()=>{part.query=part.name;part.editing=true}}>
+              {#if part.name!==part.food.name}<small>{part.name} · Suggested match</small>{/if}
               <span>{part.food.name}</span><small>USDA {part.food.fdcId} · Change</small>
             </button>
           {/if}
@@ -174,6 +239,7 @@
       {#if !changed}<small role="alert">Match each ingredient once and check the weights. Total must be between 0.1 and 5,000 g.</small>
       {:else if !valid}<small role="alert">Check for duplicate foods, missing portions or a full plate (12 foods).</small>{/if}
     {/if}
+    {#if adjustable}{@render fatPicker(candidate)}{/if}
     {#if mode==="portion"&&fraction!=null}
       <b>Plate share · {share*100}% → {fraction*100}%</b>
     {:else if mode!=="add"}
@@ -190,9 +256,18 @@
         {/each}
       </div>
     {/if}
+    {#if valid}<EstimateRange rows={draft} share={fraction??share} {catalog}/>{/if}
+    {#if flags.length}
+      <div class="warning" role="alert">
+        <b>Check this change</b>
+        {#each flags as flag}<span>{flag}</span>{/each}
+        <label class="ack"><input type="checkbox" checked={acknowledged===flagKey}
+          onchange={e=>acknowledged=e.currentTarget.checked?flagKey:""}/>I reviewed the change</label>
+      </div>
+    {/if}
     <div class="line">
       <button onclick={clear}>Back</button>
-      <button class="bright" disabled={!valid} onclick={()=>{if(valid)apply(draft,fraction??share)}}>Use estimate</button>
+      <button class="bright" disabled={!canApply} onclick={()=>{if(canApply)apply(draft,fraction??share)}}>Use estimate</button>
     </div>
   {/if}
 </div>
@@ -200,6 +275,14 @@
 <style>
   .refine,.part,.match,label,.hits,.compare{display:grid;gap:9px;min-width:0;grid-template-columns:minmax(0,1fr)}
   .refine{gap:12px;overflow-wrap:anywhere}
+  .swap,.fat,.warning{display:grid;gap:7px;min-width:0}
+  .fat .seg{width:100%}
+  .fat button{flex:1;min-width:0;padding-inline:3px}
+  .swap b{color:var(--accent)}
+  .warning{background:var(--bg);padding:12px;border-radius:12px;font-size:.9rem}
+  .warning b{color:var(--orange)}
+  .ack{display:flex;align-items:center;gap:8px;min-height:40px}
+  .ack input{width:18px;height:18px}
   .line,.chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
   .line{justify-content:space-between}
   .line h3{margin:0}
