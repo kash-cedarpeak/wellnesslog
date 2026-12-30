@@ -1,27 +1,19 @@
+import {matchFood, sauceSuggestion} from "./mealMatches.js";
 import {cupGrams, serving, totals, unit} from "./plate.js";
 import {searchFoods} from "./foodCatalog.js";
 
 const round=n=>Math.round(n*100)/100;
-const aliases={
-  rice:2708408, "white rice":2708408, "cooked rice":2708408, "cooked white rice":2708408,
-  "brown rice":2708414, "basmati rice":2708408, "chicken breast":2705968,
-  "grilled chicken breast":2705968, "cooked chicken breast":2705968,
-  "vegetable oil":2710180, oil:2710180, ghee:2710168, "olive oil":2710186,
-  butter:2710154, "corn tortilla":2707823, "tortilla chips":2708202, "scrambled eggs":2707198,
-  "stew beef":2705849, "beef stew meat":2705849,
-};
 // Always expose the full source name for an approximate ingredient match.
 // A search result that merely contains the words is never auto-selected.
 export function partOptions(query,catalog){
   const key=query.trim().toLowerCase();
   if(!key)return [];
-  const first=catalog.find(f=>f.fdcId===aliases[key]);
+  const first=matchFood(query,catalog)??(sauceSuggestion(query)?catalog.find(f=>f.fdcId===2710178):null);
   const hits=searchFoods(query,catalog).filter(r=>r.food.per100&&r.food!==first).slice(0,8).map(r=>r.food);
   return first?[first,...hits]:hits;
 }
 export function ingredient({name,grams},catalog){
-  const key=name.trim().toLowerCase();
-  const food=catalog.find(f=>f.fdcId===aliases[key]||f.name.toLowerCase()===key);
+  const food=matchFood(name,catalog);
   return {name,grams,food,query:name,editing:!food};
 }
 export const emptyPart=()=>({name:"",grams:null,food:null,query:"",editing:true});

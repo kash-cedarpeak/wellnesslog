@@ -150,17 +150,23 @@ test("review a cup correction, undo it, adjust ingredients, then log half once",
   await user.click(button("Use estimate"));
   await refine();
   await user.click(button("More rice, less chicken"));
+  await user.click(button("Preview change"));
+  expect(screen.getByLabelText("Grams to swap").value).toBe("20");
   expect(request).toHaveBeenCalledTimes(1);
+  await user.click(button("Back"));
+  await user.click(button("Suggest ingredients"));
   request.mockResolvedValueOnce({mode:"ingredients",note:"Check the assumed cooking oil.",parts:[
     {name:"white rice",grams:300},{name:"chicken breast",grams:82},{name:"ghee",grams:10}
   ]});
   await user.click(button("Send text to OpenAI"));
   expect(request.mock.lastCall[1]).toEqual({consent:true,review:"review-key",correction:{
-    dish:"Biryani with chicken",portion:"392 g",change:"More rice and less chicken",parts:[]
+    dish:"Biryani with chicken",portion:"392 g",change:"Estimate the ingredients, including likely cooking fat",parts:[]
   }});
   expect(await screen.findByText(/Check the assumed cooking oil/)).toBeTruthy();
   await fireEvent.input(screen.getByLabelText("Grams for white rice"),{target:{value:"320"}});
   await fireEvent.input(screen.getByLabelText("Grams for chicken breast"),{target:{value:"62"}});
+  expect(button("Use estimate").disabled).toBe(true);
+  await user.click(screen.getByLabelText("I reviewed the change"));
   await user.click(button("Use estimate"));
   expect(write).not.toHaveBeenCalled();
   await user.click(button("½"));

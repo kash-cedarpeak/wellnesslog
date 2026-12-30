@@ -1,3 +1,4 @@
+import {matchFood} from "./mealMatches.js";
 import {foodTitle} from "./nutrition.js";
 import {searchFoods} from "./foodCatalog.js";
 import {surface} from "./imageReader.js";
@@ -14,7 +15,7 @@ export function options(query, catalog, saved) {
 }
 export function identify(guess, catalog, saved) {
   const name = words(guess.name);
-  const food = options(guess.name,catalog,saved).find(f=>words(foodTitle(f))===name);
+  const food = options(guess.name,catalog,saved).find(f=>words(foodTitle(f))===name)??matchFood(guess.name,catalog);
   const row = {guess,food:null,amount:null,query:guess.name,editing:true};
   if (food) choose(row,food);
   return row;
@@ -24,6 +25,9 @@ export function cupGrams(food) {
 }
 export function choose(row,food) {
   delete row.parts;
+  delete row.preparation;
+  delete row.adjustment;
+  delete row.measure;
   row.editing = false;
   row.food = food;
   row.query = food.name;
@@ -34,7 +38,7 @@ export function choose(row,food) {
     unit(food)==="cups" && words(row.guess.name)===words(food.name) ? row.guess.cups : null;
 }
 export const unit = food => food.per100 || food.grams ? "g" : food.portion==="1 cup" ? "cups" : "servings";
-export const source = food => food.origin==="Ingredient estimate" ? food.origin : food.origin==="My Recipes" ? food.origin : food.saved ? "My Foods" : food.fdcId ? "USDA "+food.fdcId : "Recipe estimate";
+export const source = food => food.adjusted ? "Adjusted estimate" : food.origin==="Ingredient estimate" ? food.origin : food.origin==="My Recipes" ? food.origin : food.saved ? "My Foods" : food.fdcId ? "USDA "+food.fdcId : "Recipe estimate";
 const round = value=>Math.round(value*10000)/10000;
 export function serving({food,amount,editing},share,meal,planned) {
   if (!food || editing || !Number.isFinite(amount) || amount<=0 || !(share>0 && share<=1)) return null;
