@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -21,9 +20,6 @@ type photoService struct {
 	key        string
 	httpClient *http.Client
 	queue      chan struct{}
-	lock       sync.Mutex
-	date       string
-	usage      map[string]int
 }
 
 func photoServiceFor(key string) *photoService {
@@ -37,20 +33,20 @@ func photoServiceFor(key string) *photoService {
 	}}
 }
 
-// Per instance. The provider's usage controls are independent of these counters.
-func (p *photoService) reserve(account string) bool {
-	p.lock.Lock()
-	defer p.lock.Unlock()
-	day := time.Now().UTC().Format(time.DateOnly)
-	if p.date != day {
-		p.date = day
-		p.usage = map[string]int{}
-	}
-	if p.usage[account] >= 20 {
-		return false
-	}
-	p.usage[account]++
-	return true
+const dailyMealScans = 10
+
+// A single conditional upsert serializes competing attempts, including across
+// service restarts and replicas. The database supplies the UTC date.
+func (a *app) reserveScan(ctx context.Context, account string) (bool, error) {
+	tag, err := a.db.Exec(ctx, `
+		INSERT INTO meal_scan_usage AS u (account, scan_day, attempts)
+		VALUES ($1, (statement_timestamp() AT TIME ZONE 'UTC')::date, 1)
+		ON CONFLICT (account) DO UPDATE
+		SET scan_day=excluded.scan_day,
+		    attempts=CASE WHEN u.scan_day < excluded.scan_day THEN 1 ELSE u.attempts+1 END
+		WHERE u.scan_day < excluded.scan_day
+		   OR (u.scan_day = excluded.scan_day AND u.attempts < $2)`, account, dailyMealScans)
+	return tag.RowsAffected() == 1, err
 }
 
 type plate struct {
@@ -69,7 +65,8 @@ func strictJSON(src io.Reader, v any) bool {
 	return d.Decode(v) == nil && d.Decode(new(any)) == io.EOF
 }
 
-func (p *photoService) scan(w http.ResponseWriter, r *http.Request, account string) {
+func (a *app) scanMeal(w http.ResponseWriter, r *http.Request, account string) {
+	p := a.photos
 	w.Header().Set("Cache-Control", "no-store")
 	if p == nil {
 		w.WriteHeader(http.StatusNotFound)
@@ -103,7 +100,13 @@ func (p *photoService) scan(w http.ResponseWriter, r *http.Request, account stri
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if !p.reserve(account) {
+	allowed, err := a.reserveScan(r.Context(), account)
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if !allowed {
+		w.Header().Set("X-Meal-Scans-Remaining", "0")
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}

@@ -669,3 +669,48 @@ test("a food portion contributes across nutrients, persists on reload and can be
   await button("Remove").click();
   await expect(chart.getByText("No food logged for this date.")).toBeVisible();
 });
+
+test("personal restaurant foods and a saved recipe survive mobile reload",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const fits=async()=>{
+    const overflow=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll("dialog[open],dialog[open] .modalInside")].some(el=>el.scrollWidth>el.clientWidth+2));
+    expect(overflow).toBe(false);
+  };
+  await page.setViewportSize({width:375,height:812});
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("Add to Lunch").click();
+  await page.getByLabel("Find a food").fill("burger");
+  await page.getByRole("button",{name:/^Hamburger, from fast food, 1 medium patty/}).click();
+  await page.getByLabel("Restaurant (optional)").fill("Market Grill");
+  await fits();
+  await button("Save to My Foods").click();
+  const favorite=button("Add Hamburger, from fast food, 1 medium patty · Market Grill");
+  await favorite.click();
+  await button("Log food").click();
+  await expect(page.getByRole("checkbox",{name:/Market Grill eaten/})).toBeChecked();
+  await button("My Recipes").click();
+  await button("New recipe").click();
+  await page.getByLabel("Recipe name").fill("Weekend breakfast");
+  await button("+ Add ingredient").click();
+  await page.getByRole("button",{name:/^Migas/}).click();
+  await button("Use ingredient").click();
+  await fits();
+  await button("Save recipe").click();
+  await expect(button("Add Weekend breakfast")).toBeVisible();
+  await page.reload();
+  await button("Nutrition").click();
+  await expect(page.getByRole("checkbox",{name:/Market Grill eaten/})).toBeChecked();
+  await button("My Foods").click();
+  const search=page.getByRole("searchbox",{name:"Search by food or restaurant"});
+  await search.fill("different cafe");
+  await expect(favorite).toHaveCount(0);
+  await search.fill("grill burger");
+  await expect(favorite).toBeVisible();
+  await fits();
+  await button("My Recipes").click();
+  await button("Add Weekend breakfast").click();
+  await button("Log food").click();
+  await expect(page.getByRole("checkbox",{name:"Weekend breakfast eaten"})).toBeChecked();
+  await fits();
+});

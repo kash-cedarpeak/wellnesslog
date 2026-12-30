@@ -5,21 +5,29 @@
   import X from "@lucide/svelte/icons/x";
   import { request } from "./api.js";
   import { loadSurvey, overlap } from "./foodCatalog.js";
-  import { mealNames, nutrients } from "./nutrition.js";
+  import { foodTitle, mealNames, nutrients } from "./nutrition.js";
   import { previewMeal, options, identify, choose, serving, totals, unit, source } from "./plate.js";
 
-  let {date,today,meal,back,close,active,saved,save,busy,error,writable}=$props();
+  let {date,today,meal,back,close,active,saved,save,saveRecipe,busy,error,writable}=$props();
   let camera=$state(), library=$state(), photo=$state(""), hint=$state("");
   let waiting=$state(""), problem=$state(""), review=$state(false);
   let catalog=$state.raw([]), rows=$state([]), share=$state(1);
   let slot=$state(untrack(()=>meal)), planned=$state(untrack(()=>date>today));
-  let accepted=$state(false);
+  let accepted=$state(false), recipeName=$state(""), savedAs=$state("");
+  async function remember(){
+    if(incomplete || !recipeName.trim() || busy)return;
+    const items=rows.map(row=>{
+      const {meal, ...item}=serving(row,1,slot,false);
+      return item;
+    });
+    if(await saveRecipe({name:recipeName.trim(),makes:1,items}))savedAs=recipeName.trim();
+  }
   const controller=new AbortController();
   onDestroy(()=>controller.abort());
 
   const entries=$derived(rows.map(row=>serving(row,share,slot,planned)));
   const amounts=$derived(totals(entries));
-  const extra=$derived(nutrients.filter(n=>amounts[n.key] && !["calories","protein","carbs","fat"].includes(n.key)));
+  const extra=$derived(nutrients.filter(n=>amounts[n.key] && !["calories","protein","carbs","fat","fiber"].includes(n.key)));
   const overlaps=$derived([...new Set(entries.filter(item=>item && overlap(item.name,active)).map(item=>item.name))]);
   const incomplete=$derived(!entries.length || entries.some(entry=>!entry));
   const ready=$derived(!busy && writable && !incomplete && (!overlaps.length || accepted));
@@ -80,6 +88,7 @@
   <label>Food description (optional)
     <input bind:value={hint} type="text" maxlength="160" placeholder="Chicken biryani with raita" disabled={!!waiting}/>
   </label>
+  <small>Up to 10 meal photos a day per account. Resets at midnight UTC. Each submission for analysis counts, including retries.</small>
   <small>Only <b>Send to OpenAI</b> shares the resized photo and description. OpenAI may keep them for safety checks. WellnessLog saves only the foods you confirm. <a href="https://developers.openai.com/api/docs/guides/your-data/" rel="noreferrer" target="_blank">Data policy</a></small>
   {#if waiting}<small role="status">{waiting}</small>{/if}
   {#if problem}<small role="alert">{problem}</small>{/if}
@@ -96,6 +105,7 @@
       <div class="macros">
         <span>Protein<b>{display(amounts.protein)} g</b></span>
         <span>Carbs<b>{display(amounts.carbs)} g</b></span>
+        <span>Fiber<b>{display(amounts.fiber)} g</b></span>
         <span>Fat<b>{display(amounts.fat)} g</b></span>
       </div>
     </div>
@@ -125,15 +135,15 @@
           {#if row.query.trim()}
             <div class="results">
               {#each options(row.query,catalog,saved) as food}
-                <button disabled={busy} onclick={()=>{choose(row,food);accepted=false}}>{food.name} <small>{source(food)}</small></button>
+                <button disabled={busy} onclick={()=>{choose(row,food);accepted=false}}>{foodTitle(food)} <small>{source(food)}</small></button>
               {:else}<small>No match. Try another name or remove this food.</small>{/each}
             </div>
           {/if}
-          {#if row.food}<button disabled={busy} onclick={()=>row.editing=false}>Keep {row.food.name}</button>{/if}
+          {#if row.food}<button disabled={busy} onclick={()=>row.editing=false}>Keep {foodTitle(row.food)}</button>{/if}
         {:else}
           <div class="portion">
             <button class="change" disabled={busy} onclick={()=>{row.query=row.food.name;row.editing=true;accepted=false}}>
-              <span>{row.food.name}</span>
+              <span>{foodTitle(row.food)}</span>
               <small>{source(row.food)} · Change</small>
             </button>
             <label>{unit(row.food)==="servings"?row.food.portion:unit(row.food)}
@@ -162,6 +172,15 @@
       {#each extra as n}
         <div class="line"><span>{n.name}</span><span>{display(amounts[n.key])} {n.unit}</span></div>
       {/each}
+    </details>
+  {/if}
+  {#if saveRecipe}
+    <details>
+      <summary>Save the full plate to My Recipes</summary>
+      <small>Save the reviewed foods as one serving. Your diary will use the share you choose above.</small>
+      <label>Recipe name<input maxlength="120" bind:value={recipeName} disabled={busy}/></label>
+      <button class="green" disabled={!ready||!recipeName.trim()||recipeName.trim()===savedAs} onclick={remember}>Save recipe</button>
+      {#if savedAs}<small role="status">Saved {savedAs} in My Recipes.</small>{/if}
     </details>
   {/if}
   {#if overlaps.length}

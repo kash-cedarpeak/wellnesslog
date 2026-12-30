@@ -1,3 +1,8 @@
+-- One counter per opaque account, shared by all instances. No image or diary data.
+CREATE TABLE IF NOT EXISTS meal_scan_usage (
+ account text PRIMARY KEY, scan_day date NOT NULL, attempts integer NOT NULL CHECK (attempts > 0)
+);
+
 CREATE TABLE IF NOT EXISTS login_sessions (
  token bytea PRIMARY KEY, owner text NOT NULL, expires timestamptz NOT NULL
 );

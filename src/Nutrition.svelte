@@ -1,8 +1,11 @@
 <script>
   import { onMount } from "svelte";
   import { shift, fmt } from "./data.js";
-  import { mealNames, validFoodLog, validSavedFoods, coverage, dailyDoses } from "./nutrition.js";
-  import { sameFood } from "./foodCatalog.js";
+  import { foodTitle, mealNames, validFoodLog, validSavedFoods, validRecipes, coverage, dailyDoses } from "./nutrition.js";
+  import RecipeEditor from "./RecipeEditor.svelte";
+  import {asServing, reusable} from "./recipes.js";
+  import {filterSavedFoods,sameFood} from "./foodCatalog.js";
+  import Search from "@lucide/svelte/icons/search";
   import { macroPlan } from "./macros.js";
   import FoodEntry from "./FoodEntry.svelte";
   import NutrientCoverage from "./NutrientCoverage.svelte";
@@ -21,8 +24,14 @@
   let {profile,entries,today,foodJournal,saveProfileField,library,healthPage}=$props();
   let date=$state(""), reading=$state(true),busy=$state(false),error=$state(""),readError=$state("");
   let row=$state.raw(), doses=$state.raw(new Map()), yesterday=$state.raw([]);
-  let draft=$state.raw(), showCoverage=$state(false), planned=$state(true), favorites=$state(false);
+  let draft=$state.raw(), showCoverage=$state(false), planned=$state(true), tab=$state("diary");
+  let editor=$state(null);
+  const recipes=$derived(profile.recipes??[]);
+  const dishes=$derived(recipes.map(recipe=>({recipe,food:asServing(recipe)})));
+  const catalog=$derived(reusable(profile));
   const saved=$derived(profile.savedFoods??[]);
+  let foodQuery=$state("");
+  const savedResults=$derived(filterSavedFoods(saved,foodQuery));
   const foods=$derived(row?.body.items??[]);
   const goals=$derived(macroPlan(profile.health,today));
   const full=$derived(coverage(entries,profile.nutrition,goals??{},foods,doses));
@@ -81,7 +90,7 @@
       if(!validFoodLog(body))throw Error("Check the amounts and names. A day holds up to 100 foods.");
       const version=await foodJournal.write(body,current.row?.version??0);
       apply(day,{...current,row:{body,version}});
-      draft=undefined;favorites=false;
+      draft=undefined;tab="diary";
       if(Array.isArray(item) ? item.some(f=>f.planned) : item?.planned) planned=true;
     }catch(e){error=e.message||"Couldn’t save. Please retry."}
     finally{busy=false}
@@ -99,8 +108,30 @@
     busy=true;error="";
     try{
       await saveProfileField("savedFoods",list.length?list:null);
-      if(onlySave){draft=undefined;favorites=true}
+      if(onlySave){draft=undefined;foodQuery="";tab="foods"}
     }catch(e){error=e.message||"Couldn’t update My Foods."}
+    finally{busy=false}
+  }
+  async function saveRecipe(recipe,index=null) {
+    if(locked)return false;
+    const list=[...recipes];
+    if(index===null)list.unshift(recipe);
+    else if(recipe)list[index]=recipe;
+    else list.splice(index,1);
+    if(!validRecipes(list)|| (recipe && !asServing(recipe))){
+      error="Check the amounts. My Recipes holds up to 50 recipes and 300 ingredients in total.";
+      return false;
+    }
+    if(recipe && list.some((r,i)=>i!==(index??0) && r.name.toLowerCase()===recipe.name.toLowerCase())){
+      error="You already have a recipe with this name. Choose a different name.";
+      return false;
+    }
+    busy=true;error="";
+    try{
+      await saveProfileField("recipes",list.length?list:null);
+      editor=null;
+      return true;
+    }catch(e){error=e.message||"Couldn’t save this recipe.";return false}
     finally{busy=false}
   }
 </script>
@@ -108,12 +139,17 @@
 <div class="diary">
   <div class="bar">
     <div class="switches">
-      <button aria-pressed={!favorites} onclick={()=>favorites=false}>Food diary</button>
-      <button aria-pressed={favorites} onclick={()=>favorites=true}>My Foods</button>
+      <button aria-pressed={tab==="diary"} onclick={()=>tab="diary"}>Food diary</button>
+      <button aria-pressed={tab==="foods"} onclick={()=>tab="foods"}>My Foods</button>
+      <button aria-pressed={tab==="recipes"} onclick={()=>tab="recipes"}>My Recipes</button>
     </div>
-    <button class="bright" disabled={locked||!!readError} onclick={()=>open()}><Plus size={18}/>Add food</button>
+    {#if tab==="recipes"}
+      <button class="bright" disabled={locked||!!readError} onclick={()=>{error="";editor=recipes.length}}><Plus size={18}/>New recipe</button>
+    {:else}
+      <button class="bright" disabled={locked||!!readError} onclick={()=>open()}><Plus size={18}/>Add food</button>
+    {/if}
   </div>
-  {#if !favorites}
+  {#if tab==="diary"}
     <div class="dates">
       <button aria-label="Previous day" disabled={locked||date<="1000-01-02"} onclick={()=>load(shift(date,-1))}><ChevronLeft size={19}/></button>
       <label><Calendar size={17}/><b>{heading}</b>{#if date}<span>{fmt(date,{month:"short",day:"numeric",year:"numeric"})}</span>{/if}
@@ -123,20 +159,45 @@
       {#if date!==today}<button class="return" disabled={locked} onclick={()=>load(today)}>Today</button>{/if}
     </div>
   {/if}
-  {#if error && !draft}<p role="alert">{error}</p>{/if}
+  {#if error && !draft && editor===null}<p role="alert">{error}</p>{/if}
   {#if readError}<p role="alert">{readError} <button onclick={()=>load(date)}>Retry</button></p>
   {:else if reading}<small role="status">Loading diary…</small>
-  {:else if favorites}
+  {:else if tab==="recipes"}
+    <section class="box">
+      <h2>My Recipes</h2>
+      <small>Choose a recipe to log a serving for {heading.toLowerCase()}, {fmt(date)}. Changes leave past meals as logged.</small>
+      {#each dishes as {recipe,food},i}
+        <div class="food">
+          <button class="body" disabled={!food||busy} onclick={()=>open({existing:food})}>
+            <b>{recipe.name}</b><small>{recipe.items.length} {recipe.items.length===1?"ingredient":"ingredients"} · {food?.nutrients.calories?amount(food.nutrients.calories)+" kcal per serving":food?"1 serving":"Review amounts"}</small>
+          </button>
+          <button disabled={busy} aria-label={"Edit "+recipe.name} onclick={()=>{error="";editor=i}}>Edit</button>
+          <button disabled={!food||busy} aria-label={"Add "+recipe.name} onclick={()=>open({existing:food})}><Plus size={18}/></button>
+        </div>
+      {:else}<p class="empty">Create a recipe or import an ingredient list. Log any portion next time.</p>{/each}
+    </section>
+  {:else if tab==="foods"}
     <section class="box">
       <h2>My Foods</h2>
       <small>Use a saved food for {heading.toLowerCase()}, {fmt(date)}. Removing it here keeps past entries.</small>
-      {#each saved as item}
+      <div class="foodSearch">
+        <Search size={18} aria-hidden="true"/>
+        <input type="search" aria-label="Search by food or restaurant" placeholder="Search by food or restaurant" bind:value={foodQuery}/>
+      </div>
+      {#each savedResults as item}
         <div class="food">
-          <button class="body" onclick={()=>open({existing:item})}><b>{item.name}</b><small>{portion(item)}{item.origin?" · "+item.origin:""}</small></button>
-          <button class="saved" disabled={busy} aria-label={"Remove "+item.name+" from My Foods"} onclick={()=>bookmark(item)}><Bookmark fill="currentColor" size={18}/></button>
-          <button aria-label={"Add "+item.name} onclick={()=>open({existing:item})}><Plus size={18}/></button>
+          <button class="body" onclick={()=>open({existing:item})}><b>{foodTitle(item)}</b><small>{portion(item)}{item.origin?" · "+item.origin:""}</small></button>
+          <button class="saved" disabled={busy} aria-label={"Remove "+foodTitle(item)+" from My Foods"} onclick={()=>bookmark(item)}><Bookmark fill="currentColor" size={18}/></button>
+          <button aria-label={"Add "+foodTitle(item)} onclick={()=>open({existing:item})}><Plus size={18}/></button>
         </div>
-      {:else}<p class="empty">Bookmark a diary entry or save a label to find it here.</p>{/each}
+      {:else}
+        {#if saved.length}
+          <p class="empty" role="status">No saved foods match your search.</p>
+          <button class="green" onclick={()=>foodQuery=""}>Clear search</button>
+        {:else}
+          <p class="empty">Choose Add food to save a dish or label here, or bookmark a diary entry.</p>
+        {/if}
+      {/each}
     </section>
   {:else}
     <div class="columns">
@@ -174,14 +235,14 @@
             {#each items as {item,index}}
               <div class="food">
                 {#if date<=today}
-                  <button class="check" role="checkbox" aria-checked={!item.planned} aria-label={item.name+" eaten"} disabled={busy}
+                  <button class="check" role="checkbox" aria-checked={!item.planned} aria-label={foodTitle(item)+" eaten"} disabled={busy}
                     onclick={()=>write({...item,planned:!item.planned},date,index)}>{#if !item.planned}<Check size={16}/>{/if}</button>
                 {/if}
-                <button class="body" onclick={()=>open({existing:item,index})}><b>{item.name}</b>
+                <button class="body" onclick={()=>open({existing:item,index})}><b>{foodTitle(item)}</b>
                   <small>{item.planned?"Planned · ":""}{portion(item)}{item.origin?.startsWith("Photo estimate")?" · Photo estimate":item.origin==="Recipe estimate"?" · Estimate":""}</small>
                 </button>
                 {#if item.nutrients.calories}<span class="kcal">{amount(item.nutrients.calories*item.servings)} kcal</span>{/if}
-                <button class={{saved:present(item)>=0}} disabled={busy} aria-label={present(item)>=0?"Remove "+item.name+" from My Foods":"Save "+item.name+" to My Foods"} aria-pressed={present(item)>=0} onclick={()=>bookmark(item)}><Bookmark size={18} fill={present(item)>=0?"currentColor":"none"}/></button>
+                <button class={{saved:present(item)>=0}} disabled={busy} aria-label={present(item)>=0?"Remove "+foodTitle(item)+" from My Foods":"Save "+foodTitle(item)+" to My Foods"} aria-pressed={present(item)>=0} onclick={()=>bookmark(item)}><Bookmark size={18} fill={present(item)>=0?"currentColor":"none"}/></button>
               </div>
             {:else}<small class="unfilled">No food added</small>{/each}
           </section>
@@ -189,7 +250,7 @@
         {#if yesterday.length}
           <details class="box"><summary>Repeat from yesterday</summary>
             {#each yesterday as item}
-              <button class="repeat" onclick={()=>open({existing:item})}>{item.name} · {portion(item)} <Plus size={16}/></button>
+              <button class="repeat" onclick={()=>open({existing:item})}>{foodTitle(item)} · {portion(item)} <Plus size={16}/></button>
             {/each}
           </details>
         {/if}
@@ -197,13 +258,16 @@
     </div>
   {/if}
 </div>
-{#if draft}
-  <FoodEntry {date} {today} {saved} existing={draft.existing} editing={draft.index!=null} meal={draft.meal}
+{#if editor!==null}
+  <RecipeEditor existing={recipes[editor]} {saved} {busy} {error}
+    save={recipe=>saveRecipe(recipe,editor)} close={()=>{editor=null;error=""}}/>
+{:else if draft}
+  <FoodEntry {date} {today} saved={catalog} {saveRecipe} existing={draft.existing} editing={draft.index!=null} meal={draft.meal}
     active={full.active} changeDate error={error} writable={!locked&&!readError} {busy} save={write}
     saveOnly={item=>bookmark(item,true)} close={()=>{if(!busy){draft=undefined;error=""}}}/>
 {/if}
 {#if showCoverage}
-  <NutrientCoverage {foodJournal} {entries} value={profile.nutrition} {today} initialDate={date} initialTaken={!planned} {saved}
+  <NutrientCoverage {foodJournal} {entries} value={profile.nutrition} {today} initialDate={date} initialTaken={!planned} saved={catalog}
     health={profile.health} unit={profile.unit} saveHealth={v=>saveProfileField("health",v)} {library}
     persist={v=>saveProfileField("nutrition",v)} close={()=>{showCoverage=false;load(date)}}/>
 {/if}
@@ -213,6 +277,12 @@
   .bar,.dates,.dates label,.title,.food,.macroRow,.macroRow span,.switches{display:flex;align-items:center}
   .bar,.macroRow{justify-content:space-between}
   .bar{flex-wrap:wrap;gap:8px}
+  .bar .switches{max-width:100%}
+  @media(max-width:540px){
+    .bar .switches{width:100%}
+    .bar .switches button{font-size:clamp(.76rem,3.6vw,.9rem);padding-inline:3px}
+    .bar>button{width:100%}
+  }
   .switches{gap:3px;padding:4px;border-radius:14px;background:var(--bg);border:1px solid var(--edge)}
   .switches button{flex:1;border-radius:10px;font-size:.92rem;white-space:nowrap;color:var(--sub);padding:9px 15px}
   .switches button[aria-pressed=true]{background:var(--hover);color:var(--accent)}
@@ -227,6 +297,9 @@
   .columns{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);gap:20px;align-items:start}
   .box{background:var(--panel);border:1px solid var(--edge);border-radius:19px;padding:19px 22px;min-width:0}
   .box h2{font-size:1.17rem;margin:0;font-weight:650;letter-spacing:-.02em}
+  .foodSearch{position:relative;display:flex;align-items:center;margin:14px 0;color:var(--sub)}
+  .foodSearch :global(svg){position:absolute;left:12px;pointer-events:none}
+  .foodSearch input{width:100%;min-width:0;padding-left:38px;font-size:1rem}
   .summary{grid-column:2;grid-row:1;padding:22px}
   .meals{grid-column:1;grid-row:1;gap:12px}
   .meal{padding-block:12px}
@@ -260,7 +333,7 @@
   .summaryHeader .switches button{width:auto;padding:7px 10px;font-size:.84rem}
   .summaryHeader .switches{flex:1;max-width:200px}
   .dates{justify-content:center}
-  @media(min-width:890px){
+  @media(min-width:1050px){
     .dates{grid-row:1;grid-column:1;justify-self:center}
     .bar{grid-row:1;grid-column:1}
     .dates .return{position:absolute;left:100%}
@@ -283,7 +356,7 @@
     .summary>small{font-size:.77rem}
     .summary>.green{min-height:35px;padding:4px}
     .box{padding-inline:15px}
-    .bar .switches button,.bar>button{padding-inline:10px;font-size:.86rem}
+    .bar>button{padding-inline:10px;font-size:.86rem}
     .food{gap:0}
     .food .body{padding-inline:4px}
     .food .check,.food button:not(.body),.title button{min-width:36px;height:44px}

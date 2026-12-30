@@ -99,3 +99,50 @@ func TestSupplementIngredients(t *testing.T) {
 		ingredient[key] = old
 	}
 }
+
+func TestPersonalFoodRestaurant(t *testing.T) {
+	item := obj{"name": "Migas", "portion": "1 cup", "servings": 1.0, "nutrients": obj{"protein": 14.0}, "restaurant": "Local Cafe"}
+	if !validSavedFoods([]any{item}) {
+		t.Fatal("optional restaurant rejected")
+	}
+	for _, bad := range []any{"", " name", 123.0, nil} {
+		item["restaurant"] = bad
+		if validSavedFoods([]any{item}) {
+			t.Fatal("invalid restaurant accepted")
+		}
+	}
+}
+
+func TestRecipesOnProfile(t *testing.T) {
+	profile := healthFixture()
+	item := obj{"name": "Migas", "portion": "1 cup", "servings": 2.0, "nutrients": obj{"protein": 14.0}}
+	recipe := obj{"name": "Breakfast", "makes": 2.0, "items": []any{item}}
+	profile["recipes"] = []any{recipe}
+	if _, _, err := summary("profile", "me", profile); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := profileCheckpoint(profile)["recipes"]; ok || profile["recipes"] == nil {
+		t.Fatal("recipes belong on live profile only")
+	}
+	for _, bad := range []any{nil, []any{nil}, []any{obj{"name": "X", "makes": 0.0, "items": []any{item}}},
+		[]any{obj{"name": "X", "makes": 1.0, "items": []any{}}}, []any{obj{"name": "X", "makes": 1.0, "items": []any{item}, "image": "raw"}},
+	} {
+		profile["recipes"] = bad
+		if _, _, err := summary("profile", "me", profile); err == nil {
+			t.Fatal("accepted invalid recipe")
+		}
+	}
+	item["planned"] = true
+	if validRecipes([]any{recipe}) {
+		t.Fatal("saved a diary event as an ingredient")
+	}
+	delete(item, "planned")
+	items := make([]any, 50)
+	for i := range items {
+		items[i] = item
+	}
+	recipe["items"] = items
+	if validRecipes([]any{recipe, recipe, recipe, recipe, recipe, recipe, recipe}) {
+		t.Fatal("unbounded ingredient count")
+	}
+}

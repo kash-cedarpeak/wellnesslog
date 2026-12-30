@@ -48,6 +48,7 @@
   import NutrientCoverage from "./NutrientCoverage.svelte"
   import Nutrition from "./Nutrition.svelte"
   import Utensils from "@lucide/svelte/icons/utensils"
+  import { reusable } from "./recipes.js"
   import { displayAmount } from "./nutrition.js"
   import StudyGuide from "./StudyGuide.svelte"
   import {studyGuide} from "./evidence.js"
@@ -1439,7 +1440,7 @@ import {Sun,Sunrise,Sunset,CirclePlay} from "@lucide/svelte";import { onMount, t
     {#if demo}<footer>Demo · Changes reset on reload</footer>{/if}
   </main>
   {#if coverageOpen}
-    <NutrientCoverage {foodJournal} entries={supplements} value={profile.nutrition} {today} saved={profile.savedFoods}
+    <NutrientCoverage {foodJournal} entries={supplements} value={profile.nutrition} {today} saved={reusable(profile)}
       initialDate={(page===0 || page===6) && day<=today ? day : today}
       health={profile.health} unit={profile.unit} {saveHealth} library={()=>{coverageOpen=false;go(9)}}
       persist={value=>saveProfileField("nutrition", value)} close={()=>coverageOpen=false}/>

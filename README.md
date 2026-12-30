@@ -40,7 +40,7 @@ These screenshots use sample records. The same eight-card interface runs on your
 
 ## Community Edition
 
-Log meals, supplements, workouts, sleep and your own reflections. Search foods, scan package labels locally and optionally look up barcodes. Home summarizes progress toward weekly goals, sleep and check-ins on your device. You can add your own reflections in Journal. [Meal photo estimates](docs/meal-photos.md) are optional. The operator supplies their own OpenAI API key and pays for scans. Review each meal before saving.
+Log meals, supplements, workouts, sleep and your own reflections. Search foods, save [favorite dishes and recipes](docs/food-library.md), scan package labels locally and optionally look up barcodes. Home summarizes progress toward weekly goals, sleep and check-ins on your device. You can add your own reflections in Journal. [Meal photo estimates](docs/meal-photos.md) are optional. The operator supplies their own OpenAI API key and pays for scans. Review each meal before saving.
 
 ## Try the demo
 
