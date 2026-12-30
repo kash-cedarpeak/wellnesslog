@@ -157,6 +157,17 @@ test("ingredient review and serving changes create a reusable recipe with indepe
 
 test("Nutrition owns macro setup and measurement edits, preserving saved health data",async()=>{
   const {user,view,saveProfileField}=await open();
+  expect(screen.queryByRole("region",{name:"Macro plan"})).toBeNull();
+  await user.click(btn("Previous day"));
+  await user.click(btn("Macro Plan"));
+  expect(btn("Macro Plan").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByLabelText("Diary date")).toBeNull();
+  expect(screen.queryByRole("button",{name:"Add food"})).toBeNull();
+  expect(screen.queryByText("Daily nutrition")).toBeNull();
+  expect(btn("Nutrient coverage")).toBeTruthy();
+  await user.click(btn("Food diary"));
+  expect(screen.getByLabelText("Diary date").value).toBe("2026-05-03");
+  await user.click(btn("Macro Plan"));
   await user.click(btn("Set up macro plan"));
   await user.type(screen.getByLabelText("Height (ft)"),"5");
   await user.type(screen.getByLabelText("Inches"),"6");

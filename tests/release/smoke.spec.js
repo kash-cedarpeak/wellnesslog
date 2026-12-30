@@ -467,6 +467,38 @@ test("In plan is independent of the window selected later in Templates", async (
   await expect(details.getByText(/Scheduled · Lunch/)).toBeVisible();
 });
 
+test("nutrition tabs stay in one row with the date and actions below",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await page.goto("/");
+  await button("Nutrition").click();
+  const views=page.getByRole("group",{name:"Nutrition views"});
+  const tabs=views.getByRole("button");
+  await expect(tabs).toHaveText(["Food diary","My Foods","My Recipes","Macro Plan"]);
+  await button("Previous day").click();
+  for(const width of [320,390,768,1050,1280]){
+    await page.setViewportSize({width,height:844});
+    const checkRow=async()=>{
+      expect(await tabs.evaluateAll(items=>items.every(el=>{
+        const box=el.getBoundingClientRect();
+        return box.top===items[0].getBoundingClientRect().top && box.left>=0 &&
+          box.right<=innerWidth && el.scrollWidth<=el.clientWidth;
+      }))).toBe(true);
+    };
+    await checkRow();
+    const bar=await views.boundingBox();
+    for(const control of [page.getByLabel("Diary date"),button("Add food")]){
+      expect((await control.boundingBox()).y).toBeGreaterThanOrEqual(bar.y+bar.height);
+    }
+    await button("Macro Plan").click();
+    await expect(page.getByRole("region",{name:"Macro plan"})).toBeVisible();
+    await checkRow();
+    await expect(page.getByLabel("Diary date")).toHaveCount(0);
+    await expect(button("Add food")).toHaveCount(0);
+    await button("Food diary").click();
+    await expect(button("Today")).toBeVisible();
+  }
+});
+
 test("nutrient coverage combines saved labels and dated scoops without changing library choices", async ({page})=>{
   const button = name => page.getByRole("button",{name,exact:true});
   const library = async () => {
@@ -503,6 +535,7 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await button("Save label").click();
   await expect(dialog.getByText("26 g left")).toBeVisible();
   await button("Close").click();
+  await button("Macro Plan").click();
   await button("Set up macro plan").click();
   const form=page.getByRole("dialog",{name:"Macro plan",exact:true});
   await form.getByLabel("Height (ft)").fill("5");
@@ -529,6 +562,7 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await expect(dialog.getByText("100 g left",{exact:true})).toBeVisible();
   await page.reload();
   await button("Nutrition").click();
+  await button("Macro Plan").click();
   await expect(page.getByText("124 g",{exact:true})).toBeVisible();
   await expect(page.getByText("Estimated maintenance · 2,228 kcal/day")).toBeVisible();
   await button("Nutrient coverage").click();
@@ -624,6 +658,7 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await button("Nutrient coverage").click();
   await expect(dialog.getByRole("region",{name:"Other active ingredients"})).toBeVisible();
   await button("Close").click();
+  await button("Macro Plan").click();
   if (await button("Set up macro plan").isVisible()) {
     await button("Set up macro plan").click();
     const form=page.getByRole("dialog",{name:"Macro plan",exact:true});
@@ -643,6 +678,7 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await expect(edit).toBeHidden();
   await page.reload();
   await button("Nutrition").click();
+  await button("Macro Plan").click();
   await expect(page.getByText("1,101",{exact:true})).toBeVisible();
   await button("Nutrient coverage").click();
   await expect(dialog.getByText("250 mg",{exact:true})).toBeVisible();

@@ -137,31 +137,43 @@
   }
 </script>
 
+{#snippet coverageButton()}
+  <button class="green" disabled={locked} onclick={()=>showCoverage=true}><Chart size={17}/>Nutrient coverage <ChevronRight size={16}/></button>
+{/snippet}
+
 <div class="diary">
-  <div class="bar">
-    <div class="switches">
-      <button aria-pressed={tab==="diary"} onclick={()=>tab="diary"}>Food diary</button>
-      <button aria-pressed={tab==="foods"} onclick={()=>tab="foods"}>My Foods</button>
-      <button aria-pressed={tab==="recipes"} onclick={()=>tab="recipes"}>My Recipes</button>
-    </div>
-    {#if tab==="recipes"}
-      <button class="bright" disabled={locked||!!readError} onclick={()=>{error="";editor=recipes.length}}><Plus size={18}/>New recipe</button>
-    {:else}
-      <button class="bright" disabled={locked||!!readError} onclick={()=>open()}><Plus size={18}/>Add food</button>
-    {/if}
+  <div class="seg nutritionViews" role="group" aria-label="Nutrition views">
+    <button aria-pressed={tab==="diary"} onclick={()=>tab="diary"}>Food diary</button>
+    <button aria-pressed={tab==="foods"} onclick={()=>tab="foods"}>My Foods</button>
+    <button aria-pressed={tab==="recipes"} onclick={()=>tab="recipes"}>My Recipes</button>
+    <button aria-pressed={tab==="plan"} onclick={()=>tab="plan"}>Macro Plan</button>
   </div>
-  {#if tab==="diary"}
-    <div class="dates">
-      <button aria-label="Previous day" disabled={locked||date<="1000-01-02"} onclick={()=>load(shift(date,-1))}><ChevronLeft size={19}/></button>
-      <label><Calendar size={17}/><b>{heading}</b>{#if date}<span>{fmt(date,{month:"short",day:"numeric",year:"numeric"})}</span>{/if}
-        <input type="date" aria-label="Diary date" min="1000-01-02" max="9999-12-31" value={date} disabled={locked} onclick={e=>e.currentTarget.showPicker?.()} onchange={e=>{if(e.currentTarget.validity.valid && e.currentTarget.value)load(e.currentTarget.value);else e.currentTarget.value=date}}/>
-      </label>
-      <button aria-label="Next day" disabled={locked||date>="9999-12-31"} onclick={()=>load(shift(date,1))}><ChevronRight size={19}/></button>
-      {#if date!==today}<button class="return" disabled={locked} onclick={()=>load(today)}>Today</button>{/if}
+  {#if tab!=="plan"}
+    <div class="bar">
+      {#if tab==="diary"}
+        <div class="dates">
+          <button aria-label="Previous day" disabled={locked||date<="1000-01-02"} onclick={()=>load(shift(date,-1))}><ChevronLeft size={19}/></button>
+          <label><Calendar size={17}/><b>{heading}</b>{#if date}<span>{fmt(date,{month:"short",day:"numeric",year:"numeric"})}</span>{/if}
+            <input type="date" aria-label="Diary date" min="1000-01-02" max="9999-12-31" value={date} disabled={locked} onclick={e=>e.currentTarget.showPicker?.()} onchange={e=>{if(e.currentTarget.validity.valid && e.currentTarget.value)load(e.currentTarget.value);else e.currentTarget.value=date}}/>
+          </label>
+          <button aria-label="Next day" disabled={locked||date>="9999-12-31"} onclick={()=>load(shift(date,1))}><ChevronRight size={19}/></button>
+          {#if date!==today}<button class="return" disabled={locked} onclick={()=>load(today)}>Today</button>{/if}
+        </div>
+      {/if}
+      {#if tab==="recipes"}
+        <button class="bright" disabled={locked||!!readError} onclick={()=>{error="";editor=recipes.length}}><Plus size={18}/>New recipe</button>
+      {:else}
+        <button class="bright" disabled={locked||!!readError} onclick={()=>open()}><Plus size={18}/>Add food</button>
+      {/if}
     </div>
+    {#if error && !draft && editor===null}<p role="alert">{error}</p>{/if}
   {/if}
-  {#if error && !draft && editor===null}<p role="alert">{error}</p>{/if}
-  {#if readError}<p role="alert">{readError} <button onclick={()=>load(date)}>Retry</button></p>
+  {#if tab==="plan"}
+    <div class="planView">
+      <MacroPlan health={profile.health} {today} unit={profile.unit} persist={v=>saveProfileField("health",v)}/>
+      {@render coverageButton()}
+    </div>
+  {:else if readError}<p role="alert">{readError} <button onclick={()=>load(date)}>Retry</button></p>
   {:else if reading}<small role="status">Loading diary…</small>
   {:else if tab==="recipes"}
     <section class="box">
@@ -202,7 +214,6 @@
     </section>
   {:else}
     <div class="columns">
-      <div class="overview">
       <section class="box summary">
         <div class="summaryHeader">
         <h2>Daily nutrition</h2>
@@ -225,10 +236,8 @@
           {/each}
         </div>
         <small>{planned?"Eaten and planned food plus supplements.":"Eaten food and checked supplements."}</small>
-        <button class="green" disabled={busy} onclick={()=>showCoverage=true}><Chart size={17}/>Nutrient coverage <ChevronRight size={16}/></button>
+        {@render coverageButton()}
       </section>
-      <MacroPlan health={profile.health} {today} unit={profile.unit} persist={v=>saveProfileField("health",v)}/>
-      </div>
       <div class="meals">
         {#each groups as {meal,Icon,items},i}
           <section class="box meal" aria-label={meal}>
@@ -278,18 +287,20 @@
   .diary,.meals,.summary{display:grid;gap:14px;min-width:0}
   .diary{padding-bottom:36px;font-variant-numeric:tabular-nums}
   .bar,.dates,.dates label,.title,.food,.macroRow,.macroRow span,.switches{display:flex;align-items:center}
-  .bar,.macroRow{justify-content:space-between}
-  .bar{flex-wrap:wrap;gap:8px}
-  .bar .switches{max-width:100%}
+  .diary .nutritionViews{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,560px);justify-self:center}
+  .nutritionViews button{min-width:0;min-height:36px;padding-inline:3px;line-height:1.2;white-space:normal;text-wrap:balance}
+  .planView{display:grid;gap:14px;min-width:0;width:min(100%,820px);justify-self:center}
+  .macroRow{justify-content:space-between}
+  .bar{flex-wrap:wrap;gap:8px;justify-content:flex-end}
+  .dates{gap:5px;flex-wrap:wrap;justify-content:center;margin-right:auto}
   @media(max-width:540px){
-    .bar .switches{width:100%}
-    .bar .switches button{font-size:clamp(.76rem,3.6vw,.9rem);padding-inline:3px}
+    .nutritionViews button{font-size:clamp(.78rem,3.5vw,.88rem);min-height:44px}
+    .dates{width:100%}
     .bar>button{width:100%}
   }
   .switches{gap:3px;padding:4px;border-radius:14px;background:var(--bg);border:1px solid var(--edge)}
   .switches button{flex:1;border-radius:10px;font-size:.92rem;white-space:nowrap;color:var(--sub);padding:9px 15px}
   .switches button[aria-pressed=true]{background:var(--hover);color:var(--accent)}
-  .dates{gap:5px;flex-wrap:wrap}
   .dates button,.food button:not(.body),.title button{min-width:39px;min-height:40px;padding:7px}
   .dates label{flex-direction:row;position:relative;gap:8px;font-size:.96rem;color:inherit;margin:0;min-height:40px;cursor:pointer}
   .dates label:focus-within {outline:2px solid var(--accent)}
@@ -303,8 +314,7 @@
   .foodSearch{position:relative;display:flex;align-items:center;margin:14px 0;color:var(--sub)}
   .foodSearch :global(svg){position:absolute;left:12px;pointer-events:none}
   .foodSearch input{width:100%;min-width:0;padding-left:38px;font-size:1rem}
-  .overview{display:grid;min-width:0;grid-column:2;grid-row:1;gap:14px;width:100%}
-  .summary{padding:22px}
+  .summary{grid-column:2;grid-row:1;padding:22px}
   .meals{grid-column:1;grid-row:1;gap:12px}
   .meal{padding-block:12px}
   .title{gap:10px}
@@ -336,13 +346,6 @@
   .summaryHeader{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
   .summaryHeader .switches button{width:auto;padding:7px 10px;font-size:.84rem}
   .summaryHeader .switches{flex:1;max-width:200px}
-  .dates{justify-content:center}
-  @media(min-width:1050px){
-    .dates{grid-row:1;grid-column:1;justify-self:center}
-    .bar{grid-row:1;grid-column:1}
-    .dates .return{position:absolute;left:100%}
-    .dates{position:relative}
-  }
   @media(max-width:780px){
     .columns{display:flex;flex-direction:column;gap:14px}
     .summary,.meals{width:100%}
