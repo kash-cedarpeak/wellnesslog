@@ -1,5 +1,11 @@
 package main
 
+import (
+	"net/url"
+	"strings"
+	"unicode/utf8"
+)
+
 // A coverage profile stores label quantities and user overrides. It never
 // creates regimen entries, scheduled doses or intake events.
 func validNutrition(raw any) bool {
@@ -89,6 +95,35 @@ func validFoodLog(log obj) bool {
 	return len(log) == 3 && len(str(log["date"])) == 10 && str(log["date"])[0] != '0' && validSavedFoods(log["items"])
 }
 
+// Cookbook metadata belongs only to the recipe, never a food-log snapshot.
+func validRecipeDetails(recipe obj) bool {
+	if raw, ok := recipe["sourceUrl"]; ok {
+		s := str(raw)
+		u, err := url.Parse(s)
+		if err != nil || !validRecipeURL(u) || !strings.HasPrefix(s, "https://") ||
+			strings.ContainsAny(s, " \\#") || len(s) > 2048 || !healthText(raw, 2048) {
+			return false
+		}
+	}
+	if notes, ok := recipe["notes"]; ok && (str(notes) == "" || !healthText(notes, 1500)) {
+		return false
+	}
+	if raw, ok := recipe["steps"]; ok {
+		steps, ok := raw.([]any)
+		if !ok || len(steps) == 0 || len(steps) > 60 {
+			return false
+		}
+		total := 0
+		for _, step := range steps {
+			total += utf8.RuneCountInString(str(step))
+			if total > 12000 || str(step) == "" || !healthText(step, 2000) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func validRecipes(raw any) bool {
 	list, ok := raw.([]any)
 	if !ok || len(list) > 50 {
@@ -101,6 +136,11 @@ func validRecipes(raw any) bool {
 		review, imported := r["review"]
 		nutrients, published := r["perServing"]
 		fields := 3
+		for _, key := range []string{"sourceUrl", "steps", "notes"} {
+			if _, exists := r[key]; exists {
+				fields++
+			}
+		}
 		if imported {
 			if !isList || len(items) != 0 {
 				return false
@@ -116,7 +156,7 @@ func validRecipes(raw any) bool {
 			fields++
 		}
 		count += len(items)
-		if !ok || len(r) != fields || str(r["name"]) == "" || !healthText(r["name"], 120) ||
+		if !ok || len(r) != fields || !validRecipeDetails(r) || str(r["name"]) == "" || !healthText(r["name"], 120) ||
 			!validQuantity(r["makes"]) || num(r["makes"]) < 1 || num(r["makes"]) > 1000 ||
 			!isList || len(items) == 0 || len(items) > 50 || count > 300 {
 			return false

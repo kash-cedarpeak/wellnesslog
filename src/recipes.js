@@ -1,5 +1,6 @@
 import {portionLabel,withPortion} from "./foodCatalog.js";
 import {validSavedFoods} from "./nutrition.js";
+import {cookingSteps} from "./recipeDetails.js";
 
 export const isDraft = recipe => !!recipe.review && !recipe.perServing;
 
@@ -81,7 +82,7 @@ function servingFacts(label) {
 export function parseImport(raw) {
   if(raw.length>64000)throw Error("Choose a smaller list (up to 64 KB).");
   const s=raw.trim();
-  let name="",makes,lines,perServing;
+  let name="",makes,lines,perServing,steps=[];
   if(s.startsWith("{")||s.startsWith("[")){
     let data;
     try{data=JSON.parse(s)}catch{throw Error("Check the JSON format or paste one ingredient per line.")}
@@ -89,6 +90,7 @@ export function parseImport(raw) {
     const recipe=nodes.find(n=>[n?.["@type"]].flat().includes("Recipe"));
     if(!Array.isArray(recipe?.recipeIngredient))throw Error("Choose a Recipe JSON file with a recipeIngredient list.");
     lines=recipe.recipeIngredient;
+    steps=cookingSteps(recipe.recipeInstructions);
     if(typeof recipe.name==="string" && recipe.name.length<=120)name=recipe.name.trim();
     const yieldText=String([recipe.recipeYield].flat()[0]??"");
     const match=yieldText.match(/^(\d+(?:\.\d+)?)(?:\s+servings?)?$/i);
@@ -98,5 +100,5 @@ export function parseImport(raw) {
   if(lines.some(v=>typeof v!=="string"||[...v].length>500||v.includes("\0")))throw Error("Use plain ingredient lines up to 500 characters.");
   lines=lines.map(v=>v.trim()).filter(Boolean);
   if(!lines.length||lines.length>50)throw Error("Include 1 to 50 ingredients.");
-  return {name,makes,rows:lines.map(parseLine),perServing};
+  return {name,makes,rows:lines.map(parseLine),perServing,steps};
 }

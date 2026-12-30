@@ -116,6 +116,32 @@ func TestPersonalFoodRestaurant(t *testing.T) {
 	}
 }
 
+func TestRecipeDetails(t *testing.T) {
+	base := obj{"name": "Haleem", "makes": 5.0, "items": []any{}, "review": []any{obj{"line": "dal"}},
+		"steps": []any{"Wash.", "Simmer."}, "sourceUrl": "https://food.example/dish", "notes": "Toast first."}
+	profile := healthFixture()
+	profile["recipes"] = []any{base}
+	if _, _, err := summary("profile", "me", profile); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []obj{
+		{"steps": []any{nil}}, {"steps": []any{}}, {"steps": []any{""}}, {"steps": []any{strings.Repeat("a", 2001)}},
+		{"notes": strings.Repeat("x", 1501)}, {"sourceUrl": "javascript:alert(1)"}, {"sourceUrl": "https://localhost"},
+		{"sourceUrl": "https://name:password@food.example/"}, {"sourceUrl": "https://127.0.0.1/"}, {"extra": true},
+	} {
+		bad := obj{}
+		for k, v := range base {
+			bad[k] = v
+		}
+		for k, v := range change {
+			bad[k] = v
+		}
+		if validRecipes([]any{bad}) {
+			t.Fatalf("accepted %v", change)
+		}
+	}
+}
+
 func TestImportedRecipeStates(t *testing.T) {
 	item := obj{"name": "Rice", "portion": "1 cup", "servings": 1.0, "nutrients": obj{"calories": 200.0}}
 	line := obj{"line": "1/4 cup dal"}

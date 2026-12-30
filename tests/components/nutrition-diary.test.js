@@ -193,7 +193,7 @@ test("Nutrition owns macro setup and measurement edits, preserving saved health 
   expect(health.weightKg).toBe("68.038855");
 });
 
-test("a recipe URL creates a reviewable draft without saving the link or logging food",async()=>{
+test("a recipe URL is retained only on save and never logs food automatically",async()=>{
   const {user,saveProfileField,write}=await open();
   const url="https://recipes.example/migas";
   const fetch=vi.fn(async()=>new Response(JSON.stringify({"@type":"Recipe",name:"Brunch",recipeYield:"2 servings",recipeIngredient:["3 cups Migas"]})));
@@ -214,14 +214,56 @@ test("a recipe URL creates a reviewable draft without saving the link or logging
   await user.click(btn("Use ingredient"));
   await user.click(btn("Save recipe"));
   expect(saveProfileField.mock.lastCall[1][0].items[0].servings).toBe(3);
-  expect(JSON.stringify(saveProfileField.mock.lastCall)).not.toContain(url);
+  expect(saveProfileField.mock.lastCall[1][0].sourceUrl).toBe(url);
   expect(write).not.toHaveBeenCalled();
+});
+
+test("existing recipes can import only steps, personalize and reopen without affecting nutrition or the diary",async()=>{
+  const recipe={name:"My soup",makes:5,items:[],review:[{line:"1 cup peas"}],perServing:{calories:385}};
+  const {user,saveProfileField,view,write,rows}=await open({recipes:[recipe]});
+  const url="https://food.example/soup";
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({"@type":"Recipe",name:"Different",recipeYield:"12",
+    recipeIngredient:["1 pound beef"],recipeInstructions:["Prep","Simmer."]}))));
+  await user.click(btn("My Recipes"));
+  await user.click(btn(/^My soup/));
+  expect(screen.getByText("1 cup peas")).toBeTruthy();
+  await user.click(btn("Cooking steps"));
+  await user.click(btn("Add steps"));
+  await user.type(screen.getByLabelText("Source link"),url);
+  await user.click(btn("Import steps"));
+  await screen.findByDisplayValue("Simmer.");
+  await user.type(screen.getByLabelText("My notes"),"Less salt");
+  await user.click(btn("+ Add step"));
+  await user.type(screen.getByLabelText("Step 3"),"Toast spices.");
+  await user.click(btn("Move step 3 up"));
+  await user.click(btn("Remove step 1"));
+  await user.type(screen.getByLabelText("Step 2")," Serve.");
+  expect(saveProfileField).not.toHaveBeenCalled();
+  await user.click(btn("Save recipe"));
+  const recipes=saveProfileField.mock.lastCall[1];
+  expect(recipes).toEqual([{...recipe,sourceUrl:url,steps:["Toast spices.","Simmer. Serve."],notes:"Less salt"}]);
+  expect(recipe).not.toHaveProperty("steps");
+  await view.rerender({profile:{recipes}});
+  await user.click(btn(/^My soup/));
+  expect(screen.getByRole("link",{name:/Original recipe/}).getAttribute("href")).toBe(url);
+  expect(screen.getByText("Less salt")).toBeTruthy();
+  expect(screen.getByText("Simmer. Serve.")).toBeTruthy();
+  expect(write).not.toHaveBeenCalled();
+  await user.click(btn("Log serving"));
+  expect(screen.queryByLabelText(/Restaurant/)).toBeNull();
+  expect(screen.queryByText("1 serving per serving")).toBeNull();
+  await user.click(btn("Edit nutrient amounts"));
+  expect(screen.queryByLabelText(/Restaurant/)).toBeNull();
+  await user.click(btn("Log food"));
+  const entry=rows[today].body.items[0];
+  expect(entry.nutrients).toEqual(recipe.perServing);
+  for(const key of ["restaurant","sourceUrl","notes","steps"])expect(entry).not.toHaveProperty(key);
 });
 
 test("review published facts, save a long recipe and log exactly one serving",async()=>{
   const {user,saveProfileField,write,view,rows}=await open();
   const lines=["1/4 cup chana dal",...Array.from({length:37},(_,i)=>"Ingredient "+(i+2))];
-  const data={"@type":"Recipe",name:"Haleem",recipeYield:"5",recipeIngredient:lines,
+  const data={"@type":"Recipe",name:"Haleem",recipeYield:"5",recipeIngredient:lines,recipeInstructions:["Soak.","Cook."],
     nutrition:{servingSize:"1 serving",calories:"385 kcal",proteinContent:"25 g",carbohydrateContent:"29 g",fatContent:"19 g",fiberContent:"8 g"}};
   vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify(data))));
   await user.click(btn("My Recipes"));
@@ -239,12 +281,15 @@ test("review published facts, save a long recipe and log exactly one serving",as
   const recipes=saveProfileField.mock.lastCall[1];
   expect(recipes[0].review.map(r=>r.line)).toEqual(lines);
   expect(recipes[0].makes).toBe(5);
+  expect(recipes[0].steps).toEqual(["Soak.","Cook."]);
+  expect(recipes[0].sourceUrl).toBe("https://example.org/recipe");
   expect(write).not.toHaveBeenCalled();
   await view.rerender({profile:{recipes}});
   await user.click(btn("Edit Haleem"));
   expect(screen.getByText("Ingredient 38")).toBeTruthy();
   await user.click(btn("Cancel"));
   await user.click(btn("Add Haleem"));
+  expect(screen.queryByLabelText(/Restaurant/)).toBeNull();
   await user.click(btn("Log food"));
   expect(rows[today].body.items[0].nutrients).toEqual({calories:385,protein:25,carbs:29,fat:19,fiber:8});
 });
