@@ -98,18 +98,47 @@ func validRecipes(raw any) bool {
 	for _, v := range list {
 		r, ok := v.(obj)
 		items, isList := r["items"].([]any)
+		review, imported := r["review"]
+		nutrients, published := r["perServing"]
+		fields := 3
+		if imported {
+			if !isList || len(items) != 0 {
+				return false
+			}
+			items, isList = review.([]any)
+			fields++
+		}
+		if published {
+			facts, ok := nutrients.(obj)
+			if !imported || !ok || !validAmounts(facts) || !validQuantity(facts["calories"]) {
+				return false
+			}
+			fields++
+		}
 		count += len(items)
-		if !ok || len(r) != 3 || str(r["name"]) == "" || !healthText(r["name"], 120) ||
+		if !ok || len(r) != fields || str(r["name"]) == "" || !healthText(r["name"], 120) ||
 			!validQuantity(r["makes"]) || num(r["makes"]) < 1 || num(r["makes"]) > 1000 ||
-			!isList || len(items) == 0 || len(items) > 50 || count > 300 || !validSavedFoods(items) {
+			!isList || len(items) == 0 || len(items) > 50 || count > 300 {
 			return false
 		}
-		for _, item := range items {
-			for key := range item.(obj) {
-				if key == "meal" || key == "planned" {
+		pending := false
+		for _, raw := range items {
+			item, _ := raw.(obj)
+			if line, exists := item["line"]; imported && exists {
+				if len(item) != 1 || str(line) == "" || !healthText(line, 500) {
 					return false
 				}
+				pending = true
+				continue
 			}
+			_, meal := item["meal"]
+			_, planned := item["planned"]
+			if published || meal || planned || !validSavedFoods([]any{raw}) {
+				return false
+			}
+		}
+		if imported && !pending {
+			return false
 		}
 	}
 	return true

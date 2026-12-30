@@ -124,11 +124,25 @@ export function validSavedFoods(items) {
 
 export function validRecipes(list) {
   let count=0;
-  return Array.isArray(list) && list.length<=50 && list.every(recipe=>
-    record(recipe) && Object.keys(recipe).length===3 && text(recipe.name) && recipe.name &&
-    quantity(recipe.makes) && recipe.makes>=1 && recipe.makes<=1000 &&
-    validSavedFoods(recipe.items) && recipe.items.length>0 && recipe.items.length<=50 &&
-    (count+=recipe.items.length)<=300 && recipe.items.every(item=>!("meal" in item || "planned" in item)));
+  return Array.isArray(list) && list.length<=50 && list.every(recipe=>{
+    if(!record(recipe) || !text(recipe.name) || !recipe.name || !quantity(recipe.makes) ||
+        recipe.makes<1 || recipe.makes>1000 || !Array.isArray(recipe.items))return false;
+    const imported="review" in recipe, published="perServing" in recipe;
+    if(Object.keys(recipe).length!==3+Number(imported)+Number(published))return false;
+    if(published && (!imported || !amounts(recipe.perServing) || !recipe.perServing.calories))return false;
+    if(imported && recipe.items.length)return false;
+    const rows=imported?recipe.review:recipe.items;
+    if(!Array.isArray(rows) || !rows.length || rows.length>50 || (count+=rows.length)>300)return false;
+    let pending=0;
+    for(const row of rows){
+      if(imported && record(row) && "line" in row){
+        if(Object.keys(row).length!==1 || !row.line || typeof row.line!=="string" ||
+          row.line.trim()!==row.line || row.line.includes("\0") || [...row.line].length>500)return false;
+        pending++;
+      }else if(published || !validSavedFoods([row]) || "meal" in row || "planned" in row)return false;
+    }
+    return !imported || pending>0;
+  });
 }
 
 export function validFoodLog(log) {

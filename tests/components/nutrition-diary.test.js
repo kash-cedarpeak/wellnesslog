@@ -132,7 +132,7 @@ test("ingredient review and serving changes create a reusable recipe with indepe
   await user.click(btn("Import list"));
   await user.type(screen.getByLabelText("Ingredient list"),"3 cups Migas");
   await user.click(btn("Review ingredients"));
-  expect(btn("Save recipe").disabled).toBe(true);
+  expect(btn("Save draft").disabled).toBe(false);
   await user.click(btn(/^3 cups Migas/));
   await user.click(btn(/^Migas/));
   await user.click(btn("Use ingredient"));
@@ -207,7 +207,7 @@ test("a recipe URL creates a reviewable draft without saving the link or logging
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({url});
   expect(screen.getByLabelText("Recipe name").value).toBe("Brunch");
   expect(screen.getByLabelText("Servings made").value).toBe("2");
-  expect(btn("Save recipe").disabled).toBe(true);
+  expect(btn("Save draft").disabled).toBe(false);
   expect(saveProfileField).not.toHaveBeenCalled();
   await user.click(btn(/^3 cups Migas/));
   await user.click(btn(/^Migas/));
@@ -215,6 +215,65 @@ test("a recipe URL creates a reviewable draft without saving the link or logging
   await user.click(btn("Save recipe"));
   expect(saveProfileField.mock.lastCall[1][0].items[0].servings).toBe(3);
   expect(JSON.stringify(saveProfileField.mock.lastCall)).not.toContain(url);
+  expect(write).not.toHaveBeenCalled();
+});
+
+test("review published facts, save a long recipe and log exactly one serving",async()=>{
+  const {user,saveProfileField,write,view,rows}=await open();
+  const lines=["1/4 cup chana dal",...Array.from({length:37},(_,i)=>"Ingredient "+(i+2))];
+  const data={"@type":"Recipe",name:"Haleem",recipeYield:"5",recipeIngredient:lines,
+    nutrition:{servingSize:"1 serving",calories:"385 kcal",proteinContent:"25 g",carbohydrateContent:"29 g",fatContent:"19 g",fiberContent:"8 g"}};
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify(data))));
+  await user.click(btn("My Recipes"));
+  await user.click(btn("New recipe"));
+  await user.click(btn("Import from URL"));
+  await user.type(screen.getByLabelText("Recipe URL"),"https://example.org/recipe");
+  await user.click(btn("Import recipe"));
+  expect(screen.getByText("385 kcal per serving")).toBeTruthy();
+  expect(screen.getByLabelText("Servings made").disabled).toBe(true);
+  expect(saveProfileField).not.toHaveBeenCalled();
+  await user.click(btn("Calculate from ingredients instead"));
+  expect(screen.getByText("0 of 38 ingredients matched")).toBeTruthy();
+  await user.click(btn("Use recipe nutrition"));
+  await user.click(btn("Save recipe"));
+  const recipes=saveProfileField.mock.lastCall[1];
+  expect(recipes[0].review.map(r=>r.line)).toEqual(lines);
+  expect(recipes[0].makes).toBe(5);
+  expect(write).not.toHaveBeenCalled();
+  await view.rerender({profile:{recipes}});
+  await user.click(btn("Edit Haleem"));
+  expect(screen.getByText("Ingredient 38")).toBeTruthy();
+  await user.click(btn("Cancel"));
+  await user.click(btn("Add Haleem"));
+  await user.click(btn("Log food"));
+  expect(rows[today].body.items[0].nutrients).toEqual({calories:385,protein:25,carbs:29,fat:19,fiber:8});
+});
+
+test("draft preserves order and partial matches until the last ingredient is reviewed",async()=>{
+  const {user,saveProfileField,write,view}=await open();
+  await user.click(btn("My Recipes"));
+  await user.click(btn("New recipe"));
+  await user.type(screen.getByLabelText("Recipe name"),"Breakfast");
+  await user.click(btn("Import list"));
+  await user.type(screen.getByLabelText("Ingredient list"),"1 cup Migas{Enter}2 cups Migas");
+  await user.click(btn("Review ingredients"));
+  await user.click(btn("Match next ingredient"));
+  await user.click(btn(/^Migas/));
+  await user.click(btn("Use ingredient"));
+  await user.click(btn("Save draft"));
+  const recipes=saveProfileField.mock.lastCall[1];
+  expect(recipes[0]).toMatchObject({items:[],review:[{servings:1},{line:"2 cups Migas"}]});
+  await view.rerender({profile:{recipes}});
+  expect(screen.queryByRole("button",{name:"Add Breakfast"})).toBeNull();
+  await user.click(btn("Continue Breakfast"));
+  expect(screen.getByText("1 of 2 ingredients matched")).toBeTruthy();
+  await user.click(btn("Match next ingredient"));
+  await user.click(btn(/^Migas/));
+  await user.click(btn("Use ingredient"));
+  await user.click(btn("Save recipe"));
+  const [recipe]=saveProfileField.mock.lastCall[1];
+  expect(recipe.items.map(item=>item.servings)).toEqual([1,2]);
+  expect(recipe.review).toBeUndefined();
   expect(write).not.toHaveBeenCalled();
 });
 

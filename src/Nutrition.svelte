@@ -4,7 +4,7 @@
   import { foodTitle, mealNames, validFoodLog, validSavedFoods, validRecipes, coverage, dailyDoses } from "./nutrition.js";
   import MacroPlan from "./MacroPlan.svelte";
   import RecipeEditor from "./RecipeEditor.svelte";
-  import {asServing, reusable} from "./recipes.js";
+  import {asServing, isDraft, reusable} from "./recipes.js";
   import {filterSavedFoods,sameFood} from "./foodCatalog.js";
   import Search from "@lucide/svelte/icons/search";
   import { macroPlan } from "./macros.js";
@@ -28,7 +28,7 @@
   let draft=$state.raw(), showCoverage=$state(false), planned=$state(true), tab=$state("diary");
   let editor=$state(null);
   const recipes=$derived(profile.recipes??[]);
-  const dishes=$derived(recipes.map(recipe=>({recipe,food:asServing(recipe)})));
+  const dishes=$derived(recipes.map(recipe=>({recipe,food:asServing(recipe),items:recipe.review??recipe.items})));
   const catalog=$derived(reusable(profile));
   const saved=$derived(profile.savedFoods??[]);
   let foodQuery=$state("");
@@ -119,7 +119,7 @@
     if(index===null)list.unshift(recipe);
     else if(recipe)list[index]=recipe;
     else list.splice(index,1);
-    if(!validRecipes(list)|| (recipe && !asServing(recipe))){
+    if(!validRecipes(list)|| (recipe && !isDraft(recipe) && !asServing(recipe))){
       error="Check the amounts. My Recipes holds up to 50 recipes and 300 ingredients in total.";
       return false;
     }
@@ -179,13 +179,20 @@
     <section class="box">
       <h2>My Recipes</h2>
       <small>Choose a recipe to log a serving for {heading.toLowerCase()}, {fmt(date)}. Changes leave past meals as logged.</small>
-      {#each dishes as {recipe,food},i}
+      {#each dishes as {recipe,food,items},i}
         <div class="food">
-          <button class="body" disabled={!food||busy} onclick={()=>open({existing:food})}>
-            <b>{recipe.name}</b><small>{recipe.items.length} {recipe.items.length===1?"ingredient":"ingredients"} · {food?.nutrients.calories?amount(food.nutrients.calories)+" kcal per serving":food?"1 serving":"Review amounts"}</small>
-          </button>
-          <button disabled={busy} aria-label={"Edit "+recipe.name} onclick={()=>{error="";editor=i}}>Edit</button>
-          <button disabled={!food||busy} aria-label={"Add "+recipe.name} onclick={()=>open({existing:food})}><Plus size={18}/></button>
+          {#if isDraft(recipe)}
+            <button class="body" disabled={busy} onclick={()=>{error="";editor=i}}>
+              <b>{recipe.name}</b><small>Draft · {items.filter(item=>item.line).length} to match</small>
+            </button>
+            <button class="green" disabled={busy} aria-label={"Continue "+recipe.name} onclick={()=>{error="";editor=i}}>Continue</button>
+          {:else}
+            <button class="body" disabled={!food||busy} onclick={()=>open({existing:food})}>
+              <b>{recipe.name}</b><small>{items.length} {items.length===1?"ingredient":"ingredients"} · {food?.nutrients.calories?amount(food.nutrients.calories)+" kcal per serving":food?"1 serving":"Review amounts"}{recipe.perServing?" · Recipe nutrition":""}</small>
+            </button>
+            <button disabled={busy} aria-label={"Edit "+recipe.name} onclick={()=>{error="";editor=i}}>Edit</button>
+            <button disabled={!food||busy} aria-label={"Add "+recipe.name} onclick={()=>open({existing:food})}><Plus size={18}/></button>
+          {/if}
         </div>
       {:else}<p class="empty">Add ingredients or import a recipe. Save it once and log any portion.</p>{/each}
     </section>

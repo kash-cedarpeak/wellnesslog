@@ -18,13 +18,13 @@ import (
 	"golang.org/x/net/html"
 )
 
-// Only the reviewed food matches can become journal entries. Never return
-// remote markup, images, instructions, request URLs or response headers.
+// Never return the remote document, instructions, request URL or headers.
 type recipeDraft struct {
-	Type        string   `json:"@type"`
-	Name        string   `json:"name,omitempty"`
-	Yield       string   `json:"recipeYield,omitempty"`
-	Ingredients []string `json:"recipeIngredient"`
+	Type        string            `json:"@type"`
+	Name        string            `json:"name,omitempty"`
+	Yield       string            `json:"recipeYield,omitempty"`
+	Ingredients []string          `json:"recipeIngredient"`
+	Nutrition   map[string]string `json:"nutrition,omitempty"`
 }
 
 const recipePageLimit = 4 << 20
@@ -224,6 +224,16 @@ func recipeNode(v any, depth int) *recipeDraft {
 				return nil
 			}
 			r := &recipeDraft{Type: "Recipe"}
+			// Only pass the serving basis and supported label fields to the same
+			// unit checker used for local JSON imports. Never copy the full object.
+			if nutrition, ok := node["nutrition"].(map[string]any); ok {
+				r.Nutrition = make(map[string]string)
+				for _, key := range []string{"servingSize", "calories", "proteinContent", "carbohydrateContent", "fatContent", "fiberContent"} {
+					if value, ok := nutrition[key].(string); ok && len(value) <= 48 && !strings.ContainsAny(value, "<>\x00") {
+						r.Nutrition[key] = strings.TrimSpace(value)
+					}
+				}
+			}
 			for _, x := range lines {
 				s, _ := x.(string)
 				s = strings.TrimSpace(s)

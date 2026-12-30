@@ -10,6 +10,13 @@ import (
 	"testing"
 )
 
+func TestRecipeNutritionFields(t *testing.T) {
+	d := recipeJSON([]byte(`{"@type":"Recipe","recipeYield":["5","5 servings"],"recipeIngredient":["1/4 cup dal"],"nutrition":{"@type":"NutritionInformation","servingSize":"1 serving","calories":"385 kcal","proteinContent":"25 g","fatContent":"19 g","carbohydrateContent":"29 g","fiberContent":"8 g","image":"unused","url":"unused"}}`))
+	if d == nil || d.Yield != "5" || len(d.Nutrition) != 6 || d.Nutrition["servingSize"] != "1 serving" || d.Nutrition["calories"] != "385 kcal" {
+		t.Fatalf("unexpected label fields: %+v", d)
+	}
+}
+
 func TestRecipeDraft(t *testing.T) {
 	const page = `<html><script type="application/ld+json">invalid</script>
  <script type="application/ld+json; charset=utf-8">[{"@graph":[{"@type":"Article"},{"@type":["Recipe","CreativeWork"],

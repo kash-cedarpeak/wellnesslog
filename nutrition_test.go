@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNutrientCoverageProfile(t *testing.T) {
 	profile := healthFixture()
@@ -110,6 +113,39 @@ func TestPersonalFoodRestaurant(t *testing.T) {
 		if validSavedFoods([]any{item}) {
 			t.Fatal("invalid restaurant accepted")
 		}
+	}
+}
+
+func TestImportedRecipeStates(t *testing.T) {
+	item := obj{"name": "Rice", "portion": "1 cup", "servings": 1.0, "nutrients": obj{"calories": 200.0}}
+	line := obj{"line": "1/4 cup dal"}
+	facts := obj{"calories": 385.0, "protein": 25.0}
+	draft := obj{"name": "Soup", "makes": 4.0, "items": []any{}, "review": []any{line, item}}
+	published := obj{"name": "Haleem", "makes": 5.0, "items": []any{}, "review": []any{line}, "perServing": facts}
+	profile := healthFixture()
+	profile["recipes"] = []any{draft, published}
+	if _, _, err := summary("profile", "me", profile); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []obj{
+		{"review": []any{line, item}}, {"review": []any{obj{"line": "dal", "image": "bad"}}},
+		{"review": []any{obj{"line": ""}}}, {"review": []any{obj{"line": strings.Repeat("a", 501)}}},
+		{"review": []any{}}, {"perServing": obj{"protein": 12.0}}, {"perServing": obj{"calories": -5.0}},
+		{"items": []any{item}}, {"url": "unused"}, {"review": nil},
+	} {
+		bad := obj{}
+		for k, v := range published {
+			bad[k] = v
+		}
+		for k, v := range change {
+			bad[k] = v
+		}
+		if validRecipes([]any{bad}) {
+			t.Fatalf("accepted invalid import %v", change)
+		}
+	}
+	if validSavedFoods([]any{line}) {
+		t.Fatal("unmatched line treated as food")
 	}
 }
 
