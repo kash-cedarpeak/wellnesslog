@@ -286,7 +286,8 @@
   <RecipeEditor existing={methodDraft?{...recipes[editor],...methodDraft}:recipes[editor]} {saved} {busy} {error} editMethod={!!methodDraft}
     save={recipe=>saveRecipe(recipe,editor)} close={()=>{editor=null;methodDraft=null;error=""}}/>
 {:else if draft}
-  <FoodEntry {date} {today} saved={catalog} {saveRecipe} existing={draft.existing} editing={draft.index!=null} meal={draft.meal}
+  <FoodEntry {date} {today} saved={catalog} {saveRecipe} photoMatches={profile.photoMatches??[]}
+    saveMatches={list=>saveProfileField("photoMatches",list.length?list:null)} existing={draft.existing} editing={draft.index!=null} meal={draft.meal}
     active={full.active} changeDate error={error} writable={!locked&&!readError} {busy} save={write}
     saveOnly={item=>bookmark(item,true)} close={()=>{if(!busy){draft=undefined;error=""}}}/>
 {/if}

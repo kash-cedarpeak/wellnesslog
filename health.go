@@ -18,6 +18,7 @@ func profileCheckpoint(body obj) obj {
 	delete(snapshot, "health")
 	delete(snapshot, "nutrition")
 	delete(snapshot, "recipes")
+	delete(snapshot, "photoMatches")
 	return snapshot
 }
 

@@ -14,7 +14,7 @@
   import Bookmark from "@lucide/svelte/icons/bookmark";
 
   let { date, today=date, source, fromPlan, existing, save, close, busy, error, writable,
-    editing=false, saved=[], meal, active=[], changeDate=false, saveOnly, saveRecipe }=$props();
+    editing=false, saved=[], meal, active=[], changeDate=false, saveOnly, saveRecipe, photoMatches=[], saveMatches }=$props();
   const initial=untrack(()=>existing);
   let selected=$state.raw(initial);
   let restaurant=$state(initial?.restaurant??"");
@@ -79,7 +79,7 @@
 <Modal title={editing ? "Edit food" : scan || (fromLabel ? "Review label" : selected || manual ? "Log food" : source ? source.name + " sources" : "Add food")}
   close={()=>{if(!busy)close()}}>
   {#if scan==="Meal Photo"}
-    <ScanMeal {saveRecipe} {date} {today} {back} {close} {saved} {active} {save} {busy} {writable} {error} meal={mealName}/>
+    <ScanMeal {saveRecipe} {photoMatches} {saveMatches} {date} {today} {back} {close} {saved} {active} {save} {busy} {writable} {error} meal={mealName}/>
   {:else if scan}
     <FoodScan barcode={scan==="Scan barcode"} {review} {saved} {back}/>
   {:else if !selected && !manual}

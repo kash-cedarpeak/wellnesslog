@@ -1,0 +1,22 @@
+[
+  {"name":"margherita pizza","grams":200,"equivalent":"cheese pizza","expected":[2708614]},
+  {"name":"pepperoni pizza","grams":124,"expected":[2708638]},
+  {"name":"blueberry pancakes","grams":150,"equivalent":"pancakes","parts":[["pancakes",120],["blueberries",30]],"expected":[2708294,171711]},
+  {"name":"spinach omelet","grams":200,"parts":[["scrambled eggs",165],["raw spinach",35]],"expected":[2707198,168462]},
+  {"name":"avocado toast","grams":100,"parts":[["whole wheat bread",40],["avocado",60]],"expected":[172688,2709223]},
+  {"name":"chicken Caesar salad","grams":250,"parts":[["grilled chicken breast",95],["raw lettuce",130],["caesar dressing",25]],"expected":[2705968,2709789,2710199]},
+  {"name":"grilled chicken sandwich","grams":200,"equivalent":"grilled chicken fillet sandwich","choices":[2707012]},
+  {"name":"breakfast burrito","grams":230,"parts":[["flour tortilla",60],["scrambled eggs",100],["black beans",70]],"expected":[2707824,2707198,2707359]},
+  {"name":"fish tacos","grams":200,"equivalent":"fish taco","expected":[2708529]},
+  {"name":"spaghetti bolognese","grams":300,"parts":[["cooked pasta",180],["ground beef",70],["raw tomato",40],["olive oil",10]],"expected":[2708357,2705854,2709719,2710186]},
+  {"name":"pad thai","grams":300,"expected":[2708804]},
+  {"name":"chicken tikka masala","grams":240,"parts":[["chicken breast",120],["plain yogurt",40],["raw tomato",50],["onion",20],["ghee",10]],"expected":[2705968,2705417,2709719,2709795,2710168]},
+  {"name":"beef pho","grams":400,"parts":[["rice noodles",100],["beef broth",225],["sliced beef",75]],"per100":{"calories":89,"protein":6,"carbs":10,"fat":3,"fiber":1},"expected":"ai"},
+  {"name":"strawberry ice cream","grams":130,"parts":[["ice cream",100],["strawberries",30]],"expected":[2705629,2709283]},
+  {"name":"tomato soup","grams":250,"expected":[2709757]},
+  {"name":"mac and cheese","grams":180,"equivalent":"macaroni with cheese","choices":[2708811]},
+  {"name":"sourdough toast","grams":65,"equivalent":"white bread","expected":[2707598]},
+  {"name":"cobb salad","grams":225,"choices":[2709832]},
+  {"name":"turkey club sandwich","grams":240,"parts":[["whole wheat bread",90],["turkey",90],["raw tomato",30],["bacon",30]],"per100":{"calories":214,"protein":15,"carbs":16,"fat":10,"fiber":2},"expected":"ai"},
+  {"name":"shrimp fried rice","grams":275,"expected":[2708956]}
+]

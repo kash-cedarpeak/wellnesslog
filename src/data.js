@@ -1,3 +1,4 @@
+import {validPhotoMatches} from "./photoPreferences.js"
 import { validHealth } from "./health.js"
 import { validFoodLog, validNutrition, validSavedFoods, validRecipes } from "./nutrition.js"
 import { intakeHistory } from "./regimen.js";
@@ -803,6 +804,7 @@ export function validDb(db) {
       db?.schema === 1 &&
       (db.health === undefined || validHealth(db.health)) &&
       (db.nutrition === undefined || validNutrition(db.nutrition)) &&
+      (db.photoMatches === undefined || validPhotoMatches(db.photoMatches)) &&
       (db.recipes === undefined || validRecipes(db.recipes)) &&
       (db.savedFoods === undefined || validSavedFoods(db.savedFoods)) &&
       (db.foodLogs === undefined || (Array.isArray(db.foodLogs) && db.foodLogs.every(validFoodLog) &&

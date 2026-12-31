@@ -372,3 +372,93 @@ test("a short My Foods match previews its saved serving without inferring a weig
   await waitFor(()=>expect(write).toHaveBeenCalledTimes(1));
   expect(write.mock.calls[0][0].items[0]).toMatchObject({...item,servings:1,origin:"Photo estimate · My Foods"});
 });
+
+test("Margherita uses a named reference, preserves weight and defers to personal matches",async()=>{
+  const catalog=await loadSurvey();
+  for(const name of ["margherita pizza","pizza Margherita","margheritta pizza","margarita pizza"]){
+    const row=identify({name,grams:200,cups:null,uncertain:true},catalog,[]);
+    expect(row.food).toMatchObject({name:"Margherita pizza",fdcId:2708614});
+    expect(serving(row,.5,"Snacks",false)).toMatchObject({name:"Margherita pizza",portion:"100 g",
+      nutrients:{calories:266,protein:11.39,carbs:33.33,fat:9.69},origin:expect.stringContaining("cheese pizza")});
+  }
+  const guess={name:"margherita pizza",grams:200};
+  expect(identify(guess,catalog,[{name:"Margherita Pizza",restaurant:"Main Street",portion:"1 slice",
+    nutrients:{calories:230}}]).food.restaurant).toBe("Main Street");
+  const recipes=reusable({recipes:[{...haleem,name:"Weekend Margherita Pizza"}]});
+  expect(identify(guess,catalog,recipes).food.origin).toBe("My Recipes");
+  for(const [name,id] of [["cheese pizza",2708614],["thin-crust margherita pizza",2708615],
+    ["pizza pepperoni",2708638],["pepperoni pizza thick crust",2708641]]){
+    expect(identify({name,grams:100},catalog,[]).food.fdcId).toBe(id);
+  }
+});
+
+test("missing flavors offer a whole phrase to confirm without logging an arbitrary base",async()=>{
+  const catalog=await loadSurvey();
+  for(const [name,food] of [["pizza","Cheese pizza"],["mushroom pizza","Cheese pizza"],
+    ["gluten-free margherita pizza","Margherita pizza"],["margherita pizza with olives","Margherita pizza"],
+    ["blueberry pancakes","Pancakes, NFS"],["strawberry ice cream","Ice cream, NFS"],["crispy fish tacos","Taco, fish"]]){
+    expect(identify({name,grams:125},catalog,[]).food,name).toBeNull();
+    expect(options(name,catalog,[])[0],name).toMatchObject({name:food,reviewOnly:true});
+  }
+  expect(options("mystery pizzazz",catalog,[])).toEqual([]);
+});
+
+test("an uncertain pizza with no grams shows slice and whole sizes and supports a crust change",async()=>{
+  request.mockResolvedValueOnce({foods:[{name:"margherita pizza",grams:null,cups:null,uncertain:true}]});
+  const {user,write}=await show();
+  await user.click(button("Send to OpenAI"));
+  const log=await screen.findByRole("button",{name:"Log meal"});
+  expect(log.disabled).toBe(true);
+  expect(screen.getByText(/Estimated from USDA cheese pizza/)).toBeTruthy();
+  expect(button(/1 slice, medium pizza.*86 g/)).toBeTruthy();
+  expect(button(/1 medium pizza.*691 g/)).toBeTruthy();
+  await user.click(button(/Margherita pizza.*Change/));
+  await user.click(button(/^Margherita pizza, thin crust/));
+  await user.click(button(/1 slice, medium pizza.*63 g/));
+  expect(screen.getByText("167.6 kcal")).toBeTruthy();
+  expect(write).not.toHaveBeenCalled();
+  await user.click(log);
+  await waitFor(()=>expect(write).toHaveBeenCalledTimes(1));
+  const day=write.mock.calls[0][0];
+  expect(validFoodLog(day)).toBe(true);
+  expect(day.items[0]).toMatchObject({name:"Margherita pizza, thin crust",portion:"63 g",nutrients:{calories:167.58}});
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("AI fallback requires explicit review and resets on share changes without saving a preference",async()=>{
+  const per100={calories:148,protein:10,carbs:18,fat:4,fiber:2};
+  request.mockResolvedValueOnce({foods:[{name:"House patty",grams:200,uncertain:true,per100}]});
+  const {user,write,saveProfileField}=await show();
+  await user.click(button("Send to OpenAI"));
+  const log=await screen.findByRole("button",{name:"Log meal"});
+  expect(screen.getByText("AI estimate")).toBeTruthy();
+  expect(screen.getByText("296 kcal")).toBeTruthy();
+  expect(log.disabled).toBe(true);
+  const review=screen.getByRole("checkbox",{name:/I reviewed the AI/});
+  await user.click(review);
+  expect(log.disabled).toBe(false);
+  await user.click(button("½"));
+  expect(log.disabled).toBe(true);
+  await user.click(review);
+  await user.click(log);
+  await waitFor(()=>expect(write).toHaveBeenCalledTimes(1));
+  expect(write.mock.calls[0][0].items[0]).toMatchObject({name:"House patty",origin:"Photo estimate · AI estimate",nutrients:per100});
+  expect(saveProfileField).not.toHaveBeenCalled();
+});
+
+test("remembering a corrected match saves only a reference, independently of logging",async()=>{
+  request.mockResolvedValueOnce({foods:[{name:"House patty",grams:125,uncertain:true,equivalent:"cheeseburger"}]});
+  const {user,write,saveProfileField}=await show();
+  await user.click(button("Send to OpenAI"));
+  await screen.findByText("Estimated nutrition");
+  await user.click(button(/Cheeseburger.*Change/));
+  const input=screen.getByLabelText("Find match for House patty");
+  await user.clear(input);
+  await user.type(input,"oatmeal");
+  await user.click(button(/^Oatmeal, NFS/));
+  expect(saveProfileField).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("checkbox",{name:/Remember this match/}));
+  expect(saveProfileField).toHaveBeenCalledWith("photoMatches",[{query:"house patty",type:"usda",id:2708380}]);
+  expect(write).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(1);
+});

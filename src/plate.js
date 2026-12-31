@@ -1,4 +1,4 @@
-import {matchFood,baseSuggestion,alternateName} from "./mealMatches.js";
+import {matchFood,baseSuggestion,alternateName,pizzaReferences} from "./mealMatches.js";
 import {foodTitle} from "./nutrition.js";
 import {searchFoods} from "./foodCatalog.js";
 import {surface} from "./imageReader.js";
@@ -43,15 +43,18 @@ function matches(query,catalog,saved){
     match??=exact[0];
     if(!personal.length)match??=alias;
   }
-  if(!hits.length){
-    const base=baseSuggestion(query,catalog);
-    if(base)other.push({...base,reviewOnly:true});
-  }else if(hits.length===1 && hits[0].saved && phrase.length>=3 &&
+  if(hits.length===1 && hits[0].saved && phrase.length>=3 &&
     !/^(?:easy|homemade|instant|pot|recipe|dish|bowl|cooked|plate)$/.test(phrase) &&
     (" "+normalized(hits[0].name)+" ").includes(" "+phrase+" ")){
     match=hits[0];
   }
-  const ranked=[...exact,...personal,...other];
+  const references=pizzaReferences(phrase,catalog);
+  if(!match && references.length && !references[0].reviewOnly && !hits.some(food=>food.saved))match=references[0];
+  if(!hits.length && !references.length){
+    const base=baseSuggestion(phrase,catalog);
+    if(base)other.push({...base,reviewOnly:true});
+  }
+  const ranked=[...exact,...personal,...references,...other.filter(f=>!references.some(r=>r.fdcId===f.fdcId))];
   return {match,hits:match?[match,...ranked.filter(f=>f!==match)]:ranked};
 }
 export function options(query, catalog, saved) {
@@ -109,7 +112,7 @@ export function choose(row,food,matched=false) {
   }
 }
 export const unit = food => food.per100 || food.grams ? "g" : food.portion==="1 cup" ? "cups" : "servings";
-export const source = food => food.adjusted ? "Adjusted estimate" : food.origin==="Ingredient estimate" ? food.origin : food.origin==="My Recipes" ? food.origin : food.saved ? "My Foods" : food.fdcId ? "USDA "+food.fdcId : "Recipe estimate";
+export const source = food => food.ai ? "AI estimate" : food.adjusted ? "Adjusted estimate" : food.origin==="Ingredient estimate" ? food.origin : food.origin==="My Recipes" ? food.origin : food.saved ? "My Foods" : food.fdcId ? "USDA "+food.fdcId : "Recipe estimate";
 const round = value=>Math.round(value*10000)/10000;
 // Portion options describe the whole plate. Apply the user's share only
 // when computing the plate total, as with a hand-entered gram weight.
@@ -137,10 +140,10 @@ export function serving({food,amount,editing},share,meal,planned) {
   }
   if (!Object.keys(nutrients).length) return null;
   return {
-    name:Array.from(food.name).slice(0,120).join("").trimEnd(), meal,
+    name:Array.from(food.dish||food.name).slice(0,120).join("").trimEnd(), meal,
     portion:weight?used+" g":food.portion, servings:weight?1:used,
     ...(food.restaurant?{restaurant:food.restaurant}:{}),
-    nutrients, origin:"Photo estimate · "+source(food), ...(planned?{planned:true}:{}),
+    nutrients, origin:("Photo estimate · "+source(food)+(food.basis?" · "+food.basis:"")).slice(0,120).trimEnd(), ...(planned?{planned:true}:{}),
   };
 }
 export function totals(items) {

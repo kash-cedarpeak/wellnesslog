@@ -2,6 +2,9 @@
   import { onDestroy, untrack } from "svelte";
   import EstimateRange from "./EstimateRange.svelte";
   import RefineMeal from "./RefineMeal.svelte";
+  import PhotoPreferences from "./PhotoPreferences.svelte";
+  import {validPhotoMatches} from "./photoPreferences.js";
+  import {resolvePhoto,photoOptions,evidence} from "./photoEstimate.js";
   import MealPortions from "./MealPortions.svelte";
   import {currentParts, scaledEntries, portionUnit} from "./mealRefine.js";
   import Camera from "@lucide/svelte/icons/camera";
@@ -10,9 +13,25 @@
   import { request } from "./api.js";
   import { loadSurvey, overlap } from "./foodCatalog.js";
   import { foodTitle, mealNames, nutrients } from "./nutrition.js";
-  import { previewMeal, options, identify, choose, serving, totals, unit, source, recipeServing } from "./plate.js";
+  import { previewMeal, identify, choose, serving, totals, unit, source, recipeServing } from "./plate.js";
 
-  let {date,today,meal,back,close,active,saved,save,saveRecipe,busy,error,writable}=$props();
+  let {date,today,meal,back,close,active,saved,save,saveRecipe,busy:parentBusy,error,writable,photoMatches=[],saveMatches}=$props();
+  let updating=$state(false), preferenceError=$state(""), reviewed=$state("");
+  const busy=$derived(parentBusy||updating);
+  async function commit(ref,remember){
+    if(!saveMatches||busy)return;
+    const next=photoMatches.filter(p=>p.query!==ref.query);
+    if(remember)next.unshift(ref);
+    if(!validPhotoMatches(next)){
+      preferenceError=next.length>100?"Forget a match before adding another. You can keep 100.":"This match cannot be remembered.";
+      return;
+    }
+    updating=true;
+    preferenceError="";
+    try{await saveMatches(next)}
+    catch{preferenceError="Couldn’t update remembered matches. Try again."}
+    finally{updating=false}
+  }
   let camera=$state(), library=$state(), photo=$state(""), hint=$state("");
   let waiting=$state(""), problem=$state(""), review=$state(false);
   let catalog=$state.raw([]), rows=$state([]), share=$state(1);
@@ -54,7 +73,9 @@
   const incomplete=$derived(!entries.length || entries.some(entry=>!entry));
   const hasEstimate=$derived(entries.some(Boolean));
   const oneRecipe=$derived(rows.length===1 && recipeServing(rows[0].food) && !rows[0].food.adjusted);
-  const ready=$derived(!busy && writable && !incomplete && (!overlaps.length || accepted));
+  const aiReview=$derived(JSON.stringify(rows.filter(r=>r.food?.ai&&!r.editing).map(r=>[r.food.name,r.amount,share,r.food.per100])));
+  const needsReview=$derived(aiReview!=="[]");
+  const ready=$derived((!needsReview||reviewed===aiReview) && !busy && writable && !incomplete && (!overlaps.length || accepted));
   const display=n=>n==null?"—":n.toLocaleString("en-US",{maximumFractionDigits:1});
 
   async function pick(event) {
@@ -85,7 +106,8 @@
       }
       reviewKey=data.review||"";
       history=[];
-      rows=data.foods.map(guess=>identify(guess,catalog,saved));
+      reviewed="";
+      rows=data.foods.map(guess=>resolvePhoto(guess,catalog,saved,photoMatches));
       const scanEntries=rows.map(r=>serving(r,1,slot,false));
       original={...totals(scanEntries),partial:scanEntries.includes(null),recipe:rows.some(row=>recipeServing(row.food))};
       accepted=false;
@@ -116,8 +138,12 @@
   <label>Food description (optional)
     <input bind:value={hint} type="text" maxlength="160" placeholder="Chicken biryani with raita" disabled={!!waiting}/>
   </label>
+  {#if saveMatches}
+    <PhotoPreferences matches={photoMatches} {commit} disabled={busy||!!waiting}/>
+    {#if preferenceError}<small role="alert">{preferenceError}</small>{/if}
+  {/if}
   <small>Up to 10 meal photos a day per account. Resets at midnight UTC. Each submission for analysis counts, including retries.</small>
-  <small>Only <b>Send to OpenAI</b> shares the resized photo and description. OpenAI may keep them for safety checks. WellnessLog does not save your photo. It counts submissions and saves only foods you confirm. <a href="https://developers.openai.com/api/docs/guides/your-data/" rel="noreferrer" target="_blank">Data policy</a></small>
+  <small>Only <b>Send to OpenAI</b> shares the resized photo and description. OpenAI may keep them for safety checks. WellnessLog does not save your photo. It counts submissions and saves foods and matches you confirm. <a href="https://developers.openai.com/api/docs/guides/your-data/" rel="noreferrer" target="_blank">Data policy</a></small>
   {#if waiting}<small role="status">{waiting}</small>{/if}
   {#if problem}<small role="alert">{problem}</small>{/if}
   <div class="saveFoot">
@@ -190,11 +216,17 @@
           <b>{row.guess.name || "Additional food"}{row.guess.uncertain?" · Check estimate":""}</b>
           <button disabled={busy} aria-label={"Remove "+(row.guess.name||"food")} onclick={()=>{rows.splice(i,1);accepted=false}}><X size={16}/></button>
         </div>
+        {#if row.food && !row.editing}
+          <div class="evidence">
+            <span class={evidence(row).level}>{evidence(row).title}</span>
+            {#if row.guess.preparation}<small>{row.guess.preparation}</small>{/if}
+          </div>
+        {/if}
         {#if row.editing}
           <input type="search" bind:value={row.query} disabled={busy} placeholder="Find a food or recipe" aria-label={"Find match for "+(row.guess.name||"additional food")}/>
           {#if row.query.trim()}
             <div class="results">
-              {#each options(row.query,catalog,saved) as food}
+              {#each photoOptions(row,catalog,saved) as food}
                 <button disabled={busy} onclick={()=>{choose(row,food);accepted=false}}>{foodTitle(food)}
                   <small>{source(food)}{food.nutrients?.calories?" · "+display(food.nutrients.calories)+" kcal per "+(recipeServing(food)?"serving":food.portion):food.per100?.calories?" · "+display(food.per100.calories)+" kcal per 100 g":""}</small>
                   {#if food.reviewOnly}<small>Use as a base only. Check toppings and preparation.</small>{/if}
@@ -214,7 +246,11 @@
                 aria-label={row.food.name+" in "+unit(row.food)} bind:value={row.amount} oninput={()=>row.measure="fixed"} disabled={busy}/>
             </label>
           </div>
-          {#if recipeServing(row.food) && row.measure==="recipe" && row.amount===1}
+          {#if row.food.ai}
+            <small>No reliable database match. Review the estimated calories, macros and weight. Micronutrients are unknown.</small>
+          {:else if row.food.basis}
+            <small>Estimated from {row.food.fdcId?"USDA ":""}{row.food.basis}. Check the portion.</small>
+          {:else if recipeServing(row.food) && row.measure==="recipe" && row.amount===1}
             <small>Using 1 recipe serving for the full plate. Adjust servings if needed.</small>
           {:else if row.measure==="listed" && row.amount===1}
             <small>Using the listed portion ({row.food.portion}) for the full plate. Adjust the amount if needed.</small>
@@ -234,6 +270,9 @@
             </details>
           {/if}
           {#if row.food.reviewOnly}<small>Base food only. Add any toppings or extra ingredients separately.</small>{/if}
+          {#if saveMatches}
+            <PhotoPreferences {row} matches={photoMatches} {commit} disabled={busy||!writable}/>
+          {/if}
           <MealPortions food={row.food} missing={!entries[i]} {busy}
             select={amount=>{row.amount=amount;row.measure="fixed";accepted=false}}/>
         {/if}
@@ -257,6 +296,11 @@
         <div class="line"><span>{n.name}</span><span>{display(amounts[n.key])} {n.unit}</span></div>
       {/each}
     </details>
+  {/if}
+  {#if preferenceError}<small role="alert">{preferenceError}</small>{/if}
+  {#if needsReview}
+    <label class="confirm"><input type="checkbox" checked={reviewed===aiReview} disabled={busy||incomplete}
+      onchange={e=>reviewed=e.currentTarget.checked?aiReview:""}/>I reviewed the AI nutrition estimate and portion.</label>
   {/if}
   {#if saveRecipe}
     <details>
@@ -284,6 +328,11 @@
   input[hidden]{display:none}
   .preview,.summary{background:var(--bg);padding:14px;border-radius:14px}
   .preview{display:grid;justify-items:center;text-align:center;gap:8px}
+  .evidence{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+  .evidence span{padding:4px 9px;border:1px solid currentColor;font-size:.76rem;font-weight:600;border-radius:16px}
+  .evidence .saved{color:var(--accent)}
+  .evidence .estimated{color:#f7d57e}
+  .evidence .ai{color:#ffb291}
   .preview :global(svg),.summary strong,.change small,summary{color:var(--accent)}
   .preview img{width:100%;max-height:210px;object-fit:contain}
   .pair,.when,.line,.portion,.macros,.confirm{display:flex;gap:8px;align-items:center;justify-content:space-between}

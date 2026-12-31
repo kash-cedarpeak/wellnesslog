@@ -1,5 +1,5 @@
-import {matchFood, baseSuggestion} from "./mealMatches.js";
-import {cupGrams, recipeServing, serving, totals, unit} from "./plate.js";
+import {matchFood, baseSuggestion, pizzaReferences} from "./mealMatches.js";
+import {cupGrams, recipeServing, identify, serving, totals, unit} from "./plate.js";
 import {searchFoods} from "./foodCatalog.js";
 
 const round=n=>Math.round(n*100)/100;
@@ -8,12 +8,15 @@ const round=n=>Math.round(n*100)/100;
 export function partOptions(query,catalog){
   const key=query.trim().toLowerCase();
   if(!key)return [];
-  const first=matchFood(query,catalog)??baseSuggestion(query,catalog);
-  const hits=searchFoods(query,catalog).filter(r=>r.food.per100&&r.food!==first).slice(0,8).map(r=>r.food);
+  const first=matchFood(query,catalog)??pizzaReferences(query,catalog)[0]??baseSuggestion(query,catalog);
+  const hits=searchFoods(query,catalog).filter(r=>r.food.per100&&r.food.fdcId!==first?.fdcId).slice(0,8).map(r=>r.food);
   return first?[first,...hits]:hits;
 }
 export function ingredient({name,grams},catalog){
-  const food=matchFood(name,catalog);
+  const candidate=matchFood(name,catalog)??identify({name},catalog,[]).food;
+  // Some featured USDA entries give nutrients per weighed serving.
+  const food=candidate?.per100 ? candidate : candidate?.grams && candidate.fdcId ?
+    {...candidate,per100:Object.fromEntries(Object.entries(candidate.nutrients).map(([k,n])=>[k,n*100/candidate.grams]))} : undefined;
   return {name,grams,food,query:name,editing:!food};
 }
 export const emptyPart=()=>({name:"",grams:null,food:null,query:"",editing:true});
