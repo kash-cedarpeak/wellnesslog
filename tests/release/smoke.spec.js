@@ -523,16 +523,33 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await toggle.click();
   await expect(toggle).toBeChecked();
   await button("Close").click();
-  await button("Nutrition").click();
-  await button("Nutrient coverage").click();
-  const dialog = page.getByRole("dialog",{name:"Nutrient coverage"});
-  await dialog.getByRole("button",{name:/Whey protein.*Add label/}).click();
+  await button("Labels").click();
+  await page.getByLabel("Search supplement labels").fill("whey");
+  await page.getByRole("button",{name:/Whey protein.*Add label/}).click();
   const labels = page.getByRole("dialog",{name:"Supplement Labels"});
   await labels.getByRole("button",{name:/Optimum Nutrition/}).click();
   await page.getByLabel(/How many scoops/).fill("1");
   await expect(labels.getByText(/48% DV/)).toBeVisible();
   expect(await labels.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await button("Save label").click();
+  await expect(labels).toBeHidden();
+  await button("Nutrition").click();
+  const dialog = page.getByRole("dialog",{name:"Nutrient coverage"});
+  const proteinRow=dialog.getByRole("row").filter({hasText:"Protein"});
+  await button("Nutrient coverage").click();
+  await expect(proteinRow.getByText("—",{exact:true})).toBeVisible();
+  await button("Close").click();
+  // A shake logged as lunch should neither trigger a duplicate warning
+  // nor add a second scoop from the library's saved daily quantity.
+  await button("Add to Lunch").click();
+  await button("Enter manually").click();
+  await page.getByLabel("Food name",{exact:true}).fill("Whey protein");
+  await page.getByLabel("One serving",{exact:true}).fill("1 scoop");
+  await page.getByLabel("Protein (g)",{exact:true}).fill("24");
+  await button("Log food").click();
+  await button("Nutrient coverage").click();
+  await expect(proteinRow.getByText("—",{exact:true})).toBeVisible();
+  await expect(proteinRow.getByText("24 g",{exact:true})).toBeVisible();
   await expect(dialog.getByText("26 g left")).toBeVisible();
   await button("Close").click();
   await button("Macro Plan").click();
@@ -577,7 +594,6 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await button("Log").click();
   await page.locator(".feedFilters").getByRole("button",{name:"Supplements",exact:true}).click();
   await button("Nutrient coverage").click();
-  const proteinRow=dialog.getByRole("row").filter({hasText:"Protein"});
   await expect(proteinRow.getByText("Goal · 124 g")).toBeVisible();
   await expect(proteinRow.getByText("50 g",{exact:true})).toBeVisible();
   await expect(proteinRow.getByText("24 g",{exact:true})).toBeVisible();
@@ -592,8 +608,11 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await button("Nutrient coverage").click();
   await expect(dialog.getByRole("button",{name:"Supplement Labels",exact:true})).toBeVisible();
   await expect(dialog.getByText("Loading daily entries…")).toHaveCount(0);
-  await expect(dialog.getByText("100 g left")).toHaveCount(0);
+  await expect(dialog.getByText("100 g left",{exact:true})).toBeVisible();
   await button("Close").click();
+  await page.getByRole("button",{name:/^Whey protein.*1 scoop/}).click();
+  await button("Remove").click();
+  await expect(page.getByRole("checkbox",{name:"Whey protein eaten"})).toHaveCount(0);
 
   // A saved label outside the library plan still applies to a scheduled dose.
   await button("Apps").click();
@@ -656,7 +675,8 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await expect(labels).toBeHidden();
   await button("Nutrition").click();
   await button("Nutrient coverage").click();
-  await expect(dialog.getByRole("region",{name:"Other active ingredients"})).toBeVisible();
+  await expect(dialog.getByRole("row",{name:/Protein/})).toBeVisible();
+  await expect(dialog.getByRole("region",{name:"Other active ingredients"})).toHaveCount(0);
   await button("Close").click();
   await button("Macro Plan").click();
   if (await button("Set up macro plan").isVisible()) {
@@ -680,6 +700,14 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await button("Nutrition").click();
   await button("Macro Plan").click();
   await expect(page.getByText("1,101",{exact:true})).toBeVisible();
+  await button("Apps").click();
+  await button("Templates").click();
+  await button("Add to Dinner").click();
+  await page.getByRole("combobox",{name:"Repeat"}).selectOption({label:"Daily"});
+  await button("Add supplement").click();
+  await page.getByRole("combobox",{name:"Item 1"}).fill("Cocoa flavanols");
+  await button("Save schedule").click();
+  await button("Nutrition").click();
   await button("Nutrient coverage").click();
   await expect(dialog.getByText("250 mg",{exact:true})).toBeVisible();
 });

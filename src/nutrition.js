@@ -265,14 +265,14 @@ export function displayAmount(item, nutrition, items) {
   return fallback && fallback + " · Label";
 }
 
-export function coverage(entries, { labels = [] } = {}, macros = null, foods = [], doses = new Map(), takenOnly = false) {
+// Dated doses are the only source of supplement intake. A label can fill
+// an empty amount on the schedule but cannot create a dose.
+export function coverage(doses = new Map(), { labels = [] } = {}, macros = null, foods = [], takenOnly = false) {
   if (takenOnly) foods = foods.filter(food=>!food.planned);
-  const plan = new Set(entries.filter(s => s.inPlan).map(s => s.name));
-  const unmatched = new Map();
+  const unmatched = new Set();
   const active = labels.flatMap(label => {
     const scheduled = doses.get(label.name);
-    const fallback = !takenOnly && plan.has(label.name) ? [label] : [];
-    if (!scheduled) return fallback;
+    if (!scheduled) return [];
     const included = scheduled.filter(d => !d.skipped && (!takenOnly || d.taken));
     const hasAmount = d => !!d.amount?.trim();
     const counts = included.filter(hasAmount).map(d => doseUnits(d.amount, label));
@@ -285,12 +285,7 @@ export function coverage(entries, { labels = [] } = {}, macros = null, foods = [
         ? remainingUnits(label, scheduled.filter(hasAmount).map(d => d.amount))
         : undefined);
     }
-    if (counts.includes(undefined)) {
-      // Never combine a whole-day default with individual doses.
-      const useDefault = !blanks.length && !scheduled.some(d => d.skipped) && fallback.length > 0;
-      unmatched.set(label.name, useDefault);
-      if (useDefault) return fallback;
-    }
+    if (counts.includes(undefined)) unmatched.add(label.name);
     const daily = counts.reduce((sum, n) => sum + (n ?? 0), 0);
     return daily ? [{...label, daily}] : [];
   });

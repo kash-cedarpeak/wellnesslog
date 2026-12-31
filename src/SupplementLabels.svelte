@@ -44,7 +44,7 @@
     <h2>Supplement Labels</h2>
     <small>{labels.length} saved</small>
   </div>
-  <small>Confirm the serving size and your daily amount. Saving a label leaves your plan and schedule unchanged.</small>
+  <small>Your daily amount fills in a blank dose on the schedule. Saving a label or marking In plan never adds a dose.</small>
   <input type="search" aria-label="Search supplement labels" placeholder="Search supplements or products" bind:value={query}/>
   {#if loadError}<button onclick={load}>{loadError} Retry</button>{/if}
   {#if !groups[0].rows.length && !query && !loadError}

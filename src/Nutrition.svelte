@@ -36,8 +36,8 @@
   const savedResults=$derived(filterSavedFoods(saved,foodQuery));
   const foods=$derived(row?.body.items??[]);
   const goals=$derived(macroPlan(profile.health,today));
-  const full=$derived(coverage(entries,profile.nutrition,goals??{},foods,doses));
-  const eaten=$derived(coverage(entries,profile.nutrition,goals??{},foods,doses,true));
+  const full=$derived(coverage(doses,profile.nutrition,goals??{},foods));
+  const eaten=$derived(coverage(doses,profile.nutrition,goals??{},foods,true));
   const chart=$derived(planned?full:eaten);
   const mealIcons=[Sunrise,Sun,Sunset,Apple];
   const metrics=[["calories","Energy","kcal","var(--accent)"],["protein","Protein","g","#63c9be"],["carbs","Carbs","g","var(--purple)"],["fat","Fat","g","var(--orange)"]];
@@ -243,7 +243,7 @@
             </div>
           {/each}
         </div>
-        <small>{planned?"Eaten and planned food plus supplements.":"Eaten food and checked supplements."}</small>
+        <small>{planned?"Eaten and planned food plus supplements scheduled for this date.":"Eaten food and checked supplements."}</small>
         {@render coverageButton()}
       </section>
       <div class="meals">

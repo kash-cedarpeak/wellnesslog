@@ -18,7 +18,6 @@
   let root;
   let doses = $state.raw(new Map());
   let takenOnly = $state(untrack(()=>initialTaken));
-  let plan = $derived(entries.filter(s => s.inPlan || doses.has(s.name)));
   let labels = $derived(value?.labels ?? []);
   let macros = $derived(macroPlan(health, today));
   let date = $state(untrack(() => initialDate ?? today));
@@ -29,7 +28,7 @@
   let readError = $state(""), writeError = $state("");
   let foods = $derived(dayLog?.body.items ?? []);
   let includedFoods = $derived(takenOnly ? foods.filter(f=>!f.planned) : foods);
-  let chart = $derived(coverage(plan, value, macros, includedFoods, doses, takenOnly));
+  let chart = $derived(coverage(doses, value, macros, includedFoods, takenOnly));
   let actives = $derived(chart.active.filter(label=>label.ingredients?.length));
   let showAllIngredients = $state(false);
   let selectedNutrient = $derived(foodDraft?.key && chart.rows.find(row=>row.key===foodDraft.key));
@@ -86,11 +85,12 @@
       writeError = e.message || "Couldn’t save food. Try again.";
     } finally { busy = false; }
   }
-  let products = $derived(plan.map(s => ({ ...s, label: labels.find(l => l.name===s.name) })));
-  let needsSetup = $derived(!takenOnly && !foods.length && !products.some(p=>p.label));
-  const relevant = name => doses.get(name)?.some(d => !d.skipped && (!takenOnly || d.taken)) ?? !takenOnly;
-  let missing = $derived(products.filter(s => primary[s.name] && !s.label && relevant(s.name)));
-  let other = $derived(products.filter(s => !primary[s.name] && !s.label));
+  let products = $derived(entries
+    .filter(s=>doses.get(s.name)?.some(d=>!d.skipped && (!takenOnly || d.taken)))
+    .map(s=>({...s,label:labels.find(l=>l.name===s.name)})));
+  let needsSetup = $derived(!takenOnly && !foods.length && products.length>0 && !products.some(p=>p.label));
+  let missing = $derived(products.filter(s=>primary[s.name] && !s.label));
+  let other = $derived(products.filter(s=>!primary[s.name] && !s.label));
   const portions=$derived(foods.map((item,index)=>({item,index})).filter(({item})=>!takenOnly || !item.planned));
   function contributions(item){
     return nutrients.filter(n=>item.nutrients[n.key]>0).map(n=>{
@@ -173,8 +173,8 @@
         <button aria-pressed={takenOnly} onclick={()=>takenOnly=true}>{tab==="Coverage"?"Taken only":"Eaten only"}</button>
       </div>
       {#if tab==="Coverage"}
-      <small>{takenOnly ? "Checked doses and eaten food for this date." : "Includes planned food. Daily list amounts replace matching plan amounts. Skipped doses are excluded."} Blank amounts use the saved daily quantity once.</small>
-      {#each missing.filter(s=>doses.has(s.name) && !(tab==="Coverage" && needsSetup)) as s}
+      <small>{takenOnly ? "Checked doses and eaten food for this date." : "Eaten and planned food plus supplements scheduled for this date. Skipped doses are excluded."} Blank amounts use the saved daily quantity once.</small>
+      {#each needsSetup ? [] : missing as s}
         <button class="product" onclick={()=>open("Labels",s.name)}>
           <span><b>{s.displayName ?? s.name}</b><small>{dailyText(s.name)}</small><small>Confirm the product to count this dose.</small></span>
           <span>Add label</span>
@@ -184,10 +184,10 @@
         <details class="notice">
           <summary>Check daily amounts · {chart.unmatched.size}</summary>
           <p>Check the unit and enter a quantity for each split dose.</p>
-          {#each chart.unmatched as [name, useDefault]}
+          {#each chart.unmatched as name}
             <button class="product" onclick={()=>open("Labels",name)}>
               <span><b>{supplementTitle(name)}</b><small>{dailyText(name)}</small>
-                <small>{useDefault ? "Using your saved daily amount." : "Unmatched doses excluded."}</small>
+                <small>Unmatched doses excluded.</small>
               </span><span>Check label</span>
             </button>
           {/each}
@@ -238,18 +238,17 @@
         {/each}
       {/if}
     {:else}
-      {#if !plan.length && !includedFoods.length}
+      {#if !products.length && !includedFoods.length}
         <div class="empty">
           <ChartBar/>
-          <h3>Start tracking coverage</h3>
-          <p>Log food or choose supplements in the library to see how they contribute.</p>
-          <button class="green" onclick={library ?? close}>Back to library</button>
+          <h3>{takenOnly?"Nothing recorded yet":"No food or supplements for this date"}</h3>
+          <p>{takenOnly?"Eaten food and checked doses appear here.":"Log food here or add a supplement to this day on Home."}</p>
         </div>
       {:else if needsSetup}
         <h3>Confirm your supplements</h3>
-        {#each products.filter(s=>relevant(s.name)) as s (s.name)}
+        {#each products as s (s.name)}
           <button class="product" onclick={()=>open("Labels",s.name)}>
-            <span><b>{s.displayName??s.name}</b><small>{dailyText(s.name)??"In plan"}</small></span>
+            <span><b>{s.displayName??s.name}</b><small>{dailyText(s.name)}</small></span>
             <span>Add label</span>
           </button>
         {/each}
@@ -263,10 +262,6 @@
           <option>Highlights</option><option>All nutrients</option><option>Below target</option>
         </select>
       </div>
-      {@const missingPlan = missing.filter(s=>!doses.has(s.name))}
-      {#if missingPlan.length}
-        <button class="notice" onclick={()=>open("Labels")}>{missingPlan.length} {missingPlan.length === 1 ? "product needs a label" : "products need labels"} · Review</button>
-      {/if}
       {#if actives.length}
         <section class="actives" aria-label="Other active ingredients">
           <h3>Other active ingredients</h3>
@@ -321,9 +316,8 @@
         {/each}
       </div>
       <small>Totals use your current labels and food logged for the selected date. Missing values can understate intake. Bars fill at 100%.</small>
-      {@const untracked = other.filter(s=>relevant(s.name))}
-      {#if untracked.length}
-        <button class="other" onclick={()=>open("Labels")}>No tracked amounts · {untracked.map(s=>s.displayName ?? s.name).join(", ")}</button>
+      {#if other.length}
+        <button class="other" onclick={()=>open("Labels")}>No tracked amounts · {other.map(s=>s.displayName ?? s.name).join(", ")}</button>
       {/if}
       {/if}
       {#if labelsPage}<button class="green" onclick={labelsPage}>Supplement Labels</button>{/if}
@@ -361,7 +355,7 @@
 </Modal>
 
 {#if foodDraft}
-  <FoodEntry {date} {today} {saved} active={coverage(plan,value,macros,foods,doses).active} source={selectedNutrient} fromPlan={!!macros?.[selectedNutrient?.key]} existing={foodDraft.existing} editing={foodDraft.index != null}
+  <FoodEntry {date} {today} {saved} active={coverage(doses,value,macros,foods).active} source={selectedNutrient} fromPlan={!!macros?.[selectedNutrient?.key]} existing={foodDraft.existing} editing={foodDraft.index != null}
     error={writeError || readError} writable={!!foodJournal && !reading && !readError} {busy} save={saveFood} close={()=>foodDraft=undefined}/>
 {/if}
 
