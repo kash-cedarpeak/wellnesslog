@@ -193,3 +193,56 @@ func TestPlateValidation(t *testing.T) {
 		t.Fatal("missing empty plate")
 	}
 }
+
+func TestStructuredPlate(t *testing.T) {
+	const dish = `{"name":"Garden scramble","grams":150,"cups":null,"uncertain":false,"equivalent":"scrambled eggs","preparation":"cooked","ingredients":[{"name":"scrambled eggs","grams":120},{"name":"raw spinach","grams":30}],"per100":{"calories":140,"protein":10,"carbs":3,"fat":10,"fiber":1}}`
+	read := func(item string) suggestion {
+		t.Helper()
+		p, err := parsePlate(`{"foods":[` + item + `]}`)
+		if err != nil || len(p.Foods) != 1 {
+			t.Fatal("discarded recognized dish", err)
+		}
+		return p.Foods[0]
+	}
+	f := read(dish)
+	if f.Equivalent != "scrambled eggs" || f.Preparation != "cooked" || len(f.Ingredients) != 2 || f.Per100["protein"] != 10 {
+		t.Fatal(f)
+	}
+	for _, bad := range []string{`"calories":5`, `"protein":-1`, `"fiber":4`, `"fiber":null`, `"sodium":12`, `"protein":110`, `"fat":99`} {
+		k := strings.Split(bad, ":")[0]
+		field := map[string]string{`"calories"`: `"calories":140`, `"protein"`: `"protein":10`, `"fat"`: `"fat":10`}[k]
+		if field == "" {
+			field = `"fiber":1`
+		}
+		got := read(strings.Replace(dish, field, bad, 1))
+		if got.Per100 != nil || len(got.Ingredients) != 2 {
+			t.Errorf("bad fallback %s", bad)
+		}
+	}
+	for _, bad := range []string{strings.Replace(dish, "raw spinach", "scrambled eggs", 1), strings.Replace(dish, "120", "-1", 1)} {
+		if got := read(bad); got.Ingredients != nil || got.Per100 == nil {
+			t.Error("partial ingredient list accepted")
+		}
+	}
+	if _, err := parsePlate(`{"foods":[` + strings.Replace(dish, `"name":`, `"extra":0,"name":`, 1) + `]}`); err == nil {
+		t.Error("unknown field")
+	}
+}
+
+func TestPrivatePhotoMatches(t *testing.T) {
+	rows := []any{obj{"type": "usda", "query": "house special", "id": 2708614.0},
+		obj{"type": "food", "query": "snack", "name": "Oats", "portion": "1 cup", "restaurant": "", "barcode": ""},
+		obj{"type": "recipe", "query": "dinner", "name": "Soup"}}
+	if !validPhotoMatches(rows) {
+		t.Fatal("valid references")
+	}
+	profile := obj{"photoMatches": rows}
+	if _, ok := profileCheckpoint(profile)["photoMatches"]; ok || profile["photoMatches"] == nil {
+		t.Fatal("preferences in checkpoint")
+	}
+	for _, bad := range []any{nil, []any{rows[0], rows[0]}, []any{obj{"type": "usda", "query": "food", "id": 0.5}}, []any{obj{"type": "recipe", "query": "x", "name": "Soup", "jpeg": "not allowed"}}, []any{obj{"type": "other", "query": "food", "name": "x"}}} {
+		if validPhotoMatches(bad) {
+			t.Fatal("bad preference accepted", bad)
+		}
+	}
+}

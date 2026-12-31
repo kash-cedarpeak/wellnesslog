@@ -22,7 +22,7 @@ function intent(text){
 // Only infer a swap when both foods are identifiable in this dish. A partial
 // phrase or unknown preparation stays available for explicit text review.
 export function swapFor(row,text,catalog){
-  if(!weight(row)||!row.food||row.editing)return;
+  if(!weight(row)||!row.food||row.food.ai||row.editing)return;
   const dish=normalizeFood(row.food.name);
   const parts=currentParts(row);
   let pair=intent(text);
@@ -98,7 +98,7 @@ export function basePreparation(row){
 }
 
 export function canPrepare(row){
-  if(!row?.food||row.editing||!atFull(row))return false;
+  if(!row?.food||row.food.ai||row.editing||!atFull(row))return false;
   return !!(row.parts||row.preparation||/\b(biryani|nihari|migas|rice|pasta|stew|sauce|soups?|curry|omelet|eggs?|taco|burrito|burger|sandwich|fried|stir fry|cooked|roasted|stewed|grilled|baked|sauteed|braised|pizza|noodles|pilaf|chicken|beef|pork|shrimp)\b/i.test(row.food.name));
 }
 export function preparation(row,style,catalog){

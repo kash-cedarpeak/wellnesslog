@@ -2,11 +2,27 @@
 
 **Nutrition → Add food → Meal Photo** estimates what is on a plate. You can add a detail the camera might miss, such as “chicken biryani with raita.” Picking a picture prepares a local preview. Only **Send to OpenAI** sends it for analysis.
 
+## Reading an estimate
+
+One photo request can return a recognized name, generic equivalent, preparation, portion, likely ingredients and rough energy and macros per 100 g. A longer response can cost more. The initial request includes only the image and optional description. Personal matches are resolved on your device.
+
+- **Saved nutrition** uses your selected recipe or food. The portion still needs review.
+- **Estimated nutrition** uses a catalog entry, a similar food or a breakdown of ingredients. For a mixed dish, check the estimated ingredient weights under **Review the plate** and adjust them in **Refine estimate**. The app counts the dish once. It never totals an incomplete list of ingredients as the entire dish.
+- **AI estimate** appears when the app cannot establish a usable match or complete ingredient breakdown. Review the weight and macros and check the confirmation before logging. Unavailable nutrients are unknown.
+
+These labels describe the evidence behind the numbers. **Check estimate** also flags uncertainty about the identification or portion. If neither a usable estimate nor a portion is available, choose a food or enter the weight yourself.
+
+**Remember this match** immediately saves the recognized name and a reference to the selected food in your profile, independently of logging. It stores no image, description or portion estimate. The next scan of that name uses the current food data and a new portion. Uncheck it or open **Remembered matches** on the photo picker and choose **Forget**. You can keep up to 100 matches. Missing or ambiguous references fall back to ordinary matching. For a custom blend, save a recipe first and match it by name.
+
+[Run the offline benchmark](meal-photo-benchmark.md) to check matching and evaluate new results against independent references.
+
 ## Review before logging
 
 Check the matches and serving sizes. Change a match to a library item or saved food, add missing ingredients, or remove a suggestion. A dish without a usable match or portion blocks saving. Oil, sauces and hidden ingredients are especially easy to miss.
 
 Meal Photo checks My Recipes, My Foods and the full USDA catalog on your device before limiting the suggestions. A single exact personal match takes priority. For unclear matches, check the food name, source and portion before logging. When the scan includes grams, check the weight shown. Cups can only be converted when the matched food has a cup weight. If the amount is missing, choose a labeled portion or enter a weight. For naan, the listed piece is a quarter of a 10-inch bread. A whole 10-inch naan is a separate option. A per-100-gram reference does not count toward the meal until you select a portion. If the app offers a base food for a variation such as garlic naan, check it and add any extras separately.
+
+For Margherita pizza, Meal Photo can estimate nutrition from USDA cheese pizza. Check the reference under the match and use **Change** to choose another crust. If a weight is missing, select the slices or whole pizza on the plate before choosing your share. For other unlisted variations, the app can offer a simpler food such as pancakes for blueberry pancakes. Select a base only if it fits and account for any extras.
 
 If a saved food or recipe is the only result, a shorter dish name can match a whole phrase in its title. For example, “haleem” can match “Easy Pakistani Haleem Recipe (Instant Pot)”. When several titles could fit, choose one to see its nutrition. A selected recipe starts at **one serving** for the full plate. Check the recipe name and edit **Servings** if needed. This is a starting portion, not a weight measured from the photo. Recipes without a known serving weight cannot be converted from grams or cups. My Foods starts at one editable saved portion unless the scan and label share a known measure, such as grams or cups. A half plate scales the chosen amount once.
 

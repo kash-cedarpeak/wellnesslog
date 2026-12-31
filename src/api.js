@@ -132,6 +132,8 @@ export function planImport(db, old) {
     throw Error("Export and clear your health profile before replacing this journal.");
   if (old.some((r) => r.kind === "profile" && r.body.plannedSupplements?.length))
     throw Error("Export your journal and clear your supplement selections before replacing this journal.");
+  if (old.some((r) => r.kind === "profile" && r.body.photoMatches?.length))
+    throw Error("Export your journal and clear remembered Meal Photo matches before replacing this journal.");
   if (old.some((r) => r.kind === "profile" && r.body.recipes?.length))
     throw Error("Export your journal and clear My Recipes before replacing this journal.");
   if (old.some((r) => r.kind === "profile" && r.body.nutrition))

@@ -55,6 +55,8 @@
     clear();
     mode="ingredients";
     parts=currentParts(row);
+    if(!parts.length && row.guess.ingredients?.length && !row.food?.saved)
+      parts=row.guess.ingredients.map(p=>ingredient(p,catalog));
     if(!parts.length)parts=[emptyPart()];
     note="Include every ingredient in this dish. This replaces the whole dish.";
   }

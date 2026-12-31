@@ -40,11 +40,13 @@ const lookup=new Map(synonyms.flatMap(([id,...names])=>names.map(name=>[name,id]
 const indexes=new WeakMap();
 function foodIndex(catalog){
   if(indexes.has(catalog))return indexes.get(catalog);
-  const byName=new Map(),byId=new Map(),generic=new Map();
+  const byName=new Map(),byId=new Map(),generic=new Map(),byWords=new Map();
   for(const food of catalog){
     if(food.fdcId)byId.set(food.fdcId,food);
     const key=normalizeFood(food.name);
     if(!byName.has(key))byName.set(key,food);
+    const words=key.split(" ").sort().join(" ");
+    byWords.set(words,byWords.has(words)?null:food);
     // USDA sometimes puts a category before the actual food name.
     const title=food.name.replace(/^(?:Fish|Fruit|Vegetable|Meat), /i,"");
     if(title!==food.name){
@@ -61,7 +63,7 @@ function foodIndex(catalog){
     }))continue;
     generic.set(base,generic.has(base)?null:food);
   }
-  const index={byName,byId,generic};
+  const index={byName,byId,generic,byWords};
   indexes.set(catalog,index);
   return index;
 }
@@ -82,6 +84,36 @@ export function matchFood(query,catalog){
   return find(key)??find(alternateName(key))??undefined;
 }
 
+// A named Margherita isn't in the survey. Keep the dish name and make the
+// reference food visible, including when the user changes the crust.
+const pizzaCrusts=["","thin","medium","thick"];
+const pizzaIds={cheese:[2708614,2708615,2708616,2708617],pepperoni:[2708638,2708639,2708640,2708641]};
+export function pizzaReferences(query,catalog){
+  const key=normalizeFood(query);
+  if(!key.includes("pizza"))return [];
+  if(key==="pizza")return ["cheese","pepperoni"].flatMap(kind=>{
+    const [food]=pizzaReferences(kind+" pizza",catalog);
+    return food?[{...food,reviewOnly:true}]:[];
+  });
+  const crust=key.match(/\b(thin|medium|thick) crust\b/)?.[1];
+  const dish=key.replace(/\b(thin|medium|thick) crust\b/,"").trim().replace(/ +/g," ")
+    .replace(/^pizza (\w+)$/,"$1 pizza");
+  const margherita=["margherita pizza","margheritta pizza","margharita pizza","margarita pizza"].includes(dish);
+  const kind=margherita || dish==="cheese pizza"?"cheese":dish==="pepperoni pizza"?"pepperoni":null;
+  if(!kind)return [];
+  const {byId}=foodIndex(catalog);
+  const title=margherita?"Margherita pizza":kind==="cheese"?"Cheese pizza":"Pepperoni pizza";
+  return pizzaIds[kind].flatMap((id,i)=>{
+    const food=byId.get(id);
+    const type=pizzaCrusts[i];
+    if(!food?.per100 || (crust && type!==crust))return [];
+    return [{...food,name:title+(type?", "+type+" crust":""),
+      basis:kind+" pizza, "+(type?type+" crust":"crust unspecified"),
+      portions:(food.portions??[]).map(([label,g])=>[label.replace(/^1 piece, NFS$/,"1 slice (size unspecified)")
+        .replace(/^1 piece, /,"1 slice, "),g])}];
+  });
+}
+
 // These choices always require a tap. Extra ingredients or preparation
 // details in the detected name may be missing from the base food.
 export function baseSuggestion(query,catalog){
@@ -90,5 +122,19 @@ export function baseSuggestion(query,catalog){
     return foodIndex(catalog).byId.get(2710178);
   const base=key.replace(/^(?:(?:garlic|butter|buttered|cheese|stuffed|toasted|grilled|seasoned|fresh|small|medium|large) )+/,"")
     .replace(/ (?:with|topped with) .+$/,"");
-  if(base && base!==key)return matchFood(base,catalog);
+  if(base && base!==key){
+    const food=matchFood(base,catalog)??pizzaReferences(base,catalog)[0];
+    if(food)return food;
+  }
+  // A missing flavor or style should not leave the person with a blank
+  // picker. Keep the longest known whole phrase, never a substring.
+  const terms=key.split(" ");
+  const {byWords}=foodIndex(catalog);
+  const reordered=s=>byWords.get(s.split(" ").sort().join(" "));
+  for(let n=Math.min(4,terms.length-1);n>0;n--){
+    const suffix=terms.slice(-n).join(" ");
+    if(suffix.length<3)continue;
+    const food=matchFood(suffix,catalog)??reordered(suffix)??reordered(alternateName(suffix))??pizzaReferences(suffix,catalog)[0];
+    if(food)return food;
+  }
 }

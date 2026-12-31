@@ -1023,3 +1023,85 @@ test("Cooking steps restores an older recipe on mobile only after review",async(
   await button("Ingredients (38)").click();
   await expect(dialog.getByText("1 tbsp ingredient 38",{exact:true})).toBeVisible();
 });
+
+test("Meal Photo recognizes Margherita as a cheese pizza estimate with editable slices",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await page.route("**/api/me?profile=1",async route=>{
+    const res=await route.fetch();
+    await route.fulfill({response:res,json:{...await res.json(),mealScan:true}});
+  });
+  await page.route("**/api/nutrition/scan",route=>route.fulfill({json:{
+    foods:[{name:"margherita pizza",grams:null,cups:null,uncertain:true}]
+  }}));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("Add to Lunch").click();
+  await button("Meal Photo").click();
+  await sendSample(page);
+  const dialog=page.getByRole("dialog",{name:"Meal Photo",exact:true});
+  await expect(dialog.getByText(/Estimated from USDA cheese pizza/)).toBeVisible();
+  await expect(dialog.getByText(/No match/)).toHaveCount(0);
+  await expect(button("Log meal")).toBeDisabled();
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  await dialog.getByRole("button",{name:/1 slice, medium pizza.*86 g/}).click();
+  await expect(dialog.getByText("228.8 kcal",{exact:true})).toBeVisible();
+  await dialog.getByRole("button",{name:"½",exact:true}).click();
+  await expect(dialog.getByText("114.4 kcal",{exact:true})).toBeVisible();
+  await expect(button("Log meal")).toBeEnabled();
+});
+
+test("Meal Photo remembers corrections across reloads, forgets them and reviews AI fallback",async({page})=>{
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const check=page.getByRole("checkbox",{name:"Remember this match",exact:true});
+  const dialog=page.getByRole("dialog",{name:"Meal Photo",exact:true});
+  let scans=0;
+  await page.route("**/api/me?profile=1",async route=>{
+    const res=await route.fetch();
+    await route.fulfill({response:res,json:{...await res.json(),mealScan:true}});
+  });
+  await page.route("**/api/nutrition/scan",async route=>{
+    const body=route.request().postDataJSON();
+    expect(Object.keys(body).sort()).toEqual(["consent","hint","jpeg"]);
+    scans++;
+    await route.fulfill({json:{foods:[{name:"Sunday special",grams:scans===1?200:100,cups:null,uncertain:true,
+      ingredients:scans===1?[{name:"white rice",grams:150},{name:"chicken breast",grams:50}]:[],
+      per100:{calories:148,protein:10,carbs:18,fat:4,fiber:2}}]}});
+  });
+  await page.setViewportSize({width:360,height:800});
+  const scan=async()=>{
+    await button("Nutrition").click();
+    await button("Add to Lunch").click();
+    await button("Meal Photo").click();
+    await sendSample(page);
+  };
+  await page.goto("/");
+  await scan();
+  await expect(dialog.getByText("Estimated nutrition",{exact:true})).toBeVisible();
+  await expect(dialog.getByText("281.5 kcal",{exact:true})).toBeVisible();
+  await dialog.getByRole("button",{name:/Sunday special.*Change/}).click();
+  await page.getByLabel("Find match for Sunday special").fill("Oatmeal");
+  await dialog.getByRole("button",{name:/^Oatmeal, NFS/}).click();
+  await check.click();
+  await expect(dialog.getByText(/Saved to your profile/)).toBeVisible();
+  await page.reload();
+  await scan();
+  await expect(check).toBeChecked();
+  await expect(dialog.getByRole("button",{name:/Oatmeal, NFS.*Change/})).toBeVisible();
+  await expect(page.getByLabel("Oatmeal, NFS in g")).toHaveValue("100");
+  await check.click();
+  await expect(dialog.getByText(/Saves the match now/)).toBeVisible();
+  await page.reload();
+  await scan();
+  await expect(dialog.getByText("AI estimate",{exact:true})).toBeVisible();
+  await expect(button("Log meal")).toBeDisabled();
+  await dialog.getByRole("checkbox",{name:/I reviewed the AI/}).check();
+  await expect(button("Log meal")).toBeEnabled();
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await button("Log meal").click();
+  await expect(dialog).toHaveCount(0);
+  expect(scans).toBe(3);
+});
