@@ -899,30 +899,26 @@ test("daily windows override label defaults once, with separate checked and plan
   }};
   const doses = dailyDoses(withSchedule([lunch],plan,date,date),date);
   const food = [{name:"Food",servings:1,nutrients:{protein:5}}];
-  const chart = (inPlan, takenOnly, day = doses) => coverage(
-    supplementPlan(plan, inPlan ? [name] : []), {labels:[label]}, null, food, day, takenOnly);
-  for (const inPlan of [false,true]) {
-    assert.equal(chart(inPlan,false).rows[0].total,42.5);
-    assert.equal(chart(inPlan,true).rows[0].total,30);
-    assert.equal(chart(inPlan,true).rows.find(r=>r.key==="calcium").total,300);
-    assert.equal(chart(inPlan,true).active.length,1);
-  }
+  const chart = (takenOnly, day = doses) => coverage(day, {labels:[label]}, null, food, takenOnly);
+  assert.equal(chart(false).rows[0].total,42.5);
+  assert.equal(chart(true).rows[0].total,30);
+  assert.equal(chart(true).rows.find(r=>r.key==="calcium").total,300);
+  assert.equal(chart(true).active.length,1);
   assert.equal(label.daily,3);
-  assert.equal(coverage(supplementPlan(),undefined,null,[],doses).rows[0].total,0);
-  assert.equal(chart(true,true,dailyDoses([lunch],"2026-04-11")).active.length,0);
-  assert.equal(chart(true,false,new Map([[name,[{skipped:true}]]])).active.length,0);
-  assert.equal(chart(true,false,new Map()).rows[0].total,80);
+  assert.equal(coverage(doses).rows[0].total,0);
+  assert.equal(chart(true,dailyDoses([lunch],"2026-04-11")).active.length,0);
+  assert.equal(chart(false,new Map([[name,[{skipped:true}]]])).active.length,0);
+  assert.equal(chart(false,new Map()).rows[0].total,5);
   const unmatched = new Map([[name,[{amount:"25 g",taken:true}]]]);
-  assert.equal(chart(true,true,unmatched).rows[0].total,5);
-  assert.equal(chart(true,false,unmatched).unmatched.get(name),true);
-  assert.equal(chart(false,false,unmatched).rows[0].total,5);
+  assert.equal(chart(true,unmatched).rows[0].total,5);
+  assert.equal(chart(false,unmatched).unmatched.has(name),true);
+  assert.equal(chart(false,unmatched).rows[0].total,5);
 });
 
 test("a blank uses the label default once and only a checked dose counts as taken", () => {
   const name="Vitamin D-3";
   const label={name,product:"Nature Made · D3 2,000 IU",units:1,daily:2,nutrients:{vitaminD:50}};
-  const check=(amounts,takenOnly=true)=>coverage([], {labels:[label]}, null, [],
-    new Map([[name,amounts]]),takenOnly);
+  const check=(amounts,takenOnly=true)=>coverage(new Map([[name,amounts]]), {labels:[label]}, null, [], takenOnly);
   const blank={amount:"",taken:true};
   assert.equal(labelUnit(label),"softgel");
   assert.equal(check([blank]).active[0].daily,2);
@@ -948,7 +944,7 @@ test("recover old label units without changing serving quantities or guessing ne
   assert.equal(labelUnit({...b,product:"Custom"}),"unit");
   assert.equal(suggestedAmount(b,[]),"1 tablet");
   const dated=new Map([[mineral.name,[{amount:"3 caplets",taken:true}]],[b.name,[{amount:"1 tablet",taken:true}]]]);
-  const chart=coverage([], {labels:[mineral,b]},null,[],dated,true);
+  const chart=coverage(dated, {labels:[mineral,b]},null,[],true);
   assert.equal(chart.unmatched.size,0);
   assert.equal(chart.rows.find(r=>r.key==="calcium").total,1000);
   assert.equal(chart.rows.find(r=>r.key==="thiamin").total,100);
@@ -967,22 +963,21 @@ test("dose counts use the saved unit unless an explicit unit or servings are giv
   }
 });
 
-test("without dated entries coverage uses only confirmed In Plan amounts", () => {
+test("scheduled blank doses use their label defaults while unscheduled labels contribute nothing", () => {
   const whey = perDay("Whey protein", 1);
   const combo = perDay("Calcium magnesium zinc", 1);
-  const names = [whey.name, combo.name, "Creatine monohydrate", "Vitamin C"];
-  const entries = supplementPlan(undefined, names);
+  const doses = new Map([[whey.name,[{amount:""}]],[combo.name,[{amount:""}]]]);
   const value = {labels:[whey, combo, perDay("Vitamin D-3", 1)], targets:{protein:100}};
   const macros = macroPlan({birthYear:"1986", sex:"Female", activityLevel:"Low active",
     heightCm:"167.64", weightKg:"68.038855"}, "2026-01-12");
-  const {rows,active} = coverage(entries, value, macros);
+  const {rows,active} = coverage(doses, value, macros);
   const get = k => rows.find(r=>r.key===k);
   assert.deepEqual(active,[whey,combo]);
   assert.equal(get("protein").left,86);
   assert.equal(get("calories").left,2118);
   assert.equal(get("carbs").left,278);
   assert.equal(get("fat").left,73.5);
-  assert.equal(coverage(entries, value).rows[0].target,50); // Old overrides are ignored.
+  assert.equal(coverage(doses, value).rows[0].target,50); // Old overrides are ignored.
   assert.equal(get("calcium").total,370+1000/3);
   assert.equal(get("magnesium").total,115+400/3);
   assert.equal(get("zinc").over,4+25/3-11);
@@ -991,11 +986,12 @@ test("without dated entries coverage uses only confirmed In Plan amounts", () =>
   assert.equal(get("vitaminC").total,15);
   assert.equal(get("calcium").parts.length,2);
   assert.equal(get("creatine"),undefined);
+  const entries = supplementPlan();
   assert.ok(matchesSupplement(entries.find(s=>s.name==="Creatine monohydrate"),"Creatine 5 g"));
   assert.ok(!matchesSupplement(entries.find(s=>s.name==="Creatine monohydrate"),"Creatinine"));
-  assert.ok(coverage(supplementPlan(),value).rows.every(r=>r.total===0));
-  assert.equal(coverage(entries,{labels:[perDay("Whey protein",2)]}).rows[0].left,0);
-  assert.equal(coverage(entries,{labels:[perDay("Whey protein",0.5)]}).rows[0].total,12.5);
+  assert.ok(coverage(new Map(),value).rows.every(r=>r.total===0));
+  assert.equal(coverage(doses,{labels:[perDay("Whey protein",2)]}).rows[0].left,0);
+  assert.equal(coverage(doses,{labels:[perDay("Whey protein",0.5)]}).rows[0].total,12.5);
 });
 
 test("nutrition survives a full backup and invalid doses and duplicate labels are rejected", () => {
@@ -1092,7 +1088,7 @@ test("adjustments persist in profile backups, respect conflicts and follow chang
 
 test("Daily Values lists every FDA reference once and excludes plan-only calories", () => {
   const referenceKeys=nutrients.filter(n=>n.dv!=null).map(n=>n.key).sort();
-  const rows=coverage([],undefined,{calories:2000,protein:100,carbs:250,fat:67}).rows;
+  const rows=coverage(new Map(),undefined,{calories:2000,protein:100,carbs:250,fat:67}).rows;
   const displayed=dailyValueGroups(rows).flatMap(group=>group.items);
   assert.deepEqual(displayed.map(row=>row.key).sort(),referenceKeys);
   assert.equal(displayed.find(n=>n.key==="protein").dv,50);
@@ -1119,11 +1115,12 @@ test("each FDA reference has multiple food sources and food amounts stay separat
   assert.throws(()=>planImport({...db,foodLogs:[{...log,items:[{...items[0],servings:-1}]}]},[]));
   const almonds=items.find(f=>f.name==="Almonds, raw");
   const label=perDay("Whey protein",1);
-  const get=inPlan=>coverage([{name:label.name,inPlan}],{labels:[label]},null,[{...almonds,servings:4}]).rows[0];
-  assert.equal(get(true).supplementTotal,25);
-  assert.equal(get(true).foodTotal,1.0152);
-  assert.equal(get(false).total,get(true).foodTotal);
-  assert.equal(get(true).total,26.0152);
+  const get=doses=>coverage(doses,{labels:[label]},null,[{...almonds,servings:4}]).rows[0];
+  const planned=get(new Map([[label.name,[{amount:"1 serving"}]]]));
+  assert.equal(planned.supplementTotal,25);
+  assert.equal(planned.foodTotal,1.0152);
+  assert.equal(get(new Map()).total,planned.foodTotal);
+  assert.equal(planned.total,26.0152);
 });
 
 test("old EPA entries and the full fish oil name share a label and daily amount",()=>{
@@ -1139,7 +1136,7 @@ test("old EPA entries and the full fish oil name share a label and daily amount"
   const product = brandSuggestions.EPA.find(p=>p.asin==="B014LDT0ZM");
   const label = {name:"EPA", daily:2, ...product.label};
   assert.equal(suggestedAmount(label,[items[1]]),"1 softgel");
-  const chart = coverage(plan,{labels:[label]},null,[],doses,true);
+  const chart = coverage(doses,{labels:[label]},null,[],true);
   assert.deepEqual(dailyIngredients(chart.active[0]).map(i=>[i.name,i.amount]),[["EPA",750],["DHA",285],["DPA",25]]);
 });
 
@@ -1149,7 +1146,7 @@ test("AKG and calcium AKG keep separate doses and calcium contributions",()=>{
   const items = [{name:"AKG 1000mg · Nutricost",amount:"1 capsule",done:true},
     {name:"CA-AKG 1000mg",amount:"2 capsules",done:false}];
   const doses = dailyDoses([{version:1,body:{date,type:"Supplement",title:"Lunch",items}}],date);
-  const chart = taken=>coverage(supplementPlan(),{labels},null,[],doses,taken);
+  const chart = taken=>coverage(doses,{labels},null,[],taken);
   const calcium = c=>c.rows.find(r=>r.key==="calcium").total;
   assert.equal(calcium(chart(false)),180);
   const taken = chart(true);
@@ -1167,9 +1164,9 @@ test("catalog ingredients stay separate from Daily Values, including after backu
   const nutrition={labels:[saved]};
   const db={...starter(dateKey()),nutrition};
   assert.deepEqual(unpack(planImport(db,[])).nutrition,nutrition);
-  const chart = coverage(supplementPlan(undefined,[name]),nutrition);
+  const chart = coverage(new Map([[name,[{amount:""}]]]),nutrition);
   assert.ok(chart.rows.every(r=>!r.total));
-  assert.equal(coverage(supplementPlan(),nutrition).active.length,0);
+  assert.equal(coverage(new Map(),nutrition).active.length,0);
   assert.equal(powder.label.nutrients.iron,3);
   const good = saved.ingredients[0];
   for(const bad of [{ingredients:[]},{ingredients:[{...good,unit:"%"}]},{ingredients:[{...good,amount:0}]},
@@ -1199,7 +1196,7 @@ test("planned meals and saved foods round-trip without changing legacy eaten tot
   assert.throws(()=>planImport(db,[{kind:"profile",body:{recipes}}]),/My Recipes/);
   assert.throws(()=>planImport({...db,recipes:[{...recipes[0],makes:0}]},[]));
   assert.deepEqual(copy.foodLogs,db.foodLogs);
-  const protein=taken=>coverage([],{},null,items,new Map(),taken).rows.find(row=>row.key==="protein").foodTotal;
+  const protein=taken=>coverage(new Map(),{},null,items,taken).rows.find(row=>row.key==="protein").foodTotal;
   assert.equal(protein(true),14);
   assert.equal(protein(false),26.5);
   assert.ok(sameFood(saved,{...saved,name:"Another name"}));

@@ -8,9 +8,13 @@ import { supplementPlan } from "../../src/guide.js";
 
 afterEach(cleanup);
 const button = name => screen.getByRole("button",{name});
-const open = names => {
+const open = async names => {
   const persist = vi.fn();
-  const view = render(Coverage,{entries:supplementPlan(undefined,names),persist,today:"2026-05-04",close:vi.fn()});
+  const foodJournal={read:async()=>[],supplements:async date=>[{version:0,body:{
+    type:"Supplement",date,title:"Lunch",items:names.map(name=>({name,amount:""}))
+  }}]};
+  const view = render(Coverage,{entries:supplementPlan(),persist,today:"2026-05-04",close:vi.fn(),foodJournal});
+  await screen.findByRole("button",{name:"Daily plan"});
   return {persist, health:()=>view.rerender({health:{birthYear:"1986",sex:"Female",activityLevel:"Low active",heightCm:"167.64",weightKg:"68.038855"}}), user:userEvent.setup(), update:()=>view.rerender({value:persist.mock.lastCall[0]})};
 };
 
@@ -56,14 +60,14 @@ test("a checked blank dose uses its saved daily amount and restores the original
   expect(dose.amount).toBe("");
 });
 
-test("without selections, guide the user to In plan without inventing a deficit", () => {
-  open([]);
-  expect(button("Back to library")).toBeTruthy();
+test("an empty day points to food and the daily schedule", async () => {
+  await open([]);
+  expect(screen.getByText(/Log food here or add a supplement/)).toBeTruthy();
   expect(screen.queryByText("0%")).toBeNull();
 });
 
 test("confirm label, generate macros from health profile and explore food amounts, keeping creatine separate", async () => {
-  const {persist,user,update,health}=open(["Whey protein","Creatine monohydrate"]);
+  const {persist,user,update,health}=await open(["Whey protein","Creatine monohydrate"]);
   await user.click(button(/Whey protein/));
   await user.click(button(/Optimum Nutrition/));
   await user.type(screen.getByLabelText(/How many scoops/),"1");
@@ -86,7 +90,7 @@ test("confirm label, generate macros from health profile and explore food amount
 });
 
 test("manual nutrient quantities survive a failed save without applying a preset", async () => {
-  const {user,persist,update}=open(["Vitamin C"]);
+  const {user,persist,update}=await open(["Vitamin C"]);
   persist.mockRejectedValueOnce(Error("Save failed"));
   await user.click(button(/Vitamin C.*Add label/));
   await user.click(button(/custom label/));
@@ -113,7 +117,7 @@ test("the reference list works before setup and keeps plan targets separate from
   await view.rerender({entries:supplementPlan(undefined,[name]),value,health});
   expect(screen.getByText("Goal · 124 g")).toBeTruthy();
   expect(screen.getByText("50 g")).toBeTruthy();
-  expect(screen.getByText("25 g")).toBeTruthy();
+  expect(screen.queryByText("25 g")).toBeNull();
   expect(screen.getAllByRole("rowheader")).toHaveLength(30);
   await view.rerender({entries:[]});
   expect(screen.getAllByText("—")).toHaveLength(30);
@@ -176,7 +180,7 @@ test.each([
     [{name:"Lycopene & lutein complex",amount:60,unit:"mg"},{name:"BioPerine (black pepper extract)",amount:2.5,unit:"mg"}]],
   ["Melatonin", /NOW Foods/, 1, "capsule", {}, [{name:"Melatonin",amount:5,unit:"mg"}]],
 ])("%s saves the selected brand's serving and nutrient amount",async(name,brand,units,unit,nutrients,ingredients,title=name)=>{
-  const {user,persist}=open([name]);
+  const {user,persist}=await open([name]);
   await user.click(button(text=>text.startsWith(title)&&text.endsWith("Add label")));
   expect(screen.getByRole("heading",{name:title})).toBeTruthy();
   await user.click(button(brand));
@@ -190,7 +194,7 @@ test.each([
 });
 
 test("choose a product first, scale by capsules and preserve active-only labels",async()=>{
-  const {user,persist,update}=open(["Cocoa flavanols"]);
+  const {user,persist,update}=await open(["Cocoa flavanols"]);
   await user.click(button(/Cocoa flavanols/));
   expect(screen.queryByLabelText("Protein (g)")).toBeNull();
   await user.click(button(/CocoaVia.*capsules/));
@@ -216,7 +220,7 @@ test("choose a product first, scale by capsules and preserve active-only labels"
 });
 
 test("manual and edited label details are kept separate from manufacturer data",async()=>{
-  const {user,persist}=open(["Magnesium glycinate"]);
+  const {user,persist}=await open(["Magnesium glycinate"]);
   await user.click(button(/Magnesium glycinate/));
   await user.click(button(/Nature Made/));
   await user.click(button("Increase daily amount"));
@@ -232,7 +236,7 @@ test("manual and edited label details are kept separate from manufacturer data",
 });
 
 test("manual-only products cannot silently supply amounts",async()=>{
-  const {user,persist}=open(["Whey protein"]);
+  const {user,persist}=await open(["Whey protein"]);
   await user.click(button(/Whey protein/));
   await user.click(button(/Isopure/));
   expect(button("Save label").disabled).toBe(true);
@@ -248,7 +252,7 @@ test("manual-only products cannot silently supply amounts",async()=>{
 });
 
 test("gummy labels include macros alongside active ingredients",async()=>{
-  const {user,persist}=open(["Melatonin"]);
+  const {user,persist}=await open(["Melatonin"]);
   await user.click(button(/Melatonin/));
   await user.click(button(/Amazon Basics/));
   expect(screen.getByText("Per serving · 2 gummies")).toBeTruthy();
@@ -289,4 +293,26 @@ test("the Labels tab can find an out-of-plan saved product and edit it independe
   expect(persist).toHaveBeenCalledWith(null);
   expect(entries.find(s=>s.name==="Whey protein").inPlan).toBe(false);
   expect(label.daily).toBe(1);
+});
+
+test("library-only whey counts once as a meal, or zero when omitted, with no label prompt or overlap",async()=>{
+  const today="2026-05-04", user=userEvent.setup(), name="Whey protein";
+  const label={name,product:"Whey isolate",unit:"scoop",daily:1,units:1,nutrients:{protein:25,calories:110},ingredients:[]};
+  const shake={name,portion:"1 scoop",meal:"Lunch",servings:1,nutrients:{protein:25,calories:110}};
+  const foodJournal={read:async()=>[{id:today,body:{items:[shake]}}],supplements:async()=>[]};
+  const entries=supplementPlan(undefined,[name,"Vitamin C"]);
+  render(Coverage,{today,foodJournal,entries,value:{labels:[label]},persist:vi.fn(),close:vi.fn()});
+  const protein=()=>within(screen.getByRole("row",{name:/Protein/}));
+  await screen.findByRole("button",{name:"Daily plan"});
+  expect(protein().getByText("25 g")).toBeTruthy();
+  expect(protein().getByText("—")).toBeTruthy();
+  expect(screen.getByText("0 labels counted · 1 logged food")).toBeTruthy();
+  expect(screen.queryByText(/needs a label|products need labels|Vitamin C.*Add label/)).toBeNull();
+  await user.click(button("Taken only"));
+  expect(protein().getByText("25 g")).toBeTruthy();
+  await user.click(button("Daily plan"));
+  await fireEvent.change(screen.getByLabelText("Food date"),{target:{value:"2026-05-03"}});
+  await screen.findByText("No food or supplements for this date");
+  expect(protein().getByText("—")).toBeTruthy();
+  expect(screen.queryByText("25 g")).toBeNull();
 });

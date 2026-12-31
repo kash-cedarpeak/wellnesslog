@@ -1,5 +1,7 @@
 # Food sources and personal recipes
 
+**Daily plan** includes food and supplements scheduled for the selected date, including that day's template. Skipped doses are excluded. **Taken only** counts eaten food and checked doses. **In plan** organizes the supplement library. It never schedules a supplement. A saved label can fill in a blank quantity on a scheduled dose. For a shake tracked as food, log the shake with the meal and leave it off the supplement schedule.
+
 In **Nutrition → Add food**, search for a generic dish such as a burger or fries and choose the portion. Use **Enter manually** if you have the nutrition facts for a specific order. You can also start with a search result and edit its nutrient amounts.
 
 **Restaurant (optional)** identifies where you ordered a dish. Choose **Save to My Foods** to reuse it without logging a meal. You can keep the same dish from different restaurants, search for the restaurant or dish, then select **Log food** for the amount eaten. You can also bookmark a diary entry. In **Nutrition → My Foods**, search by food, restaurant or both, in any order. Clear the search to see the full list. Personal foods stay in your journal.
