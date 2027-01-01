@@ -1,7 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { shift, fmt } from "./data.js";
-  import { foodTitle, mealNames, validFoodLog, validSavedFoods, validRecipes, coverage, dailyDoses } from "./nutrition.js";
+  import { foodTitle, mealNames, validFoodLog, validSavedFoods, validRecipes, coverage, intake, dailyDoses } from "./nutrition.js";
   import MacroPlan from "./MacroPlan.svelte";
   import RecipeEditor from "./RecipeEditor.svelte";
   import RecipeDetails from "./RecipeDetails.svelte";
@@ -10,6 +10,7 @@
   import Search from "@lucide/svelte/icons/search";
   import { macroPlan } from "./macros.js";
   import FoodEntry from "./FoodEntry.svelte";
+  import IntakeBar from "./IntakeBar.svelte";
   import NutrientCoverage from "./NutrientCoverage.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -26,7 +27,7 @@
   let {profile,entries,today,foodJournal,saveProfileField,library,labelsPage}=$props();
   let date=$state(""), reading=$state(true),busy=$state(false),error=$state(""),readError=$state("");
   let row=$state.raw(), doses=$state.raw(new Map()), yesterday=$state.raw([]);
-  let draft=$state.raw(), showCoverage=$state(false), planned=$state(true), tab=$state("diary");
+  let draft=$state.raw(), showCoverage=$state(false), tab=$state("diary");
   let editor=$state(null), viewing=$state(null), methodDraft=$state(null);
   const recipes=$derived(profile.recipes??[]);
   const dishes=$derived(recipes.map(recipe=>({recipe,food:asServing(recipe),items:recipe.review??recipe.items})));
@@ -37,13 +38,9 @@
   const foods=$derived(row?.body.items??[]);
   const goals=$derived(macroPlan(profile.health,today));
   const full=$derived(coverage(doses,profile.nutrition,goals??{},foods));
-  const eaten=$derived(coverage(doses,profile.nutrition,goals??{},foods,true));
-  const chart=$derived(planned?full:eaten);
+  const chart=$derived(intake(doses,profile.nutrition,goals,foods));
   const mealIcons=[Sunrise,Sun,Sunset,Apple];
-  const metrics=[["calories","Energy","kcal","var(--accent)"],["protein","Protein","g","#63c9be"],["carbs","Carbs","g","var(--purple)"],["fat","Fat","g","var(--orange)"]];
-  const totals=$derived(metrics.map(([key,name,unit,color])=>({
-    name,unit,color,total:chart.rows.find(r=>r.key===key).total,target:goals?.[key]
-  })));
+  const totals=$derived(["calories","protein","carbs","fat"].map(key=>chart.rows.find(row=>row.key===key)));
   const groups=$derived.by(()=>{
     const meals=mealNames.map((meal,i)=>({meal,Icon:mealIcons[i],items:[]}));
     const other={meal:"Other",Icon:Apple,items:[]};
@@ -66,7 +63,6 @@
   }
   function apply(day,snapshot){
     date=day;row=snapshot.row;doses=snapshot.doses;yesterday=snapshot.prior;
-    if(day>today)planned=true;
   }
   async function load(day){
     if(!day||day<"1000-01-02"||day>"9999-12-31"||busy)return;
@@ -93,7 +89,6 @@
       const version=await foodJournal.write(body,current.row?.version??0);
       apply(day,{...current,row:{body,version}});
       draft=undefined;tab="diary";
-      if(Array.isArray(item) ? item.some(f=>f.planned) : item?.planned) planned=true;
     }catch(e){error=e.message||"Couldn’t save. Please retry."}
     finally{busy=false}
   }
@@ -223,27 +218,19 @@
   {:else}
     <div class="columns">
       <section class="box summary">
-        <div class="summaryHeader">
         <h2>Daily nutrition</h2>
-        <div class="switches" role="group" aria-label="Daily totals">
-          <button aria-pressed={!planned} onclick={()=>planned=false}>Eaten</button>
-          <button aria-pressed={planned} onclick={()=>planned=true}>Full plan</button>
-        </div>
-        </div>
         <div class="macroGrid" aria-live="polite">
-          {#each totals as {name,unit,color,total,target}}
+          {#each totals as nutrient}
             <div>
               <div class="macroRow">
-                <span><i style:background={color}></i>{name}</span>
-                <b>{amount(total)}<small>{target?" / "+target:""} {unit}</small></b>
+                <span>{nutrient.name}</span>
+                <b>{amount(nutrient.total)}<small>{nutrient.target?" / "+nutrient.target:""} {nutrient.unit}</small></b>
               </div>
-              {#if target}
-                <div class="macroTrack"><i style:background={color} style:width={Math.min(100,total/target*100)+"%"}></i></div>
-              {/if}
+              <IntakeBar row={nutrient}/>
             </div>
           {/each}
         </div>
-        <small>{planned?"Eaten and planned food plus supplements scheduled for this date.":"Eaten food and checked supplements."}</small>
+        <small>Includes food marked eaten and supplements checked off for this date.</small>
         {@render coverageButton()}
       </section>
       <div class="meals">
@@ -292,14 +279,14 @@
     saveOnly={item=>bookmark(item,true)} close={()=>{if(!busy){draft=undefined;error=""}}}/>
 {/if}
 {#if showCoverage}
-  <NutrientCoverage {foodJournal} {entries} value={profile.nutrition} {today} initialDate={date} initialTaken={!planned} saved={catalog}
+  <NutrientCoverage {foodJournal} {entries} value={profile.nutrition} {today} initialDate={date} saved={catalog}
     health={profile.health} {library} {labelsPage}
     persist={v=>saveProfileField("nutrition",v)} close={()=>{showCoverage=false;load(date)}}/>
 {/if}
 <style>
   .diary,.meals,.summary{display:grid;gap:14px;min-width:0}
   .diary{padding-bottom:36px;font-variant-numeric:tabular-nums}
-  .bar,.dates,.dates label,.title,.food,.macroRow,.macroRow span,.switches{display:flex;align-items:center}
+  .bar,.dates,.dates label,.title,.food,.macroRow,.macroRow span{display:flex;align-items:center}
   .diary .nutritionViews{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,560px);justify-self:center}
   .nutritionViews button{min-width:0;min-height:36px;padding-inline:3px;line-height:1.2;white-space:normal;text-wrap:balance}
   .planView{display:grid;gap:14px;min-width:0;width:min(100%,820px);justify-self:center}
@@ -311,9 +298,6 @@
     .dates{width:100%}
     .bar>button{width:100%}
   }
-  .switches{gap:3px;padding:4px;border-radius:14px;background:var(--bg);border:1px solid var(--edge)}
-  .switches button{flex:1;border-radius:10px;font-size:.92rem;white-space:nowrap;color:var(--sub);padding:9px 15px}
-  .switches button[aria-pressed=true]{background:var(--hover);color:var(--accent)}
   .dates button,.food button:not(.body),.title button{min-width:39px;min-height:40px;padding:7px}
   .dates label{flex-direction:row;position:relative;gap:8px;font-size:.96rem;color:inherit;margin:0;min-height:40px;cursor:pointer}
   .dates label:focus-within {outline:2px solid var(--accent)}
@@ -342,37 +326,28 @@
   .check[aria-checked=true]::before{background:var(--accent);border-color:var(--accent)}
   .check :global(svg){position:relative;stroke-width:3;color:#192710}
   .kcal{font-size:.88rem;white-space:nowrap}
-  .macroGrid{display:grid;gap:16px}
-  .macroRow{gap:8px}
+  .macroGrid{display:grid;gap:16px;min-width:0}
+  .macroGrid>div{min-width:0}
+  .macroRow{gap:8px;margin-bottom:7px}
   .macroRow b{font-weight:600}
   .macroRow b small{display:inline}
   .macroRow span{gap:8px}
-  .macroRow i{width:8px;height:8px;border-radius:50%}
-  .macroTrack{height:7px;background:var(--edge);border-radius:8px;overflow:hidden;margin-top:8px}
-  .macroTrack i{display:block;height:100%;border-radius:inherit}
   .summary button{width:100%}
   .diary small,.empty{color:var(--sub);line-height:1.45;font-size:.85rem;font-weight:400;display:block}
   .empty{margin:20px 0 0}
   .repeat{display:flex;justify-content:space-between;width:100%;gap:12px;text-align:left}
   summary{cursor:pointer;color:var(--accent)}
   [role=alert]{color:var(--orange)}
-  .summaryHeader{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
-  .summaryHeader .switches button{width:auto;padding:7px 10px;font-size:.84rem}
-  .summaryHeader .switches{flex:1;max-width:200px}
   @media(max-width:780px){
     .columns{display:flex;flex-direction:column;gap:14px}
     .summary,.meals{width:100%}
     .summary{gap:12px;padding:15px}
     .diary{gap:9px}
-    .summaryHeader{gap:6px}
-    .summaryHeader .switches button{padding-inline:7px;font-size:.82rem}
-    .summaryHeader h2{font-size:1.02rem}
-    .macroGrid{grid-template-columns:1fr 1fr;gap:11px 20px}
-    .macroRow{margin:0;flex-direction:column;align-items:start;gap:2px}
+    .macroGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 20px}
+    .macroRow{flex-direction:column;align-items:start;gap:2px}
     .macroRow span{font-size:.83rem}
     .macroRow b{font-size:1.02rem}
     .macroRow b small{font-size:.8rem}
-    .macroTrack{height:5px;margin:7px 0 0}
     .summary>small{font-size:.77rem}
     .summary>.green{min-height:35px;padding:4px}
     .box{padding-inline:15px}

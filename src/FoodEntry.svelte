@@ -76,8 +76,7 @@
   }
 </script>
 
-<Modal title={editing ? "Edit food" : scan || (fromLabel ? "Review label" : selected || manual ? "Log food" : source ? source.name + " sources" : "Add food")}
-  close={()=>{if(!busy)close()}}>
+{#snippet content()}
   {#if scan==="Meal Photo"}
     <ScanMeal {saveRecipe} {photoMatches} {saveMatches} {date} {today} {back} {close} {saved} {active} {save} {busy} {writable} {error} meal={mealName}/>
   {:else if scan}
@@ -86,9 +85,13 @@
     {#if source}
       <details class="breakdown">
         <summary>
-          <span>Breakdown · {fmt(source.total)} / {fmt(source.target)} {source.unit}</span>
+          <span>Breakdown · {source.total ? fmt(source.total) : "—"}{source.target ? " / " + fmt(source.target) : ""} {source.unit}</span>
         </summary>
-        <small>{fromPlan ? "Macro plan" : "FDA Daily Value"} · {fmt(source.target)} {source.unit}</small>
+        {#if source.target}
+          <small>{fromPlan ? "Macro plan" : "FDA Daily Value"} · {fmt(source.target)} {source.unit}
+            {#if fromPlan && source.dv} · FDA Daily Value {fmt(source.dv)} {source.unit}{/if}
+          </small>
+        {/if}
         {#each source.parts as part}
           <div class="pair"><span>{part.product || part.name} · Supplement</span><b>{fmt(part.amount)} {source.unit}</b></div>
         {/each}
@@ -99,7 +102,7 @@
         {#if source.left}
           <p><a href={source.source} target="_blank" rel="noreferrer">{source.food}</a> adds about {fmt(source.portion)} {source.unit}.</p>
           <small>{source.left > source.portion ? fmt(source.left-source.portion)+" "+source.unit+" left with this serving" : "This serving would cover the balance."}</small>
-        {:else}
+        {:else if source.target}
           <small>The reported amounts cover this target. Daily targets and safe upper limits differ.</small>
         {/if}
       </details>
@@ -116,7 +119,7 @@
       <button onclick={()=>review({})}><PenLine/>Enter manually</button>
     </div>
     {#if source}
-      <small>{query.trim()?"Matching foods.":"Highest amount per serving first."} Percentages use {fromPlan ? "your Macro plan" : "the FDA Daily Value"}.</small>
+      <small>{query.trim()?"Matching foods.":"Highest amount per serving first."} {#if source.target}Percentages use {fromPlan ? "your Macro plan" : "the FDA Daily Value"}.{/if}</small>
     {:else}
       <div class="browse">
         <button aria-pressed={tab==="Search"} onclick={()=>tab="Search"}>{query.trim()?"Results":"Popular foods"}</button>
@@ -130,7 +133,7 @@
           <span><b>{foodTitle(food)}</b><small>{portionLabel(food)}{food.origin==="My Recipes"?" · My Recipes":food.saved?" · Saved":food.origin?" · "+food.origin:food.fdcId?" · USDA estimate":""}</small></span>
           {#if source}
             <strong>{fmt(food.nutrients[source.key])} {source.unit}
-              <small>{share(food.nutrients[source.key],source.target)} of goal</small>
+              {#if source.target}<small>{share(food.nutrients[source.key],source.target)} of goal</small>{/if}
             </strong>
           {:else}
             <strong>{food.nutrients.calories ? fmt(food.nutrients.calories)+" kcal" : "Review"}
@@ -247,7 +250,16 @@
       </div>
     </form>
   {/if}
-</Modal>
+{/snippet}
+
+{#if source}
+  {@render content()}
+{:else}
+  <Modal title={editing ? "Edit food" : scan || (fromLabel ? "Review label" : selected || manual ? "Log food" : "Add food")}
+    close={()=>{if(!busy)close()}}>
+    {@render content()}
+  </Modal>
+{/if}
 
 <style>
   :global(.sparkModal:has(.choices,.entry) .modalTop){flex-wrap:nowrap}

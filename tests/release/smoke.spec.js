@@ -509,7 +509,7 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await page.goto("/");
   await button("Plan Supplements").click();
   await button("Nutrient coverage").click();
-  await expect(page.locator("dialog tbody tr")).toHaveCount(30);
+  await expect(page.locator("dialog [data-nutrient]")).toHaveCount(30);
   await button("Close").click();
   await library();
   await expect(button("List")).toHaveAttribute("aria-pressed","true");
@@ -535,9 +535,9 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await expect(labels).toBeHidden();
   await button("Nutrition").click();
   const dialog = page.getByRole("dialog",{name:"Nutrient coverage"});
-  const proteinRow=dialog.getByRole("row").filter({hasText:"Protein"});
+  const proteinRow=dialog.getByRole("button",{name:/^Protein /});
   await button("Nutrient coverage").click();
-  await expect(proteinRow.getByText("—",{exact:true})).toBeVisible();
+  await expect(proteinRow).toContainText("Supplements —");
   await button("Close").click();
   // A shake logged as lunch should neither trigger a duplicate warning
   // nor add a second scoop from the library's saved daily quantity.
@@ -548,7 +548,7 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await page.getByLabel("Protein (g)",{exact:true}).fill("24");
   await button("Log food").click();
   await button("Nutrient coverage").click();
-  await expect(proteinRow.getByText("—",{exact:true})).toBeVisible();
+  await expect(proteinRow).toContainText("Supplements —");
   await expect(proteinRow.getByText("24 g",{exact:true})).toBeVisible();
   await expect(dialog.getByText("26 g left")).toBeVisible();
   await button("Close").click();
@@ -583,19 +583,22 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await expect(page.getByText("124 g",{exact:true})).toBeVisible();
   await expect(page.getByText("Estimated maintenance · 2,228 kcal/day")).toBeVisible();
   await button("Nutrient coverage").click();
-  await dialog.getByRole("button",{name:"Protein food sources"}).click();
+  await expect(dialog.locator("[data-nutrient]")).toHaveCount(31);
+  await expect(dialog.getByRole("table")).toHaveCount(0);
+  await proteinRow.click();
   const sources = page.getByRole("dialog",{name:"Protein sources"});
   await expect(sources.getByRole("button",{name:/^Plain nonfat Greek yogurt/})).toBeVisible();
   await sources.getByText(/Breakdown/).click();
   await expect(sources.getByText("82 g left with this serving")).toBeVisible();
-  await sources.getByRole("button",{name:"Close"}).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  await sources.getByRole("button",{name:"Back to coverage"}).click();
+  await expect(proteinRow).toBeFocused();
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await button("Close").click();
   await button("Log").click();
   await page.locator(".feedFilters").getByRole("button",{name:"Supplements",exact:true}).click();
   await button("Nutrient coverage").click();
-  await expect(proteinRow.getByText("Goal · 124 g")).toBeVisible();
-  await expect(proteinRow.getByText("50 g",{exact:true})).toBeVisible();
+  await expect(proteinRow).toContainText("24 / 124 g");
   await expect(proteinRow.getByText("24 g",{exact:true})).toBeVisible();
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await button("Close").click();
@@ -633,9 +636,8 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
     await button("Nutrient coverage").click();
   };
   await openCoverage();
-  await expect(proteinRow.getByText("48 g",{exact:true})).toBeVisible();
-  await button("Taken only").click();
-  await expect(proteinRow.getByText("—",{exact:true})).toBeVisible();
+  await expect(proteinRow.getByText("48 g",{exact:true})).toHaveCount(0);
+  await expect(proteinRow).toContainText("Supplements —");
   await button("Close").click();
   await page.getByTitle(/^Open Breakfast/).click();
   const whey = page.getByRole("checkbox",{name:"Taken Whey protein"});
@@ -644,7 +646,6 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await button("Close").click();
   await page.reload();
   await openCoverage();
-  await button("Taken only").click();
   await expect(proteinRow.getByText("48 g",{exact:true})).toBeVisible();
   await button("Close").click();
   await library();
@@ -675,7 +676,7 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await expect(labels).toBeHidden();
   await button("Nutrition").click();
   await button("Nutrient coverage").click();
-  await expect(dialog.getByRole("row",{name:/Protein/})).toBeVisible();
+  await expect(dialog.getByRole("button",{name:/^Protein /})).toBeVisible();
   await expect(dialog.getByRole("region",{name:"Other active ingredients"})).toHaveCount(0);
   await button("Close").click();
   await button("Macro Plan").click();
@@ -707,6 +708,10 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await button("Add supplement").click();
   await page.getByRole("combobox",{name:"Item 1"}).fill("Cocoa flavanols");
   await button("Save schedule").click();
+  await button("Home").click();
+  await page.getByTitle(/^Open Dinner/).click();
+  await page.getByRole("checkbox",{name:"Taken Cocoa flavanols"}).check();
+  await button("Close").click();
   await button("Nutrition").click();
   await button("Nutrient coverage").click();
   await expect(dialog.getByText("250 mg",{exact:true})).toBeVisible();
@@ -725,27 +730,30 @@ test("a food portion contributes across nutrients, persists on reload and can be
   await page.goto("/");
   await open();
   // This suite shares a journal. Capture the supplement baseline before adding food.
-  const protein = chart.getByRole("row").filter({has:button("Protein food sources")});
-  const before = await protein.getByRole("cell").nth(1).innerText();
-  const baseline = before === "—" ? 0 : parseFloat(before);
-  // Tap the reference amount at the opposite end of the row.
-  const dv = chart.getByRole("row").filter({has:button("Fiber food sources")}).getByText("28 g",{exact:true});
-  await dv.scrollIntoViewIfNeeded();
-  const cell = await dv.boundingBox();
-  await page.mouse.click(cell.x + cell.width - 10,cell.y + cell.height / 2);
+  const protein = chart.getByRole("button",{name:/^Protein /});
+  const before = await protein.locator(".ratio").innerText();
+  const baseline = parseFloat(before.replaceAll(",","")) || 0;
+  const fiber = chart.getByRole("button",{name:/^Fiber /});
+  // Return to a nutrient near the end of the list without opening a second dialog.
+  const zinc = chart.getByRole("button",{name:/^Zinc /});
+  await zinc.scrollIntoViewIfNeeded();
+  const offset = await chart.evaluate(el=>el.scrollTop);
+  await zinc.click();
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  await button("Back to coverage").click();
+  await expect(zinc).toBeFocused();
+  expect(await chart.evaluate(el=>el.scrollTop)).toBe(offset);
+  await fiber.click();
   await page.getByRole("button",{name:/^Raspberries/}).click();
   await page.getByLabel("Servings",{exact:true}).fill("0.5");
   await button("Log food").click();
-  const fiber = chart.getByRole("row").filter({has:button("Fiber food sources")});
   await expect(fiber.getByText("4 g",{exact:true})).toBeVisible();
   expect(await chart.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await page.reload();
   await open();
   await expect(fiber.getByText("4 g",{exact:true})).toBeVisible();
-  await expect(protein.getByRole("cell").last()).toHaveText("0.74 g");
-  await button("Coverage").click();
-  await expect(chart.getByText("Logged food",{exact:true})).toBeVisible();
-  await expect(chart.getByRole("button",{name:/^Protein \d+%/})).toContainText((baseline + 0.74).toFixed(2) + " / ");
+  await expect(protein).toContainText("Food 0.74 g");
+  await expect(protein).toContainText((baseline + 0.74).toFixed(2) + " / ");
   await button("Coverage by Food").click();
   const food=chart.getByRole("region",{name:/Raspberries/});
   await expect(food.getByText("0.74 g",{exact:true})).toBeVisible();
@@ -753,7 +761,7 @@ test("a food portion contributes across nutrients, persists on reload and can be
   expect(await chart.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   await chart.getByRole("button",{name:/Raspberries.*Edit/}).click();
   await button("Remove").click();
-  await expect(chart.getByText("No food logged for this date.")).toBeVisible();
+  await expect(chart.getByText("No eaten food for this date.")).toBeVisible();
 });
 
 test("a recipe import persists published servings or resumes as a draft on mobile",async({page})=>{
