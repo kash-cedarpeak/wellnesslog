@@ -170,6 +170,37 @@ test("Strength and Cardio rest independently on Home across saves and reloads", 
   await expect(dialog.getByLabel("Title", {exact:true})).toBeVisible();
 });
 
+test("Stretch uses optional templates at either location and saves an editable checklist", async ({ page }) => {
+  await page.setViewportSize({width:390, height:844});
+  await page.goto("/");
+  const modal = page.getByRole("dialog");
+  await page.getByRole("button", {name:"Plan Mobility", exact:true}).click();
+  await modal.getByRole("button", {name:"Stretch", exact:true}).click();
+  const picker = modal.getByRole("combobox", {name:"Start from a template"});
+  const location = modal.getByRole("combobox", {name:"Location"});
+  await expect(picker).toHaveValue("");
+  await expect(modal.locator(".editMove")).toHaveCount(0);
+  await location.selectOption("Home");
+  await expect(modal.locator(".homeGuide")).toHaveCount(0);
+  await picker.selectOption({label:"Stretch · Legs and hips · 10 min"});
+  await expect(modal.locator(".editMove")).toHaveCount(5);
+  await expect(modal).toContainText("Figure-four stretch");
+  await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
+  await location.selectOption("Stretch Zone");
+  await expect(picker.locator("option:checked")).toContainText("Legs and hips");
+  await location.selectOption("Home");
+  await modal.getByLabel("Minutes", {exact:true}).fill("15");
+  await modal.getByRole("button", {name:"Save activity"}).click();
+  await expect(modal).toHaveCount(0);
+  await page.reload();
+  await page.locator(".bucket1").getByRole("button", {name:"Stretch", exact:true}).click();
+  await expect(modal.locator(".homeGuide")).toHaveCount(0);
+  await expect(location).toHaveValue("Home");
+  await expect(modal.locator(".exerciseLog")).toHaveCount(5);
+  await expect(modal.getByRole("button", {name:/Play Figure-four stretch/})).toBeVisible();
+  await expect(modal).toContainText("15 min");
+});
+
 test("Home mobility guides survive saving without relabelling classes", async ({ page }) => {
   await page.setViewportSize({width:390, height:844});
   const button = name => page.getByRole("button", {name, exact:true});
@@ -188,13 +219,13 @@ test("Home mobility guides survive saving without relabelling classes", async ({
     await expect(guide.locator("ol")).toBeVisible();
   }
   await page.goto("/");
-  for (const activity of ["Yoga", "Tai Chi", "Step Mobility", "Stretch"]) {
+  for (const activity of ["Yoga", "Tai Chi", "Step Mobility"]) {
     await button("Plan Mobility").click();
     await modal.getByRole("button", {name:activity, exact:true}).click();
     const guide = modal.locator(".homeGuide");
-    if (activity === "Yoga" || activity === "Stretch") {
-      if (activity === "Yoga") await expect(location).toHaveValue("Home");
-      await location.selectOption(activity === "Yoga" ? "Class" : "Stretch Zone");
+    if (activity === "Yoga") {
+      await expect(location).toHaveValue("Home");
+      await location.selectOption("Class");
       await expect(guide).toHaveCount(0);
       await location.selectOption("Home");
     } else {
@@ -203,12 +234,11 @@ test("Home mobility guides survive saving without relabelling classes", async ({
     }
     await guide.locator("summary").click();
     await expect(guide.locator("li")).toHaveCount(5);
-    const demo = { Yoga:"Chair pose", Stretch:"Wall calf stretch", "Tai Chi":"Cloud hands", "Step Mobility":"Step-up with overhead reach" }[activity];
+    const demo = { Yoga:"Chair pose", "Tai Chi":"Cloud hands", "Step Mobility":"Step-up with overhead reach" }[activity];
     await watchDemo(guide, demo);
     const routine = guide.getByRole("combobox", {name:"Routine"});
     const floors = {
       Yoga: [["Hands and knees", "Thread the needle"], ["On your back", "Happy baby"]],
-      Stretch: [["Legs and hips", "Figure-four stretch"], ["Back and shoulders", "Side-lying open book"]],
     }[activity];
     if (floors) {
       await expect(routine.locator("option")).toHaveCount(3);
@@ -242,7 +272,7 @@ test("Home mobility guides survive saving without relabelling classes", async ({
     await guide.locator("summary").click();
     await expect(guide.locator("li")).toHaveCount(5);
     await watchDemo(guide, floors ? floors[1][1] : demo);
-    if (activity === "Yoga" || activity === "Stretch") await expect(location).toHaveValue("Home");
+    if (activity === "Yoga") await expect(location).toHaveValue("Home");
     else await expect(location).toHaveCount(0);
     if (floors) {
       await expect(routine).toHaveValue(floors[1][0]);
