@@ -2,7 +2,7 @@ import {validPhotoMatches} from "./photoPreferences.js"
 import { validHealth } from "./health.js"
 import { validFoodLog, validNutrition, validSavedFoods, validRecipes } from "./nutrition.js"
 import { intakeHistory } from "./regimen.js";
-import { homeMobilityExercises, mobilityDrills, guideMinutes, homeGuides } from "./homeMobility.js"
+import { homeMobilityExercises, mobilityDrills, guideMinutes, homeGuides, homeRoutines } from "./homeMobility.js"
 import {validPlan as validSchedule, recoverySummary} from "./recovery.js"
 import { category, labels, restCategories, clearWorkoutRest, toggleCategoryRest } from "./categories.js"
 export const uid = () =>
@@ -463,6 +463,18 @@ export function markSet(t, done) {
   return { ...rest, done };
 }
 export const repChecked = (t, i) => t.done || !!t.repDone?.includes(i);
+// Built-in choices are copied into a new draft, never added to a user's library.
+export const stretchTemplates = homeRoutines["Stretch Session"].map((routine, i) => ({
+  id: "stretch-" + i,
+  body: {
+    kind: "Stretch Session",
+    title: "Stretch · " + routine.label,
+    minutes: guideMinutes(routine),
+    exercises: routine.moves.map(([name, minutes]) => makeEx(name, 1, minutes, "min")),
+    notes: routine.setup,
+  },
+}));
+
 export const repWeight = (t, i) => t.loads?.[i] ?? t.weight;
 export function toggleRep(t, i) {
   const hits = new Set(

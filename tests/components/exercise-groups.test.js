@@ -9,6 +9,71 @@ import { exercisePlayer } from "../../src/sources.js";
 import { fitsSession, kindOf } from "../../src/six.js";
 
 const exercise = (name) => catalog.find((entry) => entry.name === name);
+
+function planStretch(kind, templates = []) {
+  const submit = vi.fn();
+  const body = {
+    id: "draft", kind: "Stretch Session", title: "Stretch Session", option: "Home",
+    minutes: 30, exercises: [], notes: "", time: "08:15",
+    ...(kind === "activity" ? { date: "2090-01-02", status: "planned" } : {}),
+  };
+  render(Editor, {
+    draft: { kind, body, id: body.id, version: 0 },
+    templates, profile: {custom: [], unit: "lb"}, submit,
+    video: vi.fn(), close: vi.fn(), busy: false, error: "",
+  });
+  const picker = screen.getByRole("combobox", {name: "Start from a template"});
+  return {
+    submit,
+    choose: (label) => fireEvent.change(picker, {
+      target: { value: screen.getByRole("option", {name: label}).value },
+    }),
+  };
+}
+
+test("Stretch offers built-in templates without a saved library and can restore a custom draft", async () => {
+  const {choose, submit} = planStretch("template");
+  expect(screen.queryByText(/Home Stretch guide/)).toBeNull();
+  await fireEvent.input(screen.getByLabelText("Title"), {target: {value: "My warmup"}});
+  await choose(/Chair and standing/);
+  expect(screen.getByText("Wall calf stretch")).toBeTruthy();
+  await choose(/Back and shoulders/);
+  expect(screen.queryByText("Wall calf stretch")).toBeNull();
+  expect(screen.getByText("Side-lying open book")).toBeTruthy();
+  await choose("No template");
+  expect(screen.getByLabelText("Title").value).toBe("My warmup");
+  expect(screen.getByLabelText("Minutes").value).toBe("30");
+  expect(screen.queryByText("Side-lying open book")).toBeNull();
+  await choose(/Legs and hips/);
+  await fireEvent.click(screen.getByRole("button", {name: "Save template"}));
+  const [row] = submit.mock.calls[0][0];
+  expect(row.body).toMatchObject({id: "draft", minutes: 10, option: "Home"});
+  expect(row.body.exercises).toHaveLength(5);
+  expect(row.body.date).toBeUndefined();
+});
+
+test("Stretch lists only saved stretches and copies them without past completion or changes to the time", async () => {
+  const move = makeEx("Wall calf stretch");
+  move.sets[0].done = true;
+  const {choose, submit} = planStretch("activity", [
+    {id:"other", body:{kind:"Yoga", title:"Morning yoga"}},
+    {id:"mine", body:{
+      kind:"Stretch Session", title:"Post-run", minutes:12, time:"12:00",
+      option:"Stretch Zone", exercises:[move], notes:"After running",
+    }},
+  ]);
+  expect(screen.queryByRole("option", {name:/Morning yoga/})).toBeNull();
+  await choose(/Post-run/);
+  await fireEvent.click(screen.getByRole("button", {name: "Save activity"}));
+  const [row] = submit.mock.calls[0][0];
+  expect(row.body).toMatchObject({
+    id:"draft", title:"Post-run", minutes:12, date:"2090-01-02", time:"08:15",
+    status:"planned", option:"Stretch Zone", notes:"After running",
+    exercises:[{name:move.name, sets:[{done:false}]}],
+  });
+  expect(move.sets[0].done).toBe(true);
+});
+
 const rollers = [
   "Foam Roll · Quads",
   "Foam Roll · Lats",

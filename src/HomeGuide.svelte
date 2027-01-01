@@ -5,7 +5,7 @@
   export let activity, video, useRoutine = null;
   let selected;
   $: choices = homeRoutines[activity.kind];
-  $: saved = routineFor(activity);
+  $: saved = activity.kind === "Stretch Session" ? null : routineFor(activity);
   $: guide = saved && selected?.id === activity.id && selected?.saved === saved
     ? selected.routine : saved;
 

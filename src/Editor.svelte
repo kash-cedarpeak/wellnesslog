@@ -5,6 +5,7 @@
   import {
     catalog,
     makeEx,
+    stretchTemplates,
     categories,
     classes,
     markSet,
@@ -43,19 +44,39 @@
   $: separate = item.kind === "Recovery" && !template && !draft.version && sessions.length > 1
   const c=category(item)
   const allowed=c===4?cardio:c===1?mobility:['Strength']
-  $: scoped=templates.filter(t=>category(t.body)===c)
+  $: stretching = item.kind === "Stretch Session"
+  $: scoped = templates.filter(t => stretching ? t.body.kind === "Stretch Session" : category(t.body) === c)
+  let beforeStretch
   function move(from, to) {
     if (from < 0 || to < 0 || to >= item.exercises.length) return;
     const [e] = item.exercises.splice(from, 1);
     item.exercises.splice(to, 0, e);
     item = item;
   }
-  function choose(t) {
+  function choose(id) {
+    if (stretching) return chooseStretch(id)
+    const t = scoped.find(t => t.id === id)
     if (!t) return
     item = { ...scheduled(t.body, item.date), id: item.id, time: item.time || t.body.time || "" }
     sessions = sessionsFor(item)
   }
+  function chooseStretch(id) {
+    // Copy the template into the draft. Keep the calendar slot and the original
+    // custom session so choosing no template is reversible.
+    beforeStretch ??= item
+    const source = [...scoped, ...stretchTemplates].find(t => t.id === id)?.body
+    const body = source ? clean(source) : beforeStretch
+    item = {
+      ...item,
+      ...body,
+      id: item.id,
+      time: item.time || body.time || "",
+      option: body.option || item.option,
+    }
+    if (!source) beforeStretch = null
+  }
   function change() {
+    beforeStretch = null
     const next=fresh(item.kind)
     item={...item,title:item.kind,option:next.option,minutes:next.minutes,exercises:[]}
     delete item.recovery
@@ -116,17 +137,27 @@
   {close}
 >
   <form class="stack" on:submit|preventDefault={commit}>
-    {#if !template && !draft.version && scoped.length}
+    {#if !draft.version && (stretching || (!template && scoped.length))}
       <label>
-        Start from a template<select
-          on:change={(e) =>
-            choose(scoped.find((t) => t.id === e.currentTarget.value))}
-        >
-          <option value="">
-            Choose a template
-          </option>{#each scoped as t}<option value={t.id}>
-              {t.body.title}
-            </option>{/each}
+        Start from a template
+        <select on:change={e => choose(e.currentTarget.value)}>
+          <option value="">{stretching ? "No template" : "Choose a template"}</option>
+          {#if stretching}
+            {#if scoped.length}
+              <optgroup label="My templates">
+                {#each scoped as t}
+                  <option value={t.id}>{t.body.title} · {t.body.minutes} min</option>
+                {/each}
+              </optgroup>
+            {/if}
+            <optgroup label="Stretch templates">
+              {#each stretchTemplates as t}
+                <option value={t.id}>{t.body.title} · {t.body.minutes} min</option>
+              {/each}
+            </optgroup>
+          {:else}
+            {#each scoped as t}<option value={t.id}>{t.body.title}</option>{/each}
+          {/if}
         </select>
       </label>
     {/if}
