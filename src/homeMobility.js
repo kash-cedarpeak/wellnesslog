@@ -157,3 +157,65 @@ export const homeMobilityExercises = Object.entries(homeRoutines).flatMap(([kind
     }));
   }),
 );
+
+// Standalone choices in the Mobility group. Keep the existing guided routines intact.
+// Allow two minutes for the three timed squat holds. Other drills use one editable
+// minute, including changes of side and pauses.
+export const mobilityDrills = [
+  [
+    "Deep squat hold", "Asian squats resting squat squat stretch hip ankle",
+    "Stand with feet about shoulder-width apart and toes turned out slightly. Hold a sturdy rail for balance if needed. Lower slowly with heels down and knees following your toes. Stop at a comfortable depth. Breathe for a few seconds, then stand slowly and rest. Shorten the hold as needed. Stop if you feel pain or lose balance.",
+    "Bodyweight", "sec", 2,
+  ],
+  [
+    "90/90 hip switches", "90 90 hip rotations seated windshield wipers",
+    "Sit with knees bent and feet wider than your hips. Lean back on your hands. Lower both knees to one side, aiming for a comfortable bend in each leg. Return through center and switch sides. Use a smaller arc if your knees feel strained.",
+  ],
+  [
+    "Knee-to-wall ankle rocks", "knee to wall ankle dorsiflexion calf",
+    "Face a wall with one foot a short distance away. Rest your hands on the wall. Guide the front knee toward the wall over the middle toes, keeping the heel down. Rock back slowly. Move closer if the heel lifts. Switch feet.",
+    "Wall",
+  ],
+  [
+    "Cossack squat", "lateral squat side squat adductors inner thigh",
+    "Stand wide and shift toward one side. Bend that knee in line with your toes, keeping the heel down. Let the other leg lengthen and its toes lift if comfortable. Push back to center and alternate. Start shallow and hold a stable support if needed.",
+  ],
+  [
+    "Supported floor-to-standing transitions", "floor to standing chair transfer get up from floor",
+    "Use a sturdy chair braced against a wall. Have someone nearby when learning. Facing the seat, use both hands for support. Lower one knee at a time onto a mat, then sit to one side. To rise, return to kneeling, plant one foot and press through the chair and foot. Take your time. Skip this if kneeling or getting back up feels unsafe.",
+    "Chair",
+  ],
+  [
+    "Couch stretch", "sofa hip flexor quads quadriceps",
+    "Kneel on padding with your back to a stable couch. Rest one shin against the couch and plant the other foot in front. Gently tuck your pelvis and bring your chest up without arching your back. Keep the rear knee farther from the couch for a milder stretch. Switch sides. Skip if kneeling hurts.",
+    "Couch",
+  ],
+  [
+    "Hip controlled articular rotations", "hip CARs standing hip circles",
+    "Hold a sturdy support. Lift one bent knee forward, open it to the side and rotate the thigh so the foot sweeps outward. Bring the leg behind you and lower. Reverse the path, then switch sides. Keep your pelvis still and make the circle smaller if you feel pinching.",
+  ],
+  [
+    "Shoulder controlled articular rotations", "shoulder CARs shoulder circles arm circles",
+    "Stand tall with your ribs still. Sweep one straight arm forward and up. Rotate the upper arm inward as you circle it back and down. Slowly reverse, then change arms. Stay within a pain-free arc, even if the circle is small.",
+  ],
+  [
+    "Wall angels", "wall slides overhead shoulder upper back",
+    "Stand with your back against a wall, feet slightly forward. Bend your elbows into a W. Slide your arms up and back down slowly. Stop before your ribs lift or your shoulders pinch. Let your hands come away from the wall if needed.",
+    "Wall",
+  ],
+  [
+    "Bear sit hip rotations", "bear sit seated internal external rotation",
+    "Sit with your feet wide, knees bent and hands supporting you from behind. Start with knees open. Rotate one thigh inward and return, then alternate. Let your foot pivot naturally. Keep both sitting bones grounded and avoid pushing on your knees.",
+  ],
+  [
+    "Shin box get-ups", "shinbox get up shin box get up 90/90 kneeling",
+    "Sit on a mat with both knees bent to one side, one shin in front and one beside you. Press through your shins to lift your hips toward kneeling. Lower slowly, then change sides. Use your hands for support or stay seated for hip switches. Stop if your knees hurt.",
+  ],
+  [
+    "Squat-to-stand", "squat to stand hamstring hip hinge ankle",
+    "Stand with feet comfortably apart. Soften your knees and hinge forward, reaching toward your shins or toes. Lower your hips into a comfortable squat with heels down. Lift your chest, then raise your hips and slowly stand. Keep the movement shallow if needed.",
+  ],
+].map(([name, keywords, cue, equipment = "Bodyweight", mode = "min", minutes = 1]) => ({
+  name, keywords: `Mobility ${keywords}`, cue, equipment, mode, minutes,
+  group: "Mobility", home: true, homeKind: "Stretch Session",
+}));
