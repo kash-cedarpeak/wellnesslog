@@ -78,7 +78,7 @@ test("confirm label, generate macros from health profile and explore food amount
   await user.click(button(/^Protein .*22%/));
   const sources = within(screen.getByRole("dialog",{name:"Protein sources"}));
   expect(sources.getByRole("button",{name:/^Plain nonfat Greek yogurt.*17.32 g.*16% of goal/})).toBeTruthy();
-  await user.click(sources.getByText(/Breakdown/));
+  expect(sources.getByText(/Breakdown/).closest("details").open).toBe(true);
   expect(sources.getByText("69 g left with this serving")).toBeTruthy();
   await user.click(sources.getByRole("button",{name:"Back to coverage"}));
   await user.click(screen.getByText(/Counted supplement labels/));
@@ -141,6 +141,14 @@ test("only eaten food and checked doses split a single bar, and Back keeps the d
   dialog.scrollTop=145;
   await user.click(protein);
   expect(screen.getByRole("dialog")).toBe(dialog);
+  const breakdown=screen.getByText(/Breakdown/).closest("details");
+  expect(breakdown.open).toBe(true);
+  expect(within(breakdown).getByText("Isolate · Supplement").parentElement.textContent).toContain("25 g");
+  expect(within(breakdown).getByText("Toast · Food").parentElement.textContent).toContain("10 g");
+  const suggestions=screen.getByRole("heading",{name:"Suggested foods"});
+  expect(breakdown.nextElementSibling.contains(suggestions)).toBe(true);
+  await user.click(screen.getByText(/Breakdown/));
+  expect(breakdown.open).toBe(false);
   expect(button(/Plain nonfat Greek yogurt/)).toBeTruthy();
   await user.click(button("Back to coverage"));
   expect(screen.getByRole("dialog")).toBe(dialog);

@@ -76,6 +76,17 @@
   }
 </script>
 
+{#snippet entryMethods()}
+  <div class={["methods",{photos:canScanMeals()}]}>
+    {#if canScanMeals()}
+      <button onclick={()=>scan="Meal Photo"}><Camera/>Meal Photo</button>
+    {/if}
+    <button onclick={()=>scan="Scan barcode"}><ScanBarcode/>Scan barcode</button>
+    <button onclick={()=>scan="Scan label"}><ScanText/>Scan label</button>
+    <button onclick={()=>review({})}><PenLine/>Enter manually</button>
+  </div>
+{/snippet}
+
 {#snippet content()}
   {#if scan==="Meal Photo"}
     <ScanMeal {saveRecipe} {photoMatches} {saveMatches} {date} {today} {back} {close} {saved} {active} {save} {busy} {writable} {error} meal={mealName}/>
@@ -83,7 +94,7 @@
     <FoodScan barcode={scan==="Scan barcode"} {review} {saved} {back}/>
   {:else if !selected && !manual}
     {#if source}
-      <details class="breakdown">
+      <details class="breakdown" open>
         <summary>
           <span>Breakdown · {source.total ? fmt(source.total) : "—"}{source.target ? " / " + fmt(source.target) : ""} {source.unit}</span>
         </summary>
@@ -99,28 +110,25 @@
           <div class="pair"><span>{meal.name} · Food</span><b>{fmt(meal.amount)} {source.unit}</b></div>
         {/each}
         {#if !source.total}<small>No amount reported.</small>{/if}
-        {#if source.left}
-          <p><a href={source.source} target="_blank" rel="noreferrer">{source.food}</a> adds about {fmt(source.portion)} {source.unit}.</p>
-          <small>{source.left > source.portion ? fmt(source.left-source.portion)+" "+source.unit+" left with this serving" : "This serving would cover the balance."}</small>
-        {:else if source.target}
+        {#if source.target && !source.left}
           <small>The reported amounts cover this target. Daily targets and safe upper limits differ.</small>
         {/if}
       </details>
+      <div class="suggestions">
+        <h3>Suggested foods</h3>
+        {#if source.left && !query.trim()}
+          <p><a href={source.source} target="_blank" rel="noreferrer">{source.food}</a> adds about {fmt(source.portion)} {source.unit}.</p>
+          <small>{source.left > source.portion ? fmt(source.left-source.portion)+" "+source.unit+" left with this serving" : "This serving would cover the balance."}</small>
+        {/if}
+      </div>
     {/if}
     <div class="find">
       <Search size={19}/><input type="search" placeholder={tab==="My Foods"?"Search by food or restaurant":"Search foods and dishes"} aria-label="Find a food" bind:value={query} oninput={()=>count=30}/>
     </div>
-    <div class={["methods",{photos:canScanMeals()}]}>
-      {#if canScanMeals()}
-        <button onclick={()=>scan="Meal Photo"}><Camera/>Meal Photo</button>
-      {/if}
-      <button onclick={()=>scan="Scan barcode"}><ScanBarcode/>Scan barcode</button>
-      <button onclick={()=>scan="Scan label"}><ScanText/>Scan label</button>
-      <button onclick={()=>review({})}><PenLine/>Enter manually</button>
-    </div>
     {#if source}
       <small>{query.trim()?"Matching foods.":"Highest amount per serving first."} {#if source.target}Percentages use {fromPlan ? "your Macro plan" : "the FDA Daily Value"}.{/if}</small>
     {:else}
+      {@render entryMethods()}
       <div class="browse">
         <button aria-pressed={tab==="Search"} onclick={()=>tab="Search"}>{query.trim()?"Results":"Popular foods"}</button>
         <button aria-pressed={tab==="My Foods"} onclick={()=>tab="My Foods"}><Bookmark size={15}/>My Foods</button>
@@ -148,6 +156,7 @@
         <button onclick={()=>count+=30}>Show more results</button>
       {/if}
     </div>
+    {#if source}{@render entryMethods()}{/if}
     <small>Portion estimates from <a href="https://fdc.nal.usda.gov/download-datasets/" target="_blank" rel="noreferrer">USDA FoodData Central</a> and <a href="https://ods.od.nih.gov/factsheets/list-all/" target="_blank" rel="noreferrer">NIH nutrient tables</a>. Missing values are unknown.</small>
   {:else}
     <form onsubmit={submit} class="entry">
@@ -265,7 +274,10 @@
   :global(.sparkModal:has(.choices,.entry) .modalTop){flex-wrap:nowrap}
   .breakdown {background:var(--bg);padding:12px 14px;border-radius:12px;overflow-wrap:anywhere}
   .breakdown summary {font-size:.91rem;font-weight:600}
-  .breakdown small,.breakdown p {margin-top:8px}
+  .breakdown small {margin-top:8px}
+  .suggestions {display:grid;gap:5px}
+  .suggestions h3,.suggestions p {margin:0}
+  .suggestions p {font-size:.9rem}
   .breakdown .pair b {white-space:nowrap}
   .entry {display:grid;grid-template-columns:minmax(0,1fr);gap:15px}
   .find,.choices button,.portion,.pair {display:flex;align-items:center;gap:12px;justify-content:space-between}
