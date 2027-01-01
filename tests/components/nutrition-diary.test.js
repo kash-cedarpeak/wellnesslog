@@ -45,11 +45,10 @@ test("planned food only contributes to eaten totals when checked, bookmarks do n
   await user.click(btn("Plan food"));
   const entry=rows[today].body.items[0];
   expect(entry).toMatchObject({meal:"Lunch",origin:"Recipe estimate",planned:true});
-  await user.click(btn("Eaten"));
   const protein=()=>screen.getByText("Protein").parentElement.textContent;
-  expect(protein()).toContain("Protein 0 g");
+  expect(protein()).toContain("Protein 0 / 50 g");
   await user.click(screen.getByRole("checkbox",{name:"Migas eaten"}));
-  await waitFor(()=>expect(protein()).toContain("Protein 14 g"));
+  await waitFor(()=>expect(protein()).toContain("Protein 14 / 50 g"));
   await user.click(btn("Save Migas to My Foods"));
   const [key,savedFoods]=saveProfileField.mock.lastCall;
   expect(key).toBe("savedFoods");

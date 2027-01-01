@@ -42,18 +42,18 @@ export const nutrients = [
 }));
 
 // Keep FDA label references separate from a user's calculated macro targets.
-// Energy has a plan goal only and therefore stays out of the Daily Values table.
+// Energy has a Macro Plan goal only. Keep it with the macros when reported.
 const dvGroups = [
-  ["Macros & fiber", ["protein", "carbs", "fat", "fiber"]],
+  ["Macros & fiber", ["calories", "protein", "carbs", "fat", "fiber"]],
   ["Vitamins & choline", ["vitaminA", "thiamin", "riboflavin", "niacin", "pantothenic", "vitaminB6",
     "biotin", "folate", "vitaminB12", "vitaminC", "vitaminD", "vitaminE", "vitaminK", "choline"]],
   ["Minerals", ["calcium", "chromium", "copper", "iodine", "iron", "magnesium", "manganese",
     "molybdenum", "phosphorus", "potassium", "selenium", "zinc"]],
 ];
 
-export function dailyValueGroups(rows) {
-  const byKey = new Map(rows.filter(n => n.dv != null).map(n => [n.key, n]));
-  return dvGroups.map(([title, keys]) => ({title, items: keys.map(key => byKey.get(key))}));
+export function coverageGroups(rows) {
+  const byKey = new Map(rows.map(n => [n.key, n]));
+  return dvGroups.map(([title, keys]) => ({title, items: keys.map(key => byKey.get(key)).filter(Boolean)}));
 }
 
 export const primary = {
@@ -265,6 +265,12 @@ export function displayAmount(item, nutrition, items) {
   return fallback && fallback + " · Label";
 }
 
+// The diary and nutrient bars always show actual intake, including energy
+// when a Macro Plan has not been set up.
+export function intake(doses, value, macros, foods) {
+  return coverage(doses, value, macros ?? {}, foods, true);
+}
+
 // Dated doses are the only source of supplement intake. A label can fill
 // an empty amount on the schedule but cannot create a dose.
 export function coverage(doses = new Map(), { labels = [] } = {}, macros = null, foods = [], takenOnly = false) {
@@ -298,7 +304,7 @@ export function coverage(doses = new Map(), { labels = [] } = {}, macros = null,
       ? [{name:foodTitle(item), amount:item.servings * item.nutrients[n.key]}] : []);
     const foodTotal = meals.reduce((sum, p) => sum + p.amount, 0);
     const total = supplementTotal + foodTotal;
-    const delta = Math.abs(target - total) < target * 1e-10 ? 0 : target - total;
+    const delta = !target || Math.abs(target - total) < target * 1e-10 ? 0 : target - total;
     return { ...n, target, parts, meals, supplementTotal, foodTotal, total, left: Math.max(0, delta), over: Math.max(0, -delta) };
   });
   return { active, rows, unmatched };

@@ -1,6 +1,8 @@
 # Food sources and personal recipes
 
-**Daily plan** includes food and supplements scheduled for the selected date, including that day's template. Skipped doses are excluded. **Taken only** counts eaten food and checked doses. **In plan** organizes the supplement library. It never schedules a supplement. A saved label can fill in a blank quantity on a scheduled dose. For a shake tracked as food, log the shake with the meal and leave it off the supplement schedule.
+**Daily nutrition** and **Nutrient coverage** count food marked eaten and supplements checked off for the selected day. A planned meal counts once you mark it eaten. Skipped and unchecked doses stay out of the totals. Each bar shows the contribution from food and supplements. The Macro Plan supplies energy and macro targets when available. Other nutrients use FDA Daily Values. A dash indicates an unreported amount. Ingredients without a Daily Value show the amount taken. Select a nutrient to see sources, then use **Back** to return to the same row.
+
+**In plan** organizes the supplement library. It never schedules a supplement. A saved label can fill in a blank quantity on a scheduled dose. For a shake tracked as food, log the shake with the meal and leave it off the supplement schedule.
 
 In **Nutrition → Add food**, search for a generic dish such as a burger or fries and choose the portion. Use **Enter manually** if you have the nutrition facts for a specific order. You can also start with a search result and edit its nutrient amounts.
 

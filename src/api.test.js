@@ -870,7 +870,7 @@ test("Upon Waking matches older Morning checkoffs and does not invent a regimen 
   assert.equal(regimenChanges(history).length,1);
 });
 
-import { coverage, dailyDoses, doseUnits, dailyValueGroups, nutrients, dailyIngredients, validNutrition, labelUnit, suggestedAmount } from "./nutrition.js";
+import { coverage, dailyDoses, doseUnits, coverageGroups, nutrients, dailyIngredients, validNutrition, labelUnit, suggestedAmount } from "./nutrition.js";
 import { balanceMacros, defaultSplit, macroRanges, planDetails, validMacroSettings, macroPlan, withMeasurements, measurements, levels } from "./macros.js";
 
 // Snapshots from the earlier five-field format must retain their original amounts.
@@ -1086,14 +1086,14 @@ test("adjustments persist in profile backups, respect conflicts and follow chang
   assert.equal(low.maintenance-low.amounts.calories,low.reduction);
 });
 
-test("Daily Values lists every FDA reference once and excludes plan-only calories", () => {
+test("coverage groups each FDA reference and plan energy exactly once", () => {
   const referenceKeys=nutrients.filter(n=>n.dv!=null).map(n=>n.key).sort();
   const rows=coverage(new Map(),undefined,{calories:2000,protein:100,carbs:250,fat:67}).rows;
-  const displayed=dailyValueGroups(rows).flatMap(group=>group.items);
-  assert.deepEqual(displayed.map(row=>row.key).sort(),referenceKeys);
+  const displayed=coverageGroups(rows).flatMap(group=>group.items);
+  assert.deepEqual(displayed.filter(row=>row.dv!=null).map(row=>row.key).sort(),referenceKeys);
   assert.equal(displayed.find(n=>n.key==="protein").dv,50);
   assert.equal(displayed.find(n=>n.key==="protein").target,100);
-  assert.equal(displayed.some(n=>n.key==="calories"),false);
+  assert.deepEqual(displayed.filter(n=>n.key==="calories").map(n=>n.target),[2000]);
 });
 
 import { foods } from "./foodData.js";
