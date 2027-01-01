@@ -7,7 +7,8 @@
   import FoodEntry from "./FoodEntry.svelte";
   import NutrientForm from "./NutrientForm.svelte";
   import { supplementTitle } from "./guide.js";
-  import { foodTitle, coverage, intake, dailyDoses, dailyIngredients, coverageGroups, dailyValues, primary, updateLabel, validFoodLog, nutrients } from "./nutrition.js";
+  import { ingredientGroups } from "./ingredientIntake.js";
+  import { foodTitle, coverage, intake, dailyDoses, coverageGroups, dailyValues, primary, updateLabel, validFoodLog, nutrients } from "./nutrition.js";
 
   let { entries, value, persist, close, health, today, initialDate, library, labelsPage, foodJournal, saved=[] } = $props();
   let tab = $state("Coverage");
@@ -28,9 +29,10 @@
   let readError = $state(""), writeError = $state("");
   let foods = $derived(dayLog?.body.items ?? []);
   let chart = $derived(intake(doses, value, macros, foods));
+  let ingredients = $derived(ingredientGroups(chart.active));
+  let nutrientLabels = $derived(chart.active.filter(label=>Object.keys(label.nutrients).length));
   let groups = $derived(coverageGroups(chart.rows.filter(row =>
     (row.target || row.total) && (!belowOnly || row.left > 0))));
-  let actives = $derived(chart.active.filter(label=>label.ingredients?.length));
   let selectedNutrient = $derived(foodDraft?.key && chart.rows.find(row=>row.key===foodDraft.key));
 
   onMount(()=>{if(foodJournal) loadFood(date)});
@@ -287,27 +289,44 @@
         {/if}
       {/each}
       {#if !groups.some(group=>group.items.length)}<p>All tracked targets are covered.</p>{/if}
-      {#if !belowOnly && actives.length}
-        <section class="graph" aria-label="Other active ingredients">
-          <h4>Other active ingredients</h4>
-          <small>These supplements have no assigned Daily Value.</small>
-          {#each actives as label (label.name)}
-            <button class="activeProduct" onclick={()=>open("Labels",label.name)}>
-              <span>
-                <small>{label.product || supplementTitle(label.name)}</small>
-                {#each dailyIngredients(label) as item}
-                  <span class="ingredient"><span>{item.name}</span><b>{amount(item.amount,item.unit)}</b></span>
-                {/each}
-              </span>
-              <ChevronRight size={16} aria-hidden="true"/>
-            </button>
-          {/each}
-        </section>
+      {#if !belowOnly && ingredients.length}
+        <div class="intakeIntro">
+          <h3>Supplement ingredients</h3>
+          <small>Amounts from checked doses. Only vitamins and minerals listed on the label count toward the nutrient bars above.</small>
+        </div>
+        {#each ingredients as group (group.title)}
+          <section class="graph" aria-label={group.title}>
+            <h4>{group.title}</h4>
+            {#each group.items as item (item.key)}
+              {#if item.sources.length === 1}
+                <button class="activeProduct" onclick={()=>open("Labels",item.sources[0].label.name)}>
+                  <span>{item.name}</span>
+                  <b>{amount(item.total,item.unit)}</b>
+                  <ChevronRight size={14} aria-hidden="true"/>
+                </button>
+              {:else}
+                <details class="ingredientSources">
+                  <summary class="activeProduct">
+                    <span>{item.name}<small>{item.sources.length} contributions</small></span>
+                    <b>{amount(item.total,item.unit)}</b>
+                    <ChevronRight size={14} aria-hidden="true"/>
+                  </summary>
+                  {#each item.sources as source}
+                    <button class="product" onclick={()=>open("Labels",source.label.name)}>
+                      <span>{source.label.product || supplementTitle(source.label.name)}</span>
+                      <span>{amount(source.amount,source.unit)}</span>
+                    </button>
+                  {/each}
+                </details>
+              {/if}
+            {/each}
+          </section>
+        {/each}
       {/if}
-      {#if chart.active.length}
+      {#if nutrientLabels.length}
         <details class="coverageNote">
-          <summary>Counted supplement labels · {chart.active.length}</summary>
-          {#each chart.active as label}
+          <summary>Counted supplement labels · {nutrientLabels.length}</summary>
+          {#each nutrientLabels as label}
             <button class="product" onclick={()=>open("Labels",label.name)}>{supplementTitle(label.name)}</button>
           {/each}
         </details>
@@ -331,8 +350,6 @@
 {/if}
 
 <style>
-  .ingredient {display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-top:4px}
-  .ingredient b {color:var(--accent); white-space:nowrap}
   :global(.sparkModal:has(.coverage,.breakdown)) {width:min(840px,96vw)}
   :global(.sparkModal:has(.coverage,.breakdown) .modalTop) {flex-wrap:nowrap}
   .coverage {display:flex; flex-direction:column; gap:14px; min-width:0; font-variant-numeric:tabular-nums}
@@ -356,7 +373,7 @@
   .titleLine,.product {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px}
   h3 {margin-bottom:4px}
   .product {text-align:left; flex-wrap:nowrap; padding:14px; background:var(--bg); border:1px solid var(--edge); overflow-wrap:anywhere}
-  .product:hover,.barRow:hover {background:var(--hover)}
+  .product:hover,.barRow:hover,.activeProduct:hover {background:var(--hover)}
   .product > span:last-child {color:var(--accent); flex:none}
   .product small {margin-top:4px}
   a {color:inherit; text-underline-offset:3px}
@@ -368,9 +385,13 @@
   summary {cursor:pointer;padding:5px}
   details .product {width:100%;margin-top:6px}
   h4 {margin:0;padding:10px 8px;font-size:.9rem;color:var(--accent);background:var(--bg);border-radius:8px}
-  h4 + small {margin:8px}
+  .intakeIntro {margin-top:8px}
   .activeProduct,.barRow {width:100%;display:grid;align-items:center;gap:14px;padding:14px 8px;border:0;border-bottom:1px solid var(--edge);border-radius:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
-  .activeProduct {grid-template-columns:minmax(0,1fr) auto}
+  .activeProduct {grid-template-columns:minmax(0,1fr) auto 14px;font-size:.94rem;color:inherit;gap:8px}
+  .activeProduct b {white-space:nowrap;font-weight:600}
+  .activeProduct :global(svg) {color:var(--sub);width:14px;height:14px}
+  .ingredientSources summary::-webkit-details-marker {display:none}
+  .ingredientSources[open] summary :global(svg) {transform:rotate(90deg)}
   .barRow {grid-template-columns:minmax(0,1.15fr) minmax(0,2.2fr) minmax(0,.9fr) 16px;grid-template-areas:"name bar status arrow"}
   .barRow .nutrient {grid-area:name}
   .barRow :global(.intake) {grid-area:bar}

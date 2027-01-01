@@ -50,6 +50,10 @@ foods = [
     (173806, "Dry-roasted peanuts", "1 oz", 28.35, {"molybdenum": 11}),
     (172470, "Peanut butter, smooth", "2 tbsp", 32, {}),
     (171413, "Olive oil", "1 tbsp", 13.5, {}),
+    (169230, "Garlic clove, raw", "1 clove", 3, {}),
+    (169231, "Ginger root, raw", "1 tsp", 2, {}),
+    (171320, "Cinnamon, ground", "1 tsp", 2.6, {}),
+    (168393, "Bitter melon (karela), raw", "1 cup of ½-inch pieces", 93, {}),
 ]
 keys = {
     1008:"calories", 1003:"protein", 1005:"carbs", 1004:"fat", 1079:"fiber",

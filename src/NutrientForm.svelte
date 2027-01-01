@@ -160,7 +160,7 @@
           </select></label>
         </div>
         <b>Amounts per serving</b>
-        <small>Copy the amounts for one whole serving. Leave unlisted items blank.</small>
+        <small>Use the amounts per serving on your label. Leave unlisted nutrients blank. Extract weights count only as ingredients.</small>
         <div class="pair">
           {#each ordered.filter(n=>fields.includes(n.key)) as n (n.key)}
             <label>{n.name} ({n.unit})
