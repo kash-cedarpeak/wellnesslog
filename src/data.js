@@ -2,7 +2,7 @@ import {validPhotoMatches} from "./photoPreferences.js"
 import { validHealth } from "./health.js"
 import { validFoodLog, validNutrition, validSavedFoods, validRecipes } from "./nutrition.js"
 import { intakeHistory } from "./regimen.js";
-import { homeMobilityExercises, guideMinutes, homeGuides } from "./homeMobility.js"
+import { homeMobilityExercises, mobilityDrills, guideMinutes, homeGuides } from "./homeMobility.js"
 import {validPlan as validSchedule, recoverySummary} from "./recovery.js"
 import { category, labels, restCategories, clearWorkoutRest, toggleCategoryRest } from "./categories.js"
 export const uid = () =>
@@ -436,7 +436,7 @@ export const catalog = [
   equipment,
   pic,
   mode,
-})).concat(homeMobilityExercises);
+})).concat(mobilityDrills, homeMobilityExercises);
 export function makeEx(name, sets, qty, mode) {
   const item = catalog.find((x) => x.name === name);
   const m = mode || item?.mode || "reps";

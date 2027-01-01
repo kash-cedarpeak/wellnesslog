@@ -5,6 +5,7 @@ import Editor from "../../src/Editor.svelte";
 import Library from "../../src/Library.svelte";
 import TennisDrills from "../../src/TennisDrills.svelte";
 import { catalog, exerciseGroups, makeEx } from "../../src/data.js";
+import { exercisePlayer } from "../../src/sources.js";
 import { fitsSession, kindOf } from "../../src/six.js";
 
 const exercise = (name) => catalog.find((entry) => entry.name === name);
@@ -13,6 +14,12 @@ const rollers = [
   "Foam Roll · Lats",
   "Thoracic Extensions",
   "Foam Roller Angels",
+];
+const drills = [
+  "Deep squat hold", "90/90 hip switches", "Knee-to-wall ankle rocks",
+  "Cossack squat", "Supported floor-to-standing transitions", "Couch stretch",
+  "Hip controlled articular rotations", "Shoulder controlled articular rotations",
+  "Wall angels", "Bear sit hip rotations", "Shin box get-ups", "Squat-to-stand",
 ];
 
 test("each exercise has one default lane and explicit choices still win", () => {
@@ -30,7 +37,7 @@ test("each exercise has one default lane and explicit choices still win", () => 
 test("group by the movement, not every supporting muscle", () => {
   const rules = [
     [/\bRow$/, "Back"],
-    [/Squat|Lunge|Thruster/, "Legs"],
+    [/Squat$|Lunge|Thruster/, "Legs"],
     [/Burpees|Plank/, "Core"],
     [
       /Push-Up|Bench Press|Floor Press|Squeeze Press|Glute Bridge Dumbbell Press|Flag Press|Chest Fly|Floor Fly|Low-to-High Dumbbell Fly/,
@@ -58,7 +65,47 @@ test("group by the movement, not every supporting muscle", () => {
   expect(exercise("Warm-up Rally").group).toBe("Tennis");
   expect(
     catalog.filter((e) => e.group === "Mobility").map((e) => e.name),
-  ).toEqual(rollers);
+  ).toEqual([...rollers, ...drills]);
+});
+
+test("home mobility drills have distinct demos, written cues and short timed sets", () => {
+  const videos = new Set();
+  for (const name of drills) {
+    const item = exercise(name);
+    expect(item).toMatchObject({ home: true, homeKind: "Stretch Session" });
+    expect(item.cue.trim()).toBeTruthy();
+    const player = exercisePlayer(name);
+    expect(player?.provider, name).toBe("YouTube");
+    videos.add(player.src);
+    const entry = makeEx(name);
+    if (name === "Deep squat hold") {
+      expect(entry.mode).toBe("sec");
+      expect(entry.sets.map(s => s.qty)).toEqual([30, 30, 30]);
+      expect(item.minutes).toBe(2);
+    } else {
+      expect(entry.mode).toBe("min");
+      expect(entry.sets).toEqual([{ qty: 1, weight: "", done: false }]);
+      expect(item.minutes).toBe(1);
+    }
+  }
+  expect(videos.size).toBe(drills.length);
+});
+
+test("Asian squat finds a timed Mobility hold without changing strength squats", async () => {
+  const add = vi.fn();
+  render(Library, { profile: { custom: [] }, add, video: vi.fn() });
+  await fireEvent.change(screen.getByLabelText("Filter group"), { target: { value: "Mobility" } });
+  await fireEvent.click(screen.getByLabelText("Home"));
+  expect(screen.getAllByRole("button", { name: /^Add / })).toHaveLength(drills.length);
+  const search = screen.getByLabelText("Search exercises");
+  for (const value of ["Asian squat", "ASIAN SQUATS", "resting squat", "deep squat"]) {
+    await fireEvent.input(search, { target: { value } });
+    expect(screen.getByRole("button", { name: "Add Deep squat hold" })).toBeTruthy();
+  }
+  await fireEvent.click(screen.getByRole("button", { name: "Add Deep squat hold" }));
+  expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: "Deep squat hold", mode: "sec" }));
+  expect(exercise("Deep squat hold").equipment).toBe("Bodyweight");
+  expect(makeEx("Goblet Squat").mode).toBe("reps");
 });
 
 test("preparation moves can start stretches or join a lift without adding devices", () => {
