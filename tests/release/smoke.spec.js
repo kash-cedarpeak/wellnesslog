@@ -587,8 +587,9 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await expect(dialog.getByRole("table")).toHaveCount(0);
   await proteinRow.click();
   const sources = page.getByRole("dialog",{name:"Protein sources"});
+  await expect(sources.getByText("Whey protein · Food",{exact:true})).toBeVisible();
+  await expect(sources.getByRole("heading",{name:"Suggested foods"})).toBeVisible();
   await expect(sources.getByRole("button",{name:/^Plain nonfat Greek yogurt/})).toBeVisible();
-  await sources.getByText(/Breakdown/).click();
   await expect(sources.getByText("82 g left with this serving")).toBeVisible();
   await expect(page.locator("dialog[open]")).toHaveCount(1);
   await sources.getByRole("button",{name:"Back to coverage"}).click();
