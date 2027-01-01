@@ -261,13 +261,81 @@ test("choose a product first, scale by capsules and preserve active-only labels"
   await user.click(button("Increase daily amount"));
   await user.click(button("Save label"));
   await update();
-  const section=screen.getByRole("region",{name:"Other active ingredients"});
+  const section=screen.getByRole("region",{name:"Other bioactive compounds"});
   expect(within(section).getByText("250 mg")).toBeTruthy();
+  expect(within(section).queryByText(/CocoaVia/)).toBeNull();
+  expect(screen.queryByText(/Counted supplement labels/)).toBeNull();
   await user.click(within(section).getByRole("button"));
   expect(screen.getByLabelText(/How many capsules/).value).toBe("1");
   await user.click(button("Increase daily amount"));
   await user.click(button("Save label"));
   expect(persist.mock.lastCall[0].labels[0].daily).toBe(2);
+});
+
+test("a saved cocoa powder label reports its minerals separately from the flavanol amount",async()=>{
+  const {user,update}=await open(["Cocoa flavanols"]);
+  await user.click(button(/Cocoa flavanols/));
+  await user.click(button(/Black Forest/));
+  await user.type(screen.getByLabelText(/How many scoops/),"0.5");
+  await user.click(button("Save label"));
+  await update();
+  expect(button(/^Iron /).textContent).toContain("Supplements 1.5 mg");
+  expect(button(/^Potassium /).textContent).toContain("Supplements 55 mg");
+  expect(button(/Flavanol & flavonoid complex.*600 mg/)).toBeTruthy();
+});
+
+test("checked botanical doses show amounts and only reported minerals contribute to nutrient bars",async()=>{
+  const user=userEvent.setup(), today="2026-05-04";
+  const labels=[
+    {name:"Bitter melon",product:"Example extract",ingredients:[{name:"Bitter melon extract",amount:500,unit:"mg"}],nutrients:{}},
+    {name:"Cocoa flavanols",product:"Example cocoa",ingredients:[{name:"Cocoa flavanols",amount:500,unit:"mg"}],nutrients:{iron:3,potassium:110}},
+  ].map(label=>({...label,units:2,daily:2,unit:"capsule"}));
+  const supplements=async()=>[{version:1,body:{type:"Supplement",date:today,title:"Lunch",
+    items:labels.map(({name})=>({name,amount:"1 capsule",done:true}))}}];
+  render(Coverage,{today,entries:supplementPlan(),foodJournal:{read:async()=>[],supplements},
+    value:{labels},persist:vi.fn(),close:vi.fn()});
+  await screen.findByText("Daily intake");
+  const plants=screen.getByRole("region",{name:"Botanicals & herbal extracts"});
+  expect(within(plants).getByRole("button",{name:/Bitter melon extract.*250 mg/})).toBeTruthy();
+  expect(plants.textContent).not.toContain("%");
+  expect(screen.queryByText("Amino acids & derivatives")).toBeNull();
+  expect(screen.getByText("Counted supplement labels · 1")).toBeTruthy();
+  expect(button(/^Iron /).textContent).toContain("Supplements 1.5 mg");
+  expect(button(/^Potassium /).textContent).toContain("Supplements 55 mg");
+  expect(button(/^Vitamin C /).textContent).toContain("No data");
+  await user.click(button(/^Iron /));
+  expect(screen.getByText("Example cocoa · Supplement").parentElement.textContent).toContain("1.5 mg");
+  expect(screen.queryByText(/Example extract/)).toBeNull();
+});
+
+test("amounts-only rows group sources and follow the coverage filter",async()=>{
+  const user=userEvent.setup(),today="2026-05-04";
+  const labels=[
+    {name:"Berberine & cinnamon",product:"First blend",ingredients:[
+      {name:"Ceylon cinnamon",amount:100,unit:"mg"},{name:"Berberine HCl",amount:1200,unit:"mg"},
+    ]},
+    {name:"Glycine",product:"Sample glycine",ingredients:[{name:"Glycine",amount:1,unit:"g"}]},
+    {name:"Ginger root",product:"Second blend",ingredients:[
+      {name:"Ginger root",amount:500,unit:"mg"},{name:"Ceylon cinnamon",amount:50,unit:"mg"},
+    ]},
+  ].map(label=>({...label,units:1,daily:1,unit:"capsule",nutrients:{}}));
+  const supplements=async()=>[{version:1,body:{type:"Supplement",date:today,title:"Lunch",
+    items:labels.map(({name})=>({name,amount:"1 capsule",done:true}))}}];
+  render(Coverage,{today,entries:supplementPlan(),foodJournal:{read:async()=>[],supplements},
+    value:{labels},persist:vi.fn(),close:vi.fn()});
+  const plants=await screen.findByRole("region",{name:"Botanicals & herbal extracts"});
+  const sources=within(plants).getByText("Ceylon cinnamon").closest("details");
+  expect(sources.open).toBe(false);
+  expect(sources.querySelector("summary").textContent).toContain("150 mg");
+  expect(sources.querySelector("summary").textContent).not.toContain("First blend");
+  expect(within(screen.getByRole("region",{name:"Amino acids & derivatives"})).getByText("1 g")).toBeTruthy();
+  expect(within(screen.getByRole("region",{name:"Other bioactive compounds"})).getByText("Berberine HCl")).toBeTruthy();
+  await user.click(within(plants).getByText("Ceylon cinnamon"));
+  expect(sources.open).toBe(true);
+  expect(button(/First blend.*100 mg/)).toBeTruthy();
+  expect(button(/Second blend.*50 mg/)).toBeTruthy();
+  await user.click(button("Below target"));
+  expect(screen.queryByText("Supplement ingredients")).toBeNull();
 });
 
 test("manual and edited label details are kept separate from manufacturer data",async()=>{

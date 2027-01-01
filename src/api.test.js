@@ -1097,7 +1097,68 @@ test("coverage groups each FDA reference and plan energy exactly once", () => {
 });
 
 import { foods } from "./foodData.js";
-import { validFoodLog } from "./nutrition.js";
+import { intake, validFoodLog } from "./nutrition.js";
+import { ingredientGroups } from "./ingredientIntake.js";
+
+test("coverage uses the checked fraction of the label and never infers nutrients from extract weight",()=>{
+  const name = "Berberine & cinnamon";
+  const label = {name,daily:2,...brandSuggestions[name][0].label};
+  const doses = new Map([[name,[
+    {taken:true,amount:"1 capsule"},{amount:"1 capsule"},{skipped:true,taken:true,amount:"1 capsule"},
+  ]]]);
+  const chart = intake(doses,{labels:[label]});
+  assert.deepEqual(ingredientGroups(chart.active).map(({title,items})=>[title,items[0].name,items[0].total]),[
+    ["Botanicals & herbal extracts","Ceylon cinnamon",50],
+    ["Other bioactive compounds","Berberine HCl",600],
+  ]);
+  assert.ok(chart.rows.every(row=>!row.total));
+  assert.deepEqual(ingredientGroups(intake(new Map(),{labels:[label]}).active),[]);
+  const cinnamon=foods.find(f=>f.fdcId===171320);
+  const both=intake(doses,{labels:[{...label,nutrients:{manganese:1}}]},null,[{...cinnamon,servings:1}]);
+  const manganese=both.rows.find(row=>row.key==="manganese");
+  assert.equal(manganese.foodTotal,0.45412);
+  assert.equal(manganese.supplementTotal,0.5);
+  assert.equal(manganese.parts.length,1);
+  assert.equal(manganese.target,manganese.dv);
+});
+
+test("matching ingredient totals retain separate sources, preparations and activity units",()=>{
+  const active=[
+    {name:"First",units:1,daily:1,ingredients:[
+      {name:"Glycine",amount:1,unit:"g"},{name:"Garlic concentrate",amount:36,unit:"mg"},
+      {name:"Nattokinase",amount:2000,unit:"FU"},
+    ]},
+    {name:"Second",units:2,daily:1,ingredients:[
+      {name:"glycine",amount:500,unit:"mg"},{name:"Aged garlic extract",amount:600,unit:"mg"},
+      {name:"Nattokinase",amount:100,unit:"mg"},{name:"Custom blend",amount:25,unit:"mg"},
+    ]},
+  ];
+  const original=structuredClone(active);
+  const [plants,amino,other]=ingredientGroups(active);
+  assert.deepEqual(plants.items.map(row=>row.name),["Aged garlic extract","Garlic concentrate"]);
+  assert.equal(amino.title,"Amino acids & derivatives");
+  assert.equal(amino.items.length,1);
+  assert.equal(amino.items[0].total,1250);
+  assert.equal(amino.items[0].unit,"mg");
+  assert.deepEqual(amino.items[0].sources.map(s=>[s.label.name,s.amount,s.unit]),[["First",1,"g"],["Second",250,"mg"]]);
+  assert.deepEqual(other.items.map(row=>[row.name,row.total,row.unit]),[
+    ["Custom blend",12.5,"mg"],["Nattokinase",2000,"FU"],["Nattokinase",50,"mg"],
+  ]);
+  assert.deepEqual(active,original);
+});
+
+test("all catalog ingredients are represented without breaking blends into inferred quantities",()=>{
+  const labels=Object.values(brandSuggestions).flat().filter(p=>p.label).map(p=>({...p.label,daily:p.label.units}));
+  const rows=ingredientGroups(labels).flatMap(group=>group.items);
+  assert.equal(rows.flatMap(row=>row.sources).length,labels.flatMap(label=>label.ingredients).length);
+  for(const name of ["Bitter melon extract","Bitter melon extract complex","Bitter melon powder","Lycopene & lutein complex"])
+    assert.equal(rows.filter(row=>row.name===name).length,1);
+});
+
+test("whole foods report their own USDA micronutrient values",()=>{
+  for(const [id,key,value] of [[169230,"vitaminB6",0.03705],[169231,"potassium",8.3],[168393,"vitaminC",78.12]])
+    assert.equal(foods.find(food=>food.fdcId===id).nutrients[key],value);
+});
 
 test("each FDA reference has multiple food sources and food amounts stay separate from the current plan",()=>{
   for(const n of nutrients) assert.ok(foods.filter(f=>f.nutrients[n.key]>0).length>=3,n.key);

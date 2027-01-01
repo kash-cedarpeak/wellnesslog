@@ -678,7 +678,7 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await button("Nutrition").click();
   await button("Nutrient coverage").click();
   await expect(dialog.getByRole("button",{name:/^Protein /})).toBeVisible();
-  await expect(dialog.getByRole("region",{name:"Other active ingredients"})).toHaveCount(0);
+  await expect(dialog.getByText("Cocoa flavanols",{exact:true})).toHaveCount(0);
   await button("Close").click();
   await button("Macro Plan").click();
   if (await button("Set up macro plan").isVisible()) {
@@ -715,7 +715,11 @@ test("a label with no Daily Value and an exact reduction over 1,000 survive relo
   await button("Close").click();
   await button("Nutrition").click();
   await button("Nutrient coverage").click();
-  await expect(dialog.getByText("250 mg",{exact:true})).toBeVisible();
+  await expect(dialog.getByText("Daily intake",{exact:true})).toBeVisible();
+  const compounds = dialog.getByRole("region",{name:"Other bioactive compounds"});
+  await expect(compounds.getByRole("button",{name:/Cocoa flavanols.*250 mg/})).toBeVisible();
+  await expect(compounds.getByText(/CocoaVia|%/)).toHaveCount(0);
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
 });
 
 test("a food portion contributes across nutrients, persists on reload and can be removed",async({page})=>{
