@@ -409,6 +409,11 @@ export const catalog = [
   ["Foam Roll · Lats", "Mobility", "Foam roller", null, "min"],
   ["Thoracic Extensions", "Mobility", "Foam roller", null, "min"],
   ["Foam Roller Angels", "Mobility", "Foam roller", null, "min"],
+  [
+    "Deep squat hold", "Mobility", "Bodyweight", null, "sec",
+    "Stand with feet about shoulder-width apart and toes turned out slightly. Hold a sturdy rail for balance if needed. Lower slowly with heels down and knees following your toes. Stop at a comfortable depth. Breathe for a few seconds, then stand slowly and rest. Shorten the hold as needed. Stop if you feel pain or lose balance.",
+    "Asian squats resting squat squat stretch hip ankle mobility",
+  ],
   ["Rear Delt Fly", "Shoulders", "Dumbbell"],
   ["World’s Greatest Stretch", "Warm-up", "Bodyweight", null, "sec"],
   ["Normatec Legs", "Recovery", "Leg compression boots", null, "min"],
@@ -428,8 +433,9 @@ export const catalog = [
   ["Dumbbell Romanian Deadlift", "Legs", "Dumbbell"],
   ["Standing Dumbbell Press", "Shoulders", "Dumbbell"],
   ...homeMoves,
-].map(([name, group, equipment, pic, mode = "reps", cue]) => ({
+].map(([name, group, equipment, pic, mode = "reps", cue, keywords]) => ({
   cue,
+  keywords,
   home: homeNames.has(name),
   name,
   group,

@@ -58,7 +58,23 @@ test("group by the movement, not every supporting muscle", () => {
   expect(exercise("Warm-up Rally").group).toBe("Tennis");
   expect(
     catalog.filter((e) => e.group === "Mobility").map((e) => e.name),
-  ).toEqual(rollers);
+  ).toEqual([...rollers, "Deep squat hold"]);
+});
+
+test("Asian squat finds a timed Mobility hold without changing strength squats", async () => {
+  const add = vi.fn();
+  render(Library, { profile: { custom: [] }, add, video: vi.fn() });
+  await fireEvent.change(screen.getByLabelText("Filter group"), { target: { value: "Mobility" } });
+  await fireEvent.click(screen.getByLabelText("Home"));
+  const search = screen.getByLabelText("Search exercises");
+  for (const value of ["Asian squat", "ASIAN SQUATS", "resting squat", "deep squat"]) {
+    await fireEvent.input(search, { target: { value } });
+    expect(screen.getByRole("button", { name: "Add Deep squat hold" })).toBeTruthy();
+  }
+  await fireEvent.click(screen.getByRole("button", { name: "Add Deep squat hold" }));
+  expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: "Deep squat hold", mode: "sec" }));
+  expect(exercise("Deep squat hold").equipment).toBe("Bodyweight");
+  expect(makeEx("Goblet Squat").mode).toBe("reps");
 });
 
 test("preparation moves can start stretches or join a lift without adding devices", () => {

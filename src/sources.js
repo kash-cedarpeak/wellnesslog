@@ -86,6 +86,7 @@ export const sources = {
   "Foam Roll · Lats": "https://musclewiki.com/exercise/lat-mobilisation-floor-foam-roller",
   "Thoracic Extensions": "https://musclewiki.com/exercise/thoracic-extensions-foam-roller",
   "Foam Roller Angels": "https://musclewiki.com/exercise/angel-foam-roller-floor",
+  "Deep squat hold": "https://www.youtube.com/watch?v=0wzrgyAurT8",
   "Rear Delt Fly": "https://musclewiki.com/exercise/dumbbell-rear-delt-fly",
   "World’s Greatest Stretch": "https://www.muscleandstrength.com/exercises/worlds-greatest-stretch",
   "Normatec Legs": "https://hyperice.zendesk.com/hc/en-us/articles/17495937959835-Customizing-Your-Normatec-Experience",
