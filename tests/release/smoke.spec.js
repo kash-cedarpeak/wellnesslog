@@ -538,7 +538,7 @@ test("nutrient coverage combines saved labels and dated scoops without changing 
   await button("Add to Lunch").click();
   await button("Enter manually").click();
   await page.getByLabel("Food name",{exact:true}).fill("Whey protein");
-  await page.getByLabel("One serving",{exact:true}).fill("1 scoop");
+  await page.getByLabel("Values per",{exact:true}).fill("1 scoop");
   await page.getByLabel("Protein (g)",{exact:true}).fill("24");
   await button("Log food").click();
   await button("Nutrient coverage").click();
@@ -744,7 +744,7 @@ test("a food portion contributes across nutrients, persists on reload and can be
   expect(await chart.evaluate(el=>el.scrollTop)).toBe(offset);
   await fiber.click();
   await page.getByRole("button",{name:/^Raspberries/}).click();
-  await page.getByLabel("Servings",{exact:true}).fill("0.5");
+  await page.getByLabel("Amount",{exact:true}).fill("0.5");
   await button("Log food").click();
   await expect(fiber.getByText("4 g",{exact:true})).toBeVisible();
   expect(await chart.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
@@ -841,7 +841,9 @@ test("a restaurant link can be corrected, saved to My Foods and logged after rel
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await page.getByLabel("Restaurant Nutrition Link").fill("https://example.org/menu/vanilla");
   await button("Import nutrition").click();
-  await expect(page.getByLabel("One serving")).toHaveValue("20 oz");
+  await expect(page.getByText("Menu · per 20 oz")).toBeVisible();
+  await button("Edit label").click();
+  await expect(page.getByLabel("Values per")).toHaveValue("20 oz");
   await expect(page.getByLabel("Protein (g)",{exact:true})).toHaveValue("45");
   await expect(page.locator(".menuSummary")).toContainText("220 kcal");
   await page.getByLabel("Energy (kcal)").fill("225");
@@ -1184,7 +1186,7 @@ test("a measured teaspoon survives saving to My Foods, logging and reloading",as
   await button("Add to Lunch").click();
   await button("Enter manually").click();
   await page.getByLabel("Food name").fill("Sample oil");
-  await page.getByLabel("One serving").fill("100 g");
+  await page.getByLabel("Values per").fill("100 g");
   await page.getByLabel("Energy (kcal)").fill("900");
   await page.getByLabel("Fat (g)",{exact:true}).fill("100");
   await modal.getByRole("combobox",{name:"Unit",exact:true}).selectOption("tsp");
@@ -1209,4 +1211,45 @@ test("a measured teaspoon survives saving to My Foods, logging and reloading",as
   await expect(modal).toContainText("90 kcal");
   await button("Save food").click();
   await expect(page.getByRole("button",{name:/^Sample oil.*2 tsp/})).toBeVisible();
+});
+
+test("mobile barcode review shows live nutrition for the amount logged",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const code="012345678905";
+  await page.route("https://world.openfoodfacts.org/**",route=>route.fulfill({json:{product:{
+    code,product_name:"Sample seed oil",nutrition_data_per:"100g",
+    nutriments:{fat_100g:100,"energy-kcal_100g":880,carbohydrates_100g:0,proteins_100g:0,fiber_100g:0}
+  }}}));
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("Add to Breakfast").click();
+  await button("Scan barcode").click();
+  await page.getByLabel("Barcode number").fill(code);
+  await button("Look up barcode").click();
+  const modal=page.getByRole("dialog");
+  const card=modal.locator(".menuSummary");
+  const amount=modal.getByRole("spinbutton",{name:"Amount",exact:true});
+  await expect(modal.getByRole("combobox",{name:"Unit",exact:true})).toHaveValue("g");
+  await expect(modal.getByLabel("Fat (g)",{exact:true})).toHaveCount(0);
+  await amount.fill("5");
+  await expect(card).toContainText("44 kcal");
+  await expect(card).toContainText("5 g");
+  await expect(card).toBeInViewport({ratio:1});
+  await expect(modal.getByText("880 kcal",{exact:true})).toHaveCount(0);
+  await amount.fill("10");
+  await expect(card).toContainText("88 kcal");
+  await expect(card).toContainText("10 g");
+  await modal.getByRole("combobox",{name:"Unit",exact:true}).selectOption("tsp");
+  await expect(button("Log food")).toBeDisabled();
+  await expect(card).toHaveCount(0);
+  await amount.fill("1");
+  await modal.getByLabel("Grams per teaspoon").fill("5");
+  await expect(card).toContainText("44 kcal");
+  await button("Log food").click();
+  await page.reload();
+  await button("Nutrition").click();
+  await page.getByRole("button",{name:/^Sample seed oil.*1 tsp/}).click();
+  await expect(card).toContainText("44 kcal");
+  await expect(card).toContainText("5 g");
 });

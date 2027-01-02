@@ -77,7 +77,8 @@ test("barcode lookup requires confirmation, then allows corrections and saving w
   await user.click(btn("Look up barcode"));
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.lastCall[1]).toMatchObject({credentials:"omit",referrerPolicy:"no-referrer"});
-  const protein=await screen.findByLabelText("Protein (g)");
+  await user.click(await screen.findByRole("button",{name:"Edit label"}));
+  const protein=screen.getByLabelText("Protein (g)");
   expect(protein.value).toBe("24");
   await fireEvent.input(protein,{target:{value:"25"}});
   await user.click(btn("Save to My Foods"));
@@ -351,7 +352,8 @@ test("a menu link offers published portions and requires review before logging",
   expect(fetch.mock.calls[0][0]).toBe("/api/nutrition/menu");
   await user.click(await screen.findByRole("button",{name:/1 bowl/}));
   expect(screen.getByLabelText("Published serving size").value).toBe("1 bowl");
-  expect(screen.getByLabelText("Sodium (mg)").value).toBe("320");
+  await user.click(screen.getByText("All nutrient amounts"));
+  expect(screen.getByText("320 mg")).toBeTruthy();
   expect(saveProfileField).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
   await user.click(btn("Log food"));
@@ -381,13 +383,13 @@ test("a 100 g label requires a food weight before logging a teaspoon and restore
   await user.click(btn("Enter manually"));
   const fill=async(label,value)=>fireEvent.input(screen.getByLabelText(label),{target:{value}});
   await fill("Food name","Test oil");
-  await fill("One serving","100 g");
+  await fill("Values per","100 g");
   await fill("Fat (g)","100");
   await fill("Energy (kcal)","900");
   await user.selectOptions(screen.getByLabelText("Unit"),"tsp");
   expect(btn("Log food").disabled).toBe(true);
   await fill("Grams per teaspoon","5");
-  expect(screen.getByText("45 kcal")).toBeTruthy();
+  expect(screen.getByText("Your portion").parentElement.textContent).toContain("45 kcal");
   await user.click(btn("Log food"));
   await waitFor(()=>expect(write).toHaveBeenCalledOnce());
   const item=rows[today].body.items[0];
@@ -404,11 +406,55 @@ test("typing a measured amount rescales a single serving and keeps original labe
   await user.click(btn("Enter manually"));
   await user.type(screen.getByLabelText("Restaurant Nutrition Link"),"https://example.org/shake");
   await user.click(btn("Import nutrition"));
-  expect((await screen.findByLabelText("One serving")).readOnly).toBe(true);
+  expect(await screen.findByText("Menu · per 20 fl oz")).toBeTruthy();
+  expect(screen.queryByLabelText("Values per")).toBeNull();
   await user.selectOptions(screen.getByLabelText("Unit"),"fl oz");
   await fireEvent.input(screen.getByLabelText("Amount"),{target:{value:"32"}});
-  expect(screen.getByText("320 kcal")).toBeTruthy();
+  expect(screen.getByText("Your portion").parentElement.textContent).toContain("320 kcal");
   await user.click(btn("Log food"));
   await waitFor(()=>expect(write).toHaveBeenCalledOnce());
   expect(write.mock.calls[0][0].items[0]).toMatchObject({...shake,servings:1.6,measure:{unit:"fl oz"}});
+});
+
+test("reviewing a saved barcode restores its portion, updates all totals and scales only once",async()=>{
+  const oil={name:"Oil",barcode:"012345678905",origin:"Open Food Facts",portion:"100 g",servings:0.05,
+    measure:{unit:"g",gramsPerTsp:5},meal:"Lunch",nutrients:{fat:100,calories:880,vitaminE:12}};
+  const {user,write}=await open({savedFoods:[oil]});
+  await user.click(btn("Add food"));
+  await user.click(btn("Scan barcode"));
+  await user.type(screen.getByLabelText("Barcode number"),oil.barcode);
+  await user.click(btn("Use saved food"));
+  expect(screen.queryByLabelText("Values per")).toBeNull();
+  expect(screen.queryByLabelText("Fat (g)")).toBeNull();
+  expect(screen.getByLabelText("Amount").value).toBe("5");
+  const totals=screen.getByText("Your portion").closest('[aria-live]');
+  expect(totals.textContent).toContain("44 kcal");
+  expect(totals.textContent).toContain("Fat5 g");
+  await user.click(screen.getByText("All nutrient amounts"));
+  expect(screen.getByText("0.6 mg")).toBeTruthy();
+  await fireEvent.input(screen.getByLabelText("Amount"),{target:{value:"2"}});
+  expect(totals.textContent).toContain("17.6 kcal");
+  await user.selectOptions(screen.getByLabelText("Unit"),"tsp");
+  expect(totals.textContent).toContain("88 kcal");
+  expect(totals.textContent).toContain("Fat10 g");
+  expect(screen.getByText("1.2 mg")).toBeTruthy();
+  await user.click(btn("Edit label"));
+  expect(screen.getByLabelText("Energy (kcal)").value).toBe("880");
+  await user.click(btn("Done"));
+  await user.click(btn("Log food"));
+  expect(write.mock.calls[0][0].items[0]).toMatchObject({...oil,meal:"Breakfast",measure:{unit:"tsp"},servings:0.1});
+});
+
+test("an impossible saved serving requires correction before logging",async()=>{
+  const oil={name:"Oil",portion:"5 g",meal:"Lunch",servings:1,origin:"Label scan",nutrients:{fat:100,calories:880}};
+  const {user,write}=await open({savedFoods:[oil]});
+  await user.click(btn("My Foods"));
+  await user.click(btn("Add Oil"));
+  expect(screen.getByRole("alert").textContent).toMatch(/weighs more/);
+  expect(btn("Log food").disabled).toBe(true);
+  expect(screen.queryByText("880 kcal")).toBeNull();
+  await user.click(btn("Use these values per 100 g"));
+  expect(screen.getByText("Your portion").parentElement.textContent).toContain("44 kcal");
+  await user.click(btn("Log food"));
+  expect(write.mock.calls[0][0].items[0]).toMatchObject({portion:"5 g",servings:1,nutrients:{fat:5,calories:44}});
 });

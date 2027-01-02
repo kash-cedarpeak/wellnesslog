@@ -1,4 +1,4 @@
-import { servingBasis } from "./foodPortions.js";
+import { exceedsWeight, fromHundred, servingBasis } from "./foodPortions.js";
 // Read only amounts on the nutrition panel. Never infer amounts from %DV.
 const fields=[
   ["protein",/\bprotein/i,"g"],["fat",/\btotal\s*fat/i,"g"],["carbs",/\btotal\s*carb(?:ohydrates?|s)?/i,"g"],
@@ -29,6 +29,15 @@ export function readPanel(raw) {
     const n=+amount[1]*scale[target]/scale[amount[2].toLowerCase()];
     if (n<=1000000) nutrients[key]=+n.toFixed(4);
   }
+  // A single per-100 column may be printed alongside a smaller serving.
+  // Leave multi-column panels for review rather than guessing a column.
+  const per100=text.match(/\bper\s*100\s*(g|ml)\b/i);
+  if(per100 && !/\bper\s+(serving|portion)\b/i.test(text)){
+    const unit=per100[1].toLowerCase()==="g"?"g":"mL";
+    const size=servingBasis(portion)[unit];
+    if(size)return {portion,nutrients:fromHundred(nutrients,size)};
+    return {portion:"100 "+unit,nutrients};
+  }
   return {portion,nutrients};
 }
 
@@ -36,10 +45,7 @@ export function validCode(code) {
   if (!/^(?:\d{8}|\d{12,14})$/.test(code)) return false;
   return [...code].reverse().reduce((sum,n,i)=>sum+Number(n)*(i%2?3:1),0)%10===0;
 }
-export function productFields(p) {
-  const amounts=p.nutriments??{};
-  const hasServing=p.serving_size && ["energy-kcal","proteins","carbohydrates","fat"].some(k=>amounts[k+"_serving"]!=null);
-  const suffix=hasServing?"_serving":"_100g";
+function productNutrients(amounts,suffix) {
   const nutrients={};
   // Open Food Facts normalizes minerals and vitamins to grams.
   for (const [field,key,multiplier=1] of [
@@ -54,20 +60,26 @@ export function productFields(p) {
     const n=amounts[field+suffix];
     if(Number.isFinite(n) && n>=0 && n*multiplier<=1e6) nutrients[key]=+(n*multiplier).toFixed(4);
   }
+  return nutrients;
+}
+export function productFields(p) {
+  const amounts=p.nutriments??{};
+  const name=limit([p.brands,p.product_name].filter(Boolean).join(" · "));
+  const portion=limit(p.serving_size??"");
+  const basis=servingBasis(portion);
+  const serving=productNutrients(amounts,"_serving");
+  const hasServing=portion && ["calories","protein","carbs","fat"].some(k=>serving[k]!=null);
+  if(hasServing && !exceedsWeight(serving,basis.g))return {name,portion,nutrients:serving};
+  // Some records copy the per-100 column into the serving column. Only
+  // recover from a separately provided, compatible column. Never mix them.
   const liquid=p.nutrition_data_per==="100ml" || (!p.nutrition_data_per && /\d\s*ml\b/i.test(p.quantity??""));
-  // If only per-100 data exists, use an explicit label equivalent to get
-  // nutrition for the stated serving. Never treat 100 g as 100 mL.
-  let portion=hasServing?limit(p.serving_size):liquid?"100 mL":"100 g";
-  if(!hasServing && p.serving_size){
-    const basis=servingBasis(p.serving_size);
-    const size=liquid?basis.mL:basis.g;
-    if(size){
-      portion=limit(p.serving_size);
-      for(const key in nutrients)nutrients[key]=+(nutrients[key]*size/100).toPrecision(12);
-    }
+  const hundred=productNutrients(amounts,"_100g");
+  const size=liquid?basis.mL:basis.g;
+  if(hasServing && (!size || !Object.keys(serving).every(k=>hundred[k]!=null))){
+    return {name,portion,nutrients:serving};
   }
-  return {name:limit([p.brands,p.product_name].filter(Boolean).join(" · ")),
-    portion,nutrients};
+  if(size)return {name,portion,nutrients:fromHundred(hundred,size)};
+  return {name,portion:liquid?"100 mL":"100 g",nutrients:hundred};
 }
 export async function lookupProduct(code,signal) {
   if (!validCode(code)) throw Error("Check the barcode digits.");
