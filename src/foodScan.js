@@ -1,3 +1,4 @@
+import { servingBasis } from "./foodPortions.js";
 // Read only amounts on the nutrition panel. Never infer amounts from %DV.
 const fields=[
   ["protein",/\bprotein/i,"g"],["fat",/\btotal\s*fat/i,"g"],["carbs",/\btotal\s*carb(?:ohydrates?|s)?/i,"g"],
@@ -53,9 +54,20 @@ export function productFields(p) {
     const n=amounts[field+suffix];
     if(Number.isFinite(n) && n>=0 && n*multiplier<=1e6) nutrients[key]=+(n*multiplier).toFixed(4);
   }
-  const liquid=p.nutrition_data_per==="100ml"||/\d\s*ml\b/i.test(p.quantity??"");
+  const liquid=p.nutrition_data_per==="100ml" || (!p.nutrition_data_per && /\d\s*ml\b/i.test(p.quantity??""));
+  // If only per-100 data exists, use an explicit label equivalent to get
+  // nutrition for the stated serving. Never treat 100 g as 100 mL.
+  let portion=hasServing?limit(p.serving_size):liquid?"100 mL":"100 g";
+  if(!hasServing && p.serving_size){
+    const basis=servingBasis(p.serving_size);
+    const size=liquid?basis.mL:basis.g;
+    if(size){
+      portion=limit(p.serving_size);
+      for(const key in nutrients)nutrients[key]=+(nutrients[key]*size/100).toPrecision(12);
+    }
+  }
   return {name:limit([p.brands,p.product_name].filter(Boolean).join(" · ")),
-    portion:hasServing?limit(p.serving_size):liquid?"100 ml":"100 g",nutrients};
+    portion,nutrients};
 }
 export async function lookupProduct(code,signal) {
   if (!validCode(code)) throw Error("Check the barcode digits.");

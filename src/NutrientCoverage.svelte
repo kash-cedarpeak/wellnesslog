@@ -1,4 +1,5 @@
 <script>
+  import { portionText } from "./foodPortions.js";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import IntakeBar from "./IntakeBar.svelte";
   import Modal from "./Modal.svelte";
@@ -218,7 +219,7 @@
         <section class="portionCard" aria-label={foodTitle(item)}>
           <button class="product" onclick={()=>chooseFood({existing:item,index})}>
             <span><b>{foodTitle(item)}</b>
-              <small>{[item.meal,number(item.servings)+" × "+item.portion,item.origin].filter(Boolean).join(" · ")}</small>
+              <small>{[item.meal,portionText(item),item.origin].filter(Boolean).join(" · ")}</small>
             </span>
             <span>Edit</span>
           </button>

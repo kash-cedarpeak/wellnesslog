@@ -37,6 +37,9 @@ test("file import reads ingredient lines and directions without embedded URLs or
   expect(data.steps).toEqual(["prep — Mix & season.","Simmer."]);
   expect(suggest({portions:[["1 cup",183],["100 g",100]]},data.rows[1])).toEqual({index:1,servings:2.5});
   expect(suggest({portion:"1 cup"},parseLine("½ cup milk")).servings).toBe(0.5);
+  expect(suggest({portion:"100 g",measure:{unit:"tsp",gramsPerTsp:5}},parseLine("1 tsp oil")).servings).toBe(0.05);
+  expect(suggest({portion:"1 cup"},parseLine("4 fl oz milk")).servings).toBe(0.5);
+  expect(suggest({portion:"100 g"},parseLine("1 tsp oil")).servings).toBeUndefined();
   expect(suggest({portion:"1 bowl"},parseLine("250 g soup")).servings).toBeUndefined();
   for(const s of ["{}", "[]", "a".repeat(501),"rice\n".repeat(51)]) expect(()=>parseImport(s)).toThrow();
 });

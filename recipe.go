@@ -181,6 +181,12 @@ func recipeDocument(body []byte) *recipeDraft {
 
 // Only parse JSON documents and JSON-LD script blocks. Stop when visit returns true.
 func visitLinkedData(body []byte, visit func([]byte) bool) {
+	visitPageJSON(body, visit, nil)
+}
+
+// The menu importer can additionally read the page's inert JSON data.
+// Never execute page code or follow links from the document.
+func visitPageJSON(body []byte, visit func([]byte) bool, pageData func([]byte)) {
 	body = bytes.TrimSpace(body)
 	if len(body) == 0 {
 		return
@@ -199,18 +205,23 @@ func visitLinkedData(body []byte, visit func([]byte) bool) {
 			if string(name) != "script" {
 				continue
 			}
+			var kind, id string
 			for more {
 				key, value, next := z.TagAttr()
 				more = next
-				kind, _, _ := strings.Cut(string(value), ";")
-				if string(key) == "type" && strings.EqualFold(strings.TrimSpace(kind), "application/ld+json") {
-					if z.Next() == html.TextToken {
-						if visit(z.Text()) {
-							return
-						}
-					}
-					break
+				switch string(key) {
+				case "type":
+					mime, _, _ := strings.Cut(string(value), ";")
+					kind = strings.ToLower(strings.TrimSpace(mime))
+				case "id":
+					id = string(value)
 				}
+			}
+			if kind == "application/ld+json" && z.Next() == html.TextToken && visit(z.Text()) {
+				return
+			}
+			if pageData != nil && kind == "application/json" && id == "__NEXT_DATA__" && z.Next() == html.TextToken {
+				pageData(z.Text())
 			}
 		}
 	}

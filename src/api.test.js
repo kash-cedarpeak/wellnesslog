@@ -1290,3 +1290,36 @@ test("meal scans distinguish the daily cap from a busy scanner", async t => {
   headers.set("X-Meal-Scans-Remaining", "0");
   await assert.rejects(request("nutrition/scan", {}), /10 meal photos.*midnight UTC/);
 });
+
+import {servingBasis, unitsPerServing, foodMeasure, portionText} from "./foodPortions.js";
+
+test("portions convert mass or volume using explicit label equivalents across dimensions",()=>{
+  const count=(label,n,unit,g)=>n/unitsPerServing(servingBasis(label),unit,g);
+  assert.equal(count("20 fl oz",32,"fl oz"),1.6);
+  assert.equal(count("20 fluid ounces",4,"cup"),1.6);
+  assert.equal(count("1 cup",8,"fl oz"),1);
+  assert.equal(count("1 1/2 cups",12,"fl oz"),1);
+  assert.equal(count("½ cup",8,"tbsp"),1);
+  assert.equal(count("100 mL",1,"tsp"),0.05);
+  assert.equal(count("1 Tsp (5g)",1,"tbsp"),3);
+  assert.equal(count("1 Tsp (5g)",5,"g"),1);
+  assert.equal(count("1 cup (244 g)",122,"g"),0.5);
+  assert.equal(count("1 scoop (30.5 g)",61,"g"),2);
+  assert.equal(count("100 g",1,"tsp",5),0.05);
+  assert.equal(count("100 g",5,"g"),0.05);
+  assert.equal(count("1 oz (30 g)",60,"g"),2);
+  for(const label of ["1 oz","100 g","1 scoop","1-2 cups","0 tsp","1/0 cups","1 large egg (50 g)"]){
+    assert.equal(unitsPerServing(servingBasis(label),"tsp"),undefined);
+  }
+  const oil={name:"Oil",portion:"100 g",servings:0.05,measure:{unit:"tsp",gramsPerTsp:5},nutrients:{fat:100}};
+  assert.equal(foodMeasure(oil).amount,1);
+  assert.equal(portionText(oil),"1 tsp");
+  assert.equal(coverage(new Map(),{},null,[oil],true).rows.find(r=>r.key==="fat").total,5);
+});
+
+test("a barcode with only 100 g values honors the printed serving weight",()=>{
+  const product={serving_size:"1 tsp (5 g)",quantity:"240 ml",nutrition_data_per:"100g",nutriments:{fat_100g:100,"energy-kcal_100g":900}};
+  assert.deepEqual(productFields(product),{name:"",portion:"1 tsp (5 g)",nutrients:{fat:5,calories:45}});
+  assert.equal(productFields({...product,serving_size:"1 tsp"}).portion,"100 g");
+  assert.equal(productFields({...product,serving_size:"1 tsp",nutrition_data_per:"100ml"}).nutrients.fat,5);
+});

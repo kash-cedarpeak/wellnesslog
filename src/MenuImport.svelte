@@ -9,8 +9,9 @@
   onDestroy(()=>controller.abort());
 
   function choose(food) {
+    const sizes=choices.filter(item=>item.name===food.name && item.restaurant===food.restaurant && item.portion);
     choices=[];
-    review(food);
+    review(food,sizes);
   }
   async function read() {
     if (loading || !url.trim()) return;

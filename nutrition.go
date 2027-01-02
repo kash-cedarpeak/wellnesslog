@@ -184,6 +184,24 @@ func validRecipes(raw any) bool {
 	return true
 }
 
+// The normalized serving count remains authoritative. Optional measurement
+// metadata restores the unit and the food-specific conversion when editing.
+func validFoodMeasure(raw any) bool {
+	m, ok := raw.(obj)
+	if !ok {
+		return false
+	}
+	switch str(m["unit"]) {
+	case "serving", "g", "kg", "mg", "oz", "tsp", "tbsp", "cup", "fl oz", "mL", "L":
+	default:
+		return false
+	}
+	if grams, given := m["gramsPerTsp"]; given {
+		return len(m) == 2 && num(grams) > 0 && num(grams) <= 1000000
+	}
+	return len(m) == 1
+}
+
 func validSavedFoods(raw any) bool {
 	items, ok := raw.([]any)
 	if !ok || len(items) > 100 {
@@ -209,6 +227,10 @@ func validSavedFoods(raw any) bool {
 				switch str(v) {
 				case "Breakfast", "Lunch", "Dinner", "Snacks":
 				default:
+					return false
+				}
+			case "measure":
+				if !validFoodMeasure(v) {
 					return false
 				}
 			case "menuFacts":
