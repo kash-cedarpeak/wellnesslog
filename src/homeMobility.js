@@ -1,8 +1,9 @@
-// Reference blocks are optional. Opening a guide never creates a log entry.
+// Built-in templates share their movement names and cues with the Exercise library.
 // Minutes include time to change sides, reset and rest between repetitions.
 export const homeGuides = {
   "Step Mobility": {
     title: "Step Mobility",
+    label: "Stair routine",
     setup: "Use the bottom stair with a sturdy rail and enough overhead clearance. Keep one hand on the rail. If you feel unsteady, skip the reach and stay on level ground.",
     link: "https://www.nhs.uk/live-well/exercise/balance-exercises/",
     reference: "NHS step-up and sideways walking examples",
@@ -16,6 +17,7 @@ export const homeGuides = {
   },
   "Tai Chi": {
     title: "Tai Chi",
+    label: "Foundations",
     setup: "Try these introductory movements at home on a clear, level surface. Keep your knees soft, your stance comfortable and your breathing easy. Use support when needed.",
     link: "https://www.nccih.nih.gov/health/tai-chi-what-you-need-to-know",
     reference: "NCCIH introduction to Tai Chi",
@@ -121,32 +123,11 @@ const floorRoutines = {
 };
 
 export const homeOnly = kind => kind === "Tai Chi" || kind === "Step Mobility";
-export const homeGuideFor = activity =>
-  (homeOnly(activity.kind) || activity.option === "Home") && Object.hasOwn(homeGuides, activity.kind)
-    ? homeGuides[activity.kind] : null;
-
 export const guideMinutes = guide => guide.moves.reduce((total, [, minutes]) => total + minutes, 0);
 
 export const homeRoutines = Object.fromEntries(Object.entries(homeGuides).map(([kind, guide]) =>
   [kind, [guide, ...(floorRoutines[kind] ?? [])]],
 ));
-
-// Infer the closest reference from saved movements, including edited checklists.
-// Prefer the first matching routine on ties and the original for empty plans.
-export function routineFor(activity) {
-  const guide = homeGuideFor(activity);
-  if (!guide || homeRoutines[activity.kind].length === 1) return guide;
-  const names = new Set(activity.exercises?.map(e => e.name));
-  let best = guide, count = 0;
-  for (const routine of homeRoutines[activity.kind]) {
-    const matches = routine.moves.filter(([name]) => names.has(name)).length;
-    if (matches > count) {
-      best = routine;
-      count = matches;
-    }
-  }
-  return best;
-}
 
 export const homeMobilityExercises = Object.entries(homeRoutines).flatMap(([kind, choices]) =>
   choices.flatMap(routine => {

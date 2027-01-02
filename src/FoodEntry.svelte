@@ -1,11 +1,12 @@
 <script>
   import Modal from "./Modal.svelte";
-  import { foodTitle, mealNames, nutrients } from "./nutrition.js";
+  import { foodTitle, mealNames, nutrients, menuFacts } from "./nutrition.js";
   import { searchFoods, filterSavedFoods, loadSurvey, withPortion, portionLabel, overlap, sameFood } from "./foodCatalog.js";
   import { untrack } from "svelte";
   import ScanMeal from "./ScanMeal.svelte";
   import Camera from "@lucide/svelte/icons/camera";
   import { canScanMeals } from "./api.js";
+  import MenuImport from "./MenuImport.svelte";
   import FoodScan from "./FoodScan.svelte";
   import ScanBarcode from "@lucide/svelte/icons/scan-barcode";
   import ScanText from "@lucide/svelte/icons/scan-text";
@@ -22,6 +23,7 @@
   let mealName=$state(untrack(()=>meal ?? initial?.meal ?? "Breakfast"));
   let day=$state(untrack(()=>date));
   let planned=$state(untrack(()=>editing ? !!initial?.planned : date>today));
+  let manualEntry=$state(false), importingMenu=$state(false);
   let manual=$state(false), scan=$state(""), query=$state(""), name=$state(""), portion=$state("");
   let origin=$state(""), barcode=$state(""), fields=$state({}), confirmed=$state(false);
   let shown=$state([]);
@@ -30,6 +32,9 @@
   let matches=$derived(searchFoods(query,survey,source?.key,saved));
   let results=$derived(tab==="My Foods"?filterSavedFoods(saved,query):matches.slice(0,count).map(({food})=>withPortion(food)));
   let values=$derived(selected?.nutrients ?? Object.fromEntries(Object.entries(fields).filter(([,v])=>v>0)));
+  let extras=$state({});
+  const extraValues=$derived(manual ? Object.fromEntries(Object.entries(extras).filter(([,v])=>v!=null)) : selected?.menuFacts??{});
+  const fromMenu=$derived(manual && origin==="Restaurant menu");
   let label=$derived(selected && portionLabel(selected));
   const isRecipe=$derived(["My Recipes","Photo estimate · My Recipes"].includes(manual?origin:selected?.origin));
   let duplicate=$derived(!editing && overlap(selected?.name || name, active));
@@ -40,7 +45,8 @@
   const fromLabel=$derived(manual && (origin==="Label scan" || origin==="Open Food Facts"));
   const scanWarning=$derived(fromLabel && values.calories &&
     (9*(values.fat??0)+4*(values.protein??0)>values.calories*1.25+15));
-  let ready=$derived(writable && !busy && servings>=0.0001 && servings<=1000 && Object.keys(values).length>0 &&
+  let ready=$derived(writable && !busy && !importingMenu && servings>=0.0001 && servings<=1000 && Object.keys(values).length>0 &&
+    Object.values(extraValues).every(v=>v>=0 && v<=1000000) &&
     (!manual || (name.trim() && portion.trim() && Object.values(fields).every(v=>v==null || (v>=0 && v<=1000000)))));
   $effect(()=>{
     if(tab==="Search" && query.trim() && !survey.length && !catalogError)
@@ -49,13 +55,21 @@
   const compact = text=>Array.from(text).length>120?Array.from(text).slice(0,119).join("").trimEnd()+"…":text;
   function review(data) {
     restaurant=data.restaurant??restaurant;
+    extras={...data.menuFacts};
     name=data.name??""; portion=data.portion??""; fields={...data.nutrients};
     shown=nutrients.filter(n=>["calories","protein","carbs","fat",source?.key].includes(n.key) || fields[n.key]!=null);
     origin=data.origin??""; barcode=data.barcode??""; scan=""; selected=undefined; manual=true;
   }
+  function applyMenu(food) {
+    review({...food, origin:"Restaurant menu",
+      name:!fromMenu && name.trim() ? name : food.name,
+      restaurant:!fromMenu && restaurant.trim() ? restaurant : food.restaurant,
+    });
+  }
   function back() {
+    manualEntry=false;importingMenu=false;
     selected=undefined;manual=false;servings=1;confirmed=false;scan="";portionIndex=0;
-    fields={};restaurant="";origin="";name="";portion="";barcode="";
+    fields={};extras={};restaurant="";origin="";name="";portion="";barcode="";
   }
   const fmt = n => n > 0 && n < 0.01 ? "<0.01" : n.toLocaleString("en-US",{maximumFractionDigits:2});
   function share(amount, target) {
@@ -67,6 +81,7 @@
     const code=manual ? barcode : selected.barcode;
     return {name:manual?name.trim():compact(selected.name),portion:manual?portion.trim():label,
       servings, nutrients:{...values}, meal:mealName,
+      ...(Object.keys(extraValues).length ? {menuFacts:{...extraValues}} : {}),
       ...(!isRecipe && restaurant.trim()?{restaurant:restaurant.trim()}:{}),
       ...(planned||day>today?{planned:true}:{}), ...(sourceName?{origin:sourceName}:{}), ...(code?{barcode:code}:{})};
   }
@@ -83,7 +98,7 @@
     {/if}
     <button onclick={()=>scan="Scan barcode"}><ScanBarcode/>Scan barcode</button>
     <button onclick={()=>scan="Scan label"}><ScanText/>Scan label</button>
-    <button onclick={()=>review({})}><PenLine/>Enter manually</button>
+    <button onclick={()=>{manualEntry=true;review({})}}><PenLine/>Enter manually</button>
   </div>
 {/snippet}
 
@@ -160,7 +175,22 @@
     <small>Portion estimates from <a href="https://fdc.nal.usda.gov/download-datasets/" target="_blank" rel="noreferrer">USDA FoodData Central</a> and <a href="https://ods.od.nih.gov/factsheets/list-all/" target="_blank" rel="noreferrer">NIH nutrient tables</a>. Missing values are unknown.</small>
   {:else}
     <form onsubmit={submit} class="entry">
-      {#if fromLabel}
+      {#if fromMenu}
+        <div class="menuSummary">
+          <div class="pair">
+            <small>Per serving{portion.trim() ? " · "+portion : ""}</small>
+            {#if fields.calories>=0 && fields.calories!=null}
+              <strong>{fmt(fields.calories)} kcal</strong>
+            {/if}
+          </div>
+          <div class="menuMacros">
+            {#each [["protein","Protein"],["carbs","Carbs"],["fat","Fat"],["fiber","Fiber"]] as [key,title]}
+              <div><small>{title}</small><b>{fields[key]!=null && fields[key]>=0 ? fmt(fields[key])+" g" : "—"}</b></div>
+            {/each}
+          </div>
+        </div>
+        <small>Check the size and any add-ons against your order. Adjust the amounts below if needed.</small>
+      {:else if fromLabel}
         <small>{origin} · Check the food, portion and every amount before saving. Blank fields are unknown.</small>
       {/if}
       {#if manual}
@@ -174,6 +204,9 @@
       {/if}
       {#if !isRecipe}
         <label>Restaurant (optional)<input maxlength="120" bind:value={restaurant} placeholder="Restaurant name"/></label>
+        {#if manualEntry}
+          <MenuImport review={applyMenu} bind:loading={importingMenu}/>
+        {/if}
       {/if}
       {#if restaurant.trim() && selected?.fdcId}
         <small>This is a USDA estimate. Edit the amounts if you have the restaurant’s nutrition facts.</small>
@@ -219,6 +252,15 @@
           </div>
         {/snippet}
         {@render fieldList(shown)}
+        {#if Object.keys(extras).length}
+          <div class="inputs">
+            {#each menuFacts as [key,title,unit]}
+              {#if key in extras}
+                <label>{title} ({unit})<input type="number" min="0" step="any" inputmode="decimal" max="1000000" bind:value={extras[key]}/></label>
+              {/if}
+            {/each}
+          </div>
+        {/if}
         {#if shown.length<nutrients.length}
           <details>
             <summary>More nutrients</summary>
@@ -233,6 +275,11 @@
         </div>
         <details>
           <summary>All nutrient amounts</summary>
+          {#each menuFacts as [key,title,unit]}
+            {#if extraValues[key]!=null}
+              <div class="pair"><span>{title}</span><span>{fmt((servings || 0)*extraValues[key])} {unit}</span></div>
+            {/if}
+          {/each}
           {#each nutrients.filter(n=>values[n.key]) as n}
             <div class="pair"><span>{n.name}</span><span>{fmt((servings || 0)*values[n.key])} {n.unit}</span></div>
           {/each}
@@ -264,7 +311,7 @@
 {#if source}
   {@render content()}
 {:else}
-  <Modal title={editing ? "Edit food" : scan || (fromLabel ? "Review label" : selected || manual ? "Log food" : "Add food")}
+  <Modal title={editing ? "Edit food" : scan || (fromMenu ? "Review menu item" : fromLabel ? "Review label" : manualEntry ? "Enter manually" : selected || manual ? "Log food" : "Add food")}
     close={()=>{if(!busy)close()}}>
     {@render content()}
   </Modal>
@@ -293,6 +340,11 @@
   .totals,.inputs {display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-items:end;gap:10px}
   .totals div {background:var(--bg);padding:12px;border-radius:12px}
   .totals small {margin-bottom:5px}
+  .menuSummary {background:var(--bg);padding:14px;border-radius:12px;overflow-wrap:anywhere}
+  .menuSummary strong {color:var(--accent);white-space:nowrap;font-size:1.15rem}
+  .menuMacros {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+  .menuMacros small {display:block;margin-bottom:3px}
+  .menuMacros b {font-weight:550}
   summary {cursor:pointer;color:var(--accent)}
   .pair {font-size:.87rem;margin-top:10px}
   .saveFoot {flex-wrap:wrap;gap:6px}

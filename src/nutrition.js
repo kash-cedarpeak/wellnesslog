@@ -109,12 +109,20 @@ export function updateLabel(labels, name, data) {
 
 export const foodTitle = ({name,restaurant}) => restaurant ? name+" · "+restaurant : name;
 export const mealNames = ["Breakfast", "Lunch", "Dinner", "Snacks"];
-const foodKeys = new Set(["name","portion","servings","nutrients","meal","planned","origin","barcode","restaurant"]);
+// Published label amounts per serving that have no bar in Nutrient Coverage.
+export const menuFacts = [
+  ["sodium","Sodium","mg"], ["cholesterol","Cholesterol","mg"],
+  ["saturatedFat","Saturated fat","g"], ["transFat","Trans fat","g"], ["sugar","Total sugars","g"],
+];
+const validMenuFacts = facts => record(facts) && Object.keys(facts).length>0 &&
+  Object.entries(facts).every(([key,n])=>menuFacts.some(([k])=>k===key) && (n===0 || quantity(n)));
+const foodKeys = new Set(["menuFacts","name","portion","servings","nutrients","meal","planned","origin","barcode","restaurant"]);
 export function validSavedFoods(items) {
   return Array.isArray(items) && items.length <= 100 && items.every(item =>
     record(item) && Object.keys(item).every(k=>foodKeys.has(k)) &&
     (!("meal" in item) || mealNames.includes(item.meal)) &&
     (!("planned" in item) || typeof item.planned === "boolean") &&
+    (!("menuFacts" in item) || validMenuFacts(item.menuFacts)) &&
     (!("restaurant" in item) || (text(item.restaurant) && !!item.restaurant)) &&
     (!("origin" in item) || text(item.origin)) &&
     (!("barcode" in item) || (typeof item.barcode === "string" && /^(?:\d{8}|\d{12,14})$/.test(item.barcode))) &&

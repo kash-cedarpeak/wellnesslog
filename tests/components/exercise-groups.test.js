@@ -10,10 +10,10 @@ import { fitsSession, kindOf } from "../../src/six.js";
 
 const exercise = (name) => catalog.find((entry) => entry.name === name);
 
-function planStretch(kind, templates = []) {
+function planMobility(kind, templates = [], activity = "Stretch Session") {
   const submit = vi.fn();
   const body = {
-    id: "draft", kind: "Stretch Session", title: "Stretch Session", option: "Home",
+    id: "draft", kind: activity, title: activity, option: activity === "Pilates" ? "LifeTime" : "Home",
     minutes: 30, exercises: [], notes: "", time: "08:15",
     ...(kind === "activity" ? { date: "2090-01-02", status: "planned" } : {}),
   };
@@ -32,7 +32,7 @@ function planStretch(kind, templates = []) {
 }
 
 test("Stretch offers built-in templates without a saved library and can restore a custom draft", async () => {
-  const {choose, submit} = planStretch("template");
+  const {choose, submit} = planMobility("template");
   expect(screen.queryByText(/Home Stretch guide/)).toBeNull();
   await fireEvent.input(screen.getByLabelText("Title"), {target: {value: "My warmup"}});
   await choose(/Chair and standing/);
@@ -55,7 +55,7 @@ test("Stretch offers built-in templates without a saved library and can restore 
 test("Stretch lists only saved stretches and copies them without past completion or changes to the time", async () => {
   const move = makeEx("Wall calf stretch");
   move.sets[0].done = true;
-  const {choose, submit} = planStretch("activity", [
+  const {choose, submit} = planMobility("activity", [
     {id:"other", body:{kind:"Yoga", title:"Morning yoga"}},
     {id:"mine", body:{
       kind:"Stretch Session", title:"Post-run", minutes:12, time:"12:00",
@@ -72,6 +72,24 @@ test("Stretch lists only saved stretches and copies them without past completion
     exercises:[{name:move.name, sets:[{done:false}]}],
   });
   expect(move.sets[0].done).toBe(true);
+});
+
+test("Pilates uses saved Pilates classes only and switching activity refreshes the templates", async () => {
+  const {choose} = planMobility("activity", [
+    {id:"class", body:{kind:"Pilates",title:"Reformer",minutes:50,option:"LifeTime",exercises:[]}},
+    {id:"yoga", body:{kind:"Yoga",title:"Slow flow",minutes:40,option:"Class",exercises:[]}},
+  ], "Pilates");
+  expect(screen.queryByRole("option", {name:/Slow flow/})).toBeNull();
+  await choose(/Reformer/);
+  expect(screen.getByLabelText("Title").value).toBe("Reformer");
+  await fireEvent.change(screen.getByRole("combobox", {name:"Activity"}), {target:{value:"Yoga"}});
+  expect(screen.queryByRole("option", {name:/Reformer/})).toBeNull();
+  await choose(/Slow flow/);
+  expect(screen.getByLabelText("Title").value).toBe("Slow flow");
+  expect(screen.getByRole("combobox", {name:"Location"}).value).toBe("Class");
+  await choose(/Standing/);
+  expect(screen.getByLabelText("Minutes").value).toBe("10");
+  expect(screen.getByRole("combobox", {name:"Location"}).value).toBe("Class");
 });
 
 const rollers = [
