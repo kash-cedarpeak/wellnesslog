@@ -120,6 +120,11 @@ var recipeHTTP = &http.Client{
 }
 
 func importRecipe(w http.ResponseWriter, r *http.Request, client *http.Client) {
+	importNutritionPage(w, r, client, "recipe", recipeDocument)
+}
+
+// Both imports use the same public URL checks, connection budget and size limit.
+func importNutritionPage[T any](w http.ResponseWriter, r *http.Request, client *http.Client, kind string, parse func([]byte) *T) {
 	w.Header().Set("Cache-Control", "no-store")
 	var in struct {
 		URL string `json:"url"`
@@ -140,7 +145,7 @@ func importRecipe(w http.ResponseWriter, r *http.Request, client *http.Client) {
 		w.WriteHeader(429)
 		return
 	}
-	req.Header.Set("User-Agent", "WellnessLog/1.0 (user-requested recipe import)")
+	req.Header.Set("User-Agent", "WellnessLog/1.0 (user-requested "+kind+" import)")
 	req.Header.Set("Accept", "text/html, application/ld+json, application/json")
 	resp, err := client.Do(req)
 	if err != nil {
@@ -157,7 +162,7 @@ func importRecipe(w http.ResponseWriter, r *http.Request, client *http.Client) {
 		w.WriteHeader(422)
 		return
 	}
-	draft := recipeDocument(body)
+	draft := parse(body)
 	if draft == nil {
 		w.WriteHeader(422)
 		return
@@ -166,18 +171,29 @@ func importRecipe(w http.ResponseWriter, r *http.Request, client *http.Client) {
 }
 
 func recipeDocument(body []byte) *recipeDraft {
+	var draft *recipeDraft
+	visitLinkedData(body, func(data []byte) bool {
+		draft = recipeJSON(data)
+		return draft != nil
+	})
+	return draft
+}
+
+// Only parse JSON documents and JSON-LD script blocks. Stop when visit returns true.
+func visitLinkedData(body []byte, visit func([]byte) bool) {
 	body = bytes.TrimSpace(body)
 	if len(body) == 0 {
-		return nil
+		return
 	}
 	if body[0] == '[' || body[0] == '{' {
-		return recipeJSON(body)
+		visit(body)
+		return
 	}
 	z := html.NewTokenizer(bytes.NewReader(body))
 	for {
 		switch z.Next() {
 		case html.ErrorToken:
-			return nil
+			return
 		case html.StartTagToken:
 			name, more := z.TagName()
 			if string(name) != "script" {
@@ -189,8 +205,8 @@ func recipeDocument(body []byte) *recipeDraft {
 				kind, _, _ := strings.Cut(string(value), ";")
 				if string(key) == "type" && strings.EqualFold(strings.TrimSpace(kind), "application/ld+json") {
 					if z.Next() == html.TextToken {
-						if r := recipeJSON(z.Text()); r != nil {
-							return r
+						if visit(z.Text()) {
+							return
 						}
 					}
 					break
@@ -219,7 +235,7 @@ func recipeNode(v any, depth int) *recipeDraft {
 			}
 		}
 	case map[string]any:
-		if isRecipeType(node["@type"]) {
+		if schemaType(node["@type"], "Recipe") {
 			lines, _ := node["recipeIngredient"].([]any)
 			if len(lines) < 1 || len(lines) > 50 {
 				return nil
@@ -324,14 +340,14 @@ func recipeDirections(raw any) []string {
 	return steps
 }
 
-func isRecipeType(v any) bool {
+func schemaType(v any, name string) bool {
 	values, ok := v.([]any)
 	if !ok {
 		values = []any{v}
 	}
 	for _, x := range values {
 		switch x {
-		case "Recipe", "https://schema.org/Recipe", "http://schema.org/Recipe":
+		case name, "https://schema.org/" + name, "http://schema.org/" + name:
 			return true
 		}
 	}

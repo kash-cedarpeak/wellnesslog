@@ -337,3 +337,40 @@ test("unsupported recipe pages can fall back to pasted ingredients without losin
   expect(screen.getByLabelText("Recipe name").value).toBe("Breakfast");
   expect(btn(/^2 eggs/)).toBeTruthy();
 });
+
+test("a menu link offers published portions and requires review before logging",async()=>{
+  const {user,saveProfileField,write}=await open();
+  const small={name:"Soup",restaurant:"Cafe",portion:"1 cup",nutrients:{calories:90},menuFacts:{sodium:180}};
+  const large={...small,portion:"1 bowl",nutrients:{calories:150,protein:6},menuFacts:{sodium:320}};
+  const fetch=vi.fn(async()=>new Response(JSON.stringify([small,large])));
+  vi.stubGlobal("fetch",fetch);
+  await user.click(btn("Add to Lunch"));
+  await user.click(btn("Enter manually"));
+  await user.type(screen.getByLabelText("Restaurant Nutrition Link"),"https://example.org/soup");
+  await user.click(btn("Import nutrition"));
+  expect(fetch.mock.calls[0][0]).toBe("/api/nutrition/menu");
+  await user.click(await screen.findByRole("button",{name:/1 bowl/}));
+  expect(screen.getByLabelText("One serving").value).toBe("1 bowl");
+  expect(screen.getByLabelText("Sodium (mg)").value).toBe("320");
+  expect(saveProfileField).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  await user.click(btn("Log food"));
+  await waitFor(()=>expect(write).toHaveBeenCalledTimes(1));
+  expect(write.mock.calls[0][0].items[0]).toMatchObject({...large,origin:"Restaurant menu",meal:"Lunch"});
+});
+
+test("a menu without structured facts offers manual entry without creating a food",async()=>{
+  const {user,saveProfileField,write}=await open();
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response("",{status:422})));
+  await user.click(btn("Add to Lunch"));
+  await user.click(btn("Enter manually"));
+  await user.type(screen.getByLabelText("Food name"),"Custom order");
+  await user.type(screen.getByLabelText("Restaurant (optional)"),"Local cafe");
+  await user.type(screen.getByLabelText("Restaurant Nutrition Link"),"https://example.org/menu");
+  await user.click(btn("Import nutrition"));
+  expect((await screen.findByRole("alert")).textContent).toContain("No readable nutrition");
+  expect(screen.getByLabelText("Food name").value).toBe("Custom order");
+  expect(screen.getByLabelText("Restaurant (optional)").value).toBe("Local cafe");
+  expect(saveProfileField).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});

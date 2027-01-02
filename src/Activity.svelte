@@ -1,5 +1,4 @@
 <script>
-  import HomeGuide from "./HomeGuide.svelte"
   import { homeOnly } from "./homeMobility.js"
   import RecoveryList from "./RecoveryList.svelte"
   import {recoveryName} from "./recovery.js"
@@ -114,7 +113,6 @@
     {#if a.kind==="Yoga"}<option value="">Not recorded</option>{/if}
     {#each variants[a.kind] as v}<option value={v}>{recoveryName(v)}</option>{/each}
   </select></label>{/if}
-  <HomeGuide {video} activity={a}/>
   {#each a.exercises as ex, i}
     {@const player = exercisePlayer(ex.name, profile.custom.find(e => e.name === ex.name))}
     <div class="exerciseLog">

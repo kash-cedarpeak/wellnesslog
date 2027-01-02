@@ -464,16 +464,21 @@ export function markSet(t, done) {
 }
 export const repChecked = (t, i) => t.done || !!t.repDone?.includes(i);
 // Built-in choices are copied into a new draft, never added to a user's library.
-export const stretchTemplates = homeRoutines["Stretch Session"].map((routine, i) => ({
-  id: "stretch-" + i,
-  body: {
-    kind: "Stretch Session",
-    title: "Stretch · " + routine.label,
-    minutes: guideMinutes(routine),
-    exercises: routine.moves.map(([name, minutes]) => makeEx(name, 1, minutes, "min")),
-    notes: routine.setup,
-  },
-}));
+export const mobilityTemplates = Object.fromEntries(
+  Object.entries(homeRoutines).map(([kind, routines]) => [
+    kind,
+    routines.map((routine, i) => ({
+      id: "mobility-" + kind + "-" + i,
+      body: {
+        kind,
+        title: (kind === "Stretch Session" ? "Stretch" : kind) + " · " + routine.label,
+        minutes: guideMinutes(routine),
+        exercises: routine.moves.map(([name, minutes]) => makeEx(name, 1, minutes, "min")),
+        notes: routine.setup,
+      },
+    })),
+  ]),
+);
 
 export const repWeight = (t, i) => t.loads?.[i] ?? t.weight;
 export function toggleRep(t, i) {

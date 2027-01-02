@@ -5,7 +5,7 @@
   import {
     catalog,
     makeEx,
-    stretchTemplates,
+    mobilityTemplates,
     categories,
     classes,
     markSet,
@@ -19,8 +19,7 @@
   import LibrarySearch from "./LibrarySearch.svelte";
   import Library from "./Library.svelte";
   import TennisDrills from "./TennisDrills.svelte";
-  import HomeGuide from "./HomeGuide.svelte";
-  import { homeOnly, guideMinutes } from "./homeMobility.js";
+  import { homeOnly } from "./homeMobility.js";
   import Modal from "./Modal.svelte";
   export let draft, templates, profile, video, close, submit, busy, error;
   let item = structuredClone(draft.body),
@@ -44,9 +43,10 @@
   $: separate = item.kind === "Recovery" && !template && !draft.version && sessions.length > 1
   const c=category(item)
   const allowed=c===4?cardio:c===1?mobility:['Strength']
-  $: stretching = item.kind === "Stretch Session"
-  $: scoped = templates.filter(t => stretching ? t.body.kind === "Stretch Session" : category(t.body) === c)
-  let beforeStretch
+  const isMobility = c === 1
+  $: builtIns = mobilityTemplates[item.kind] ?? []
+  $: scoped = templates.filter(t => isMobility ? t.body.kind === item.kind : category(t.body) === c)
+  let beforeTemplate
   function move(from, to) {
     if (from < 0 || to < 0 || to >= item.exercises.length) return;
     const [e] = item.exercises.splice(from, 1);
@@ -54,18 +54,18 @@
     item = item;
   }
   function choose(id) {
-    if (stretching) return chooseStretch(id)
+    if (isMobility) return chooseMobility(id)
     const t = scoped.find(t => t.id === id)
     if (!t) return
     item = { ...scheduled(t.body, item.date), id: item.id, time: item.time || t.body.time || "" }
     sessions = sessionsFor(item)
   }
-  function chooseStretch(id) {
+  function chooseMobility(id) {
     // Copy the template into the draft. Keep the calendar slot and the original
     // custom session so choosing no template is reversible.
-    beforeStretch ??= item
-    const source = [...scoped, ...stretchTemplates].find(t => t.id === id)?.body
-    const body = source ? clean(source) : beforeStretch
+    beforeTemplate ??= item
+    const source = [...scoped, ...builtIns].find(t => t.id === id)?.body
+    const body = source ? clean(source) : beforeTemplate
     item = {
       ...item,
       ...body,
@@ -73,18 +73,14 @@
       time: item.time || body.time || "",
       option: body.option || item.option,
     }
-    if (!source) beforeStretch = null
+    if (!source) beforeTemplate = null
   }
   function change() {
-    beforeStretch = null
+    beforeTemplate = null
     const next=fresh(item.kind)
     item={...item,title:item.kind,option:next.option,minutes:next.minutes,exercises:[]}
     delete item.recovery
     sessions = sessionsFor(item)
-  }
-  function useRoutine(guide) {
-    item.minutes = guideMinutes(guide);
-    item.exercises = guide.moves.map(([name, minutes]) => makeEx(name, 1, minutes, "min"));
   }
   function changeRecovery(index, option) {
     const row = sessions[index]
@@ -137,12 +133,12 @@
   {close}
 >
   <form class="stack" on:submit|preventDefault={commit}>
-    {#if !draft.version && (stretching || (!template && scoped.length))}
+    {#if !draft.version && (builtIns.length || (scoped.length && (isMobility || !template)))}
       <label>
         Start from a template
         <select on:change={e => choose(e.currentTarget.value)}>
-          <option value="">{stretching ? "No template" : "Choose a template"}</option>
-          {#if stretching}
+          <option value="">{isMobility ? "No template" : "Choose a template"}</option>
+          {#if isMobility}
             {#if scoped.length}
               <optgroup label="My templates">
                 {#each scoped as t}
@@ -150,11 +146,13 @@
                 {/each}
               </optgroup>
             {/if}
-            <optgroup label="Stretch templates">
-              {#each stretchTemplates as t}
-                <option value={t.id}>{t.body.title} · {t.body.minutes} min</option>
-              {/each}
-            </optgroup>
+            {#if builtIns.length}
+              <optgroup label={(item.kind === "Stretch Session" ? "Stretch" : item.kind) + " templates"}>
+                {#each builtIns as t}
+                  <option value={t.id}>{t.body.title} · {t.body.minutes} min</option>
+                {/each}
+              </optgroup>
+            {/if}
           {:else}
             {#each scoped as t}<option value={t.id}>{t.body.title}</option>{/each}
           {/if}
@@ -242,7 +240,6 @@
             activities
           </label>{/if}
       </div>{/if}
-    <HomeGuide {video} activity={item} {useRoutine}/>
     <div class="row spread">
       {#if item.exercises.length || canAdd}<h3>{tennis ? "Drills" : "Exercises"}</h3>{/if}
       {#if canAdd}<button type="button" class="green" on:click={() => (picker = true)}>

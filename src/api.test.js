@@ -576,21 +576,24 @@ test("home Yoga and Tai Chi keep their location, mobility totals and legacy Yoga
   assert.match(csv(restored), /Tai Chi/);
 });
 
-import { guideMinutes, homeGuides, homeGuideFor, homeMobilityExercises, homeRoutines, routineFor } from "./homeMobility.js";
+import { guideMinutes, homeGuides, homeMobilityExercises, homeRoutines } from "./homeMobility.js";
 import { fitsSession, kindOf, variants } from "./six.js";
-import { makeEx } from "./data.js";
+import { makeEx, mobilityTemplates } from "./data.js";
 
 test("home references are complete, searchable and assigned to their own activity", () => {
   assert.deepEqual(Object.keys(homeGuides).sort(), ["Step Mobility", "Stretch Session", "Tai Chi", "Yoga"]);
   for (const [kind, guide] of Object.entries(homeGuides)) {
     assert.equal(guideMinutes(guide), 10);
-    assert.equal(homeGuideFor({kind, option:"Home"}), guide);
+    assert.equal(mobilityTemplates[kind].length, homeRoutines[kind].length);
+    for (const [i, {body}] of mobilityTemplates[kind].entries()) {
+      const routine = homeRoutines[kind][i];
+      assert.equal(body.kind, kind);
+      assert.ok(body.title.includes(routine.label));
+      assert.equal(body.minutes, guideMinutes(routine));
+      assert.deepEqual(body.exercises, routine.moves.map(([name, minutes]) => makeEx(name, 1, minutes, "min")));
+    }
     assert.equal(new URL(guide.link).protocol, "https:");
   }
-  assert.equal(homeGuideFor({kind:"Yoga", option:"Class"}), null);
-  assert.equal(homeGuideFor({kind:"Yoga"}), null);
-  assert.equal(homeGuideFor(fresh("Stretch Session")), null);
-  assert.equal(homeGuideFor(fresh("Pilates")), null);
   for (const exercise of homeMobilityExercises) {
     const {name, homeKind} = exercise;
     assert.equal(catalog.filter(e => e.name === name).length, 1, name);
@@ -629,8 +632,6 @@ test("home floor routines stay separate and reopen with the saved movements", ()
     const plan = { ...fresh(kind), option:"Home" };
     const choices = homeRoutines[kind];
     assert.equal(choices.length, 3);
-    assert.equal(routineFor(plan), homeGuides[kind]);
-    assert.equal(routineFor({ ...plan, option:"Class" }), null);
     assert.equal(homeMobilityExercises.filter(e => e.homeKind === kind).length, 15);
     for (const routine of choices.slice(1)) {
       assert.equal(guideMinutes(routine), 10);
@@ -645,10 +646,6 @@ test("home floor routines stay separate and reopen with the saved movements", ()
       const session = scheduled({ ...plan, minutes:10, exercises }, day);
       const restored = unpack(planImport({ ...starter(day), rest:[], sessions:[session] }, []));
       assert.deepEqual(restored.sessions, [session]);
-      assert.equal(routineFor(restored.sessions[0]), routine);
-      const first = makeEx(choices[0].moves[0][0]);
-      assert.equal(routineFor({ ...plan, exercises:[first, ...exercises.slice(1)] }), routine);
-      assert.equal(routineFor({ ...plan, exercises:[first, exercises[0]] }), choices[0]);
     }
   }
 });
@@ -660,7 +657,7 @@ test("Step Mobility and Tai Chi are home only and timed checklists survive backu
     const plan = fresh(kind);
     assert.equal(plan.option, "Home");
     if (kind === "Step Mobility") assert.equal(plan.minutes, 10);
-    const guide = homeGuideFor(plan);
+    const guide = homeGuides[kind];
     const exercises = guide.moves.map(([name]) => makeEx(name));
     const session = scheduled({ ...plan, exercises, minutes:guideMinutes(guide) }, day);
     session.exercises[1].sets[0].done = true;

@@ -201,85 +201,49 @@ test("Stretch uses optional templates at either location and saves an editable c
   await expect(modal).toContainText("15 min");
 });
 
-test("Home mobility guides survive saving without relabelling classes", async ({ page }) => {
-  await page.setViewportSize({width:390, height:844});
-  const button = name => page.getByRole("button", {name, exact:true});
-  const modal = page.getByRole("dialog");
-  const location = modal.getByRole("combobox", {name:"Location"});
-  const card = page.locator(".bucket1");
-  async function watchDemo(guide, name) {
-    await expect(guide.getByRole("button", { name: /^Watch .* demo$/ })).toHaveCount(5);
-    await expect(page.locator("iframe")).toHaveCount(0);
-    await guide.getByRole("button", { name: "Watch " + name + " demo", exact:true }).click();
-    const video = page.getByRole("dialog", { name, exact:true });
-    await expect(video.locator("iframe")).toHaveAttribute("src", /^https:\/\/www\.youtube-nocookie\.com\/embed\//);
-    await expect(video.getByRole("link", { name:"Watch on YouTube" })).toBeVisible();
-    if (name === "Step-up with overhead reach") await expect(video).toContainText("third example");
-    await video.getByRole("button", { name:"Close" }).click();
-    await expect(guide.locator("ol")).toBeVisible();
-  }
+test("Mobility templates persist at the selected location with editable exercises and demos", async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
   await page.goto("/");
-  for (const activity of ["Yoga", "Tai Chi", "Step Mobility"]) {
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const modal=page.getByRole("dialog");
+  const location=modal.getByRole("combobox",{name:"Location"});
+  for(const [activity,routine,move] of [
+    ["Yoga","Hands and knees","Thread the needle"],
+    ["Tai Chi","Foundations","Cloud hands"],
+    ["Step Mobility","Stair routine","Step-up with overhead reach"],
+  ]){
     await button("Plan Mobility").click();
-    await modal.getByRole("button", {name:activity, exact:true}).click();
-    const guide = modal.locator(".homeGuide");
-    if (activity === "Yoga") {
-      await expect(location).toHaveValue("Home");
+    await modal.getByRole("button",{name:activity,exact:true}).click();
+    const picker=modal.getByRole("combobox",{name:"Start from a template"});
+    await expect(picker).toHaveValue("");
+    await expect(modal.locator(".editMove")).toHaveCount(0);
+    if(activity==="Yoga"){
       await location.selectOption("Class");
-      await expect(guide).toHaveCount(0);
-      await location.selectOption("Home");
-    } else {
+      for(const [label,exercise] of [["Standing","Chair pose"],["On your back","Happy baby"]]){
+        await picker.selectOption({label:"Yoga · "+label+" · 10 min"});
+        await expect(modal).toContainText(exercise);
+      }
+    }else{
       await expect(location).toHaveCount(0);
       await expect(modal).toContainText("Home");
     }
-    await guide.locator("summary").click();
-    await expect(guide.locator("li")).toHaveCount(5);
-    const demo = { Yoga:"Chair pose", "Tai Chi":"Cloud hands", "Step Mobility":"Step-up with overhead reach" }[activity];
-    await watchDemo(guide, demo);
-    const routine = guide.getByRole("combobox", {name:"Routine"});
-    const floors = {
-      Yoga: [["Hands and knees", "Thread the needle"], ["On your back", "Happy baby"]],
-    }[activity];
-    if (floors) {
-      await expect(routine.locator("option")).toHaveCount(3);
-      for (const [label, move] of floors) {
-        await routine.selectOption(label);
-        await expect(guide.locator("li")).toHaveCount(5);
-        await expect(guide).toContainText(move);
-        await watchDemo(guide, move);
-        await expect(routine).toHaveValue(label);
-      }
-      await button("Use 10-minute routine").click();
-      await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
-      await expect(modal.locator(".editMove")).toHaveCount(5);
-      await routine.selectOption(floors[0][0]);
-      await expect(guide).toContainText(floors[0][1]);
-      await expect(guide.getByRole("button", {name:"Use 10-minute routine"})).toHaveCount(0);
-    } else {
-      await expect(routine).toHaveCount(0);
-    }
-    if (activity === "Step Mobility") {
-      await expect(modal.getByLabel("Minutes", {exact:true})).toHaveValue("10");
-      await expect(guide).toContainText("overhead reach");
-      await expect(guide).toContainText("Lateral steps");
-      await button("Use 10-minute routine").click();
-      await expect(modal.locator(".editMove")).toHaveCount(5);
-    }
+    await picker.selectOption({label:activity+" · "+routine+" · 10 min"});
+    await expect(modal.getByLabel("Minutes",{exact:true})).toHaveValue("10");
+    await expect(modal.locator(".editMove")).toHaveCount(5);
+    await expect(modal).toContainText(move);
     await button("Save activity").click();
     await expect(modal).toHaveCount(0);
     await page.reload();
-    await card.getByRole("button", {name:activity, exact:true}).click();
-    await guide.locator("summary").click();
-    await expect(guide.locator("li")).toHaveCount(5);
-    await watchDemo(guide, floors ? floors[1][1] : demo);
-    if (activity === "Yoga") await expect(location).toHaveValue("Home");
+    await page.locator(".bucket1").getByRole("button",{name:activity,exact:true}).click();
+    await expect(modal.locator(".homeGuide")).toHaveCount(0);
+    await expect(modal.locator(".exerciseLog")).toHaveCount(5);
+    if(activity==="Yoga")await expect(location).toHaveValue("Class");
     else await expect(location).toHaveCount(0);
-    if (floors) {
-      await expect(routine).toHaveValue(floors[1][0]);
-      await expect(guide).toContainText(floors[1][1]);
-      await expect(modal.locator(".exerciseLog")).toHaveCount(5);
-    }
-    if (activity === "Step Mobility") await expect(modal.locator(".exerciseLog")).toHaveCount(5);
+    await modal.getByRole("button",{name:new RegExp("^Play "+move+" on ")}).click();
+    const video=page.getByRole("dialog",{name:move,exact:true});
+    await expect(video.locator("iframe")).toHaveAttribute("src",/^https:\/\/www\.youtube-nocookie\.com\/embed\//);
+    if(activity==="Step Mobility")await expect(video).toContainText("third example");
+    await video.getByRole("button",{name:"Close"}).click();
     await button("Close").click();
   }
 });
@@ -861,6 +825,40 @@ test("a recipe import persists published servings or resumes as a draft on mobil
   await expect(page.getByLabel("Restaurant (optional)")).toHaveCount(0);
   await button("Log food").click();
   await expect(page.getByRole("checkbox",{name:dish.name+" eaten",exact:true})).toBeChecked();
+});
+
+test("a restaurant link can be corrected, saved to My Foods and logged after reload",async({page})=>{
+  await page.setViewportSize({width:375,height:812});
+  const button=name=>page.getByRole("button",{name,exact:true});
+  const food={name:"Vanilla shake",restaurant:"Test Cafe",portion:"20 oz",
+    nutrients:{calories:220,protein:45,fat:2.5,carbs:3,fiber:1},menuFacts:{sodium:400,sugar:1}};
+  await page.route("**/api/nutrition/menu",route=>route.fulfill({json:[food]}));
+  await page.goto("/");
+  await button("Nutrition").click();
+  await button("Add to Lunch").click();
+  await expect(button("Restaurant link")).toHaveCount(0);
+  await button("Enter manually").click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await page.getByLabel("Restaurant Nutrition Link").fill("https://example.org/menu/vanilla");
+  await button("Import nutrition").click();
+  await expect(page.getByLabel("One serving")).toHaveValue("20 oz");
+  await expect(page.getByLabel("Protein (g)",{exact:true})).toHaveValue("45");
+  await expect(page.locator(".menuSummary")).toContainText("220 kcal");
+  await page.getByLabel("Energy (kcal)").fill("225");
+  await expect(page.locator(".menuSummary")).toContainText("225 kcal");
+  await expect(page.getByLabel("Sodium (mg)")).toHaveValue("400");
+  await button("Save to My Foods").click();
+  await expect(button("Add Vanilla shake · Test Cafe")).toBeVisible();
+  await page.reload();
+  await button("Nutrition").click();
+  await button("My Foods").click();
+  await button("Add Vanilla shake · Test Cafe").click();
+  const modal=page.getByRole("dialog");
+  await expect(modal).toContainText("225 kcal");
+  await modal.getByText("All nutrient amounts").click();
+  await expect(modal).toContainText("400 mg");
+  await button("Log food").click();
+  await expect(page.getByRole("checkbox",{name:/Test Cafe eaten/})).toBeChecked();
 });
 
 test("personal restaurant foods and a saved recipe survive mobile reload",async({page})=>{

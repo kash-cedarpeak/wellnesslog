@@ -211,6 +211,10 @@ func validSavedFoods(raw any) bool {
 				default:
 					return false
 				}
+			case "menuFacts":
+				if !validMenuFacts(v) {
+					return false
+				}
 			case "restaurant":
 				if str(v) == "" || !healthText(v, 120) {
 					return false
