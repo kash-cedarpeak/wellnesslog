@@ -45,6 +45,17 @@ export function validMeasure(m) {
     (!("gramsPerTsp" in m) || (Number.isFinite(m.gramsPerTsp) && m.gramsPerTsp>0 && m.gramsPerTsp<=1e6));
 }
 
+// Check individual amounts against an explicit label weight. Allow for
+// rounding and never infer a weight from a volume or sum overlapping macros.
+export function exceedsWeight(nutrients, grams) {
+  return grams>0 && ["fat","protein","carbs","fiber"].some(key=>nutrients[key]>grams+0.5);
+}
+
+export function fromHundred(nutrients, size) {
+  return Object.fromEntries(Object.entries(nutrients).filter(([,value])=>value!=null).map(([key,value])=>
+    [key, +(value*size/100).toPrecision(12)]));
+}
+
 // One denominator for the preview, stored serving count, and subsequent edits.
 export function unitsPerServing(basis,unit,gramsPerTsp) {
   if(unit==="serving")return 1;

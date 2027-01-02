@@ -1323,3 +1323,20 @@ test("a barcode with only 100 g values honors the printed serving weight",()=>{
   assert.equal(productFields({...product,serving_size:"1 tsp"}).portion,"100 g");
   assert.equal(productFields({...product,serving_size:"1 tsp",nutrition_data_per:"100ml"}).nutrients.fat,5);
 });
+
+test("label scans only scale an explicit per-100 column with a compatible serving",()=>{
+  const panel="Serving size 1 tsp (5 g)\nPer 100 g\nCalories 880\nTotal Fat 100g";
+  assert.deepEqual(readPanel(panel),{portion:"1 tsp (5 g)",nutrients:{fat:5,calories:44}});
+  assert.equal(readPanel(panel.replace(" (5 g)","")).portion,"100 g");
+  assert.equal(readPanel(panel.replace("Per 100 g","Per serving")).nutrients.calories,880);
+});
+
+test("a barcode with impossible serving data needs independent per-100 amounts to rescale",()=>{
+  const product={serving_size:"5 g",nutriments:{fat_serving:100,"energy-kcal_serving":880}};
+  assert.deepEqual(productFields(product).nutrients,{fat:100,calories:880});
+  Object.assign(product.nutriments,{fat_100g:100,"energy-kcal_100g":880});
+  assert.deepEqual(productFields(product).nutrients,{fat:5,calories:44});
+  product.nutriments.fat_serving=5;
+  product.nutriments["energy-kcal_serving"]=45;
+  assert.deepEqual(productFields(product).nutrients,{fat:5,calories:45});
+});

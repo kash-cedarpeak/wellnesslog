@@ -192,8 +192,8 @@ test("food sources open without a plan, portions can be edited, repeated, or rem
   expect(screen.getByText("146.9 mg")).toBeTruthy();
   await user.click(button("Coverage by Food"));
   await user.click(button(/Hard-boiled egg/));
-  await user.clear(screen.getByLabelText("Servings"));
-  await user.type(screen.getByLabelText("Servings"),"2");
+  await user.clear(screen.getByLabelText("Amount"));
+  await user.type(screen.getByLabelText("Amount"),"2");
   await user.click(button("Save food"));
   expect(rows["2026-05-04"].body.items[0].servings).toBe(2);
   await user.click(button(/Hard-boiled egg/));
@@ -203,7 +203,7 @@ test("food sources open without a plan, portions can be edited, repeated, or rem
   await user.click(button("+ Add food"));
   await user.click(button("Enter manually"));
   await user.type(screen.getByLabelText("Food name"),"Snack");
-  await user.type(screen.getByLabelText("One serving"),"1 pack");
+  await user.type(screen.getByLabelText("Values per"),"1 pack");
   await user.type(screen.getByLabelText("Protein (g)"),"12");
   await user.click(button("Log food"));
   await user.click(button("Today"));
