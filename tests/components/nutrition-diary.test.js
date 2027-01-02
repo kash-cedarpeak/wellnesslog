@@ -350,7 +350,7 @@ test("a menu link offers published portions and requires review before logging",
   await user.click(btn("Import nutrition"));
   expect(fetch.mock.calls[0][0]).toBe("/api/nutrition/menu");
   await user.click(await screen.findByRole("button",{name:/1 bowl/}));
-  expect(screen.getByLabelText("One serving").value).toBe("1 bowl");
+  expect(screen.getByLabelText("Published serving size").value).toBe("1 bowl");
   expect(screen.getByLabelText("Sodium (mg)").value).toBe("320");
   expect(saveProfileField).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
@@ -373,4 +373,42 @@ test("a menu without structured facts offers manual entry without creating a foo
   expect(screen.getByLabelText("Restaurant (optional)").value).toBe("Local cafe");
   expect(saveProfileField).not.toHaveBeenCalled();
   expect(write).not.toHaveBeenCalled();
+});
+
+test("a 100 g label requires a food weight before logging a teaspoon and restores the unit",async()=>{
+  const {user,write,rows}=await open();
+  await user.click(btn("Add to Lunch"));
+  await user.click(btn("Enter manually"));
+  const fill=async(label,value)=>fireEvent.input(screen.getByLabelText(label),{target:{value}});
+  await fill("Food name","Test oil");
+  await fill("One serving","100 g");
+  await fill("Fat (g)","100");
+  await fill("Energy (kcal)","900");
+  await user.selectOptions(screen.getByLabelText("Unit"),"tsp");
+  expect(btn("Log food").disabled).toBe(true);
+  await fill("Grams per teaspoon","5");
+  expect(screen.getByText("45 kcal")).toBeTruthy();
+  await user.click(btn("Log food"));
+  await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+  const item=rows[today].body.items[0];
+  expect(item).toMatchObject({portion:"100 g",servings:0.05,nutrients:{calories:900,fat:100},measure:{unit:"tsp",gramsPerTsp:5}});
+  expect(validFoodLog(rows[today].body)).toBe(true);
+  expect(screen.getByText(/1 tsp/)).toBeTruthy();
+});
+
+test("typing a measured amount rescales a single serving and keeps original label amounts",async()=>{
+  const {user,write}=await open();
+  const shake={name:"Shake",restaurant:"Cafe",portion:"20 fl oz",nutrients:{protein:25,calories:200},menuFacts:{sodium:100}};
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify([shake]))));
+  await user.click(btn("Add to Lunch"));
+  await user.click(btn("Enter manually"));
+  await user.type(screen.getByLabelText("Restaurant Nutrition Link"),"https://example.org/shake");
+  await user.click(btn("Import nutrition"));
+  expect((await screen.findByLabelText("One serving")).readOnly).toBe(true);
+  await user.selectOptions(screen.getByLabelText("Unit"),"fl oz");
+  await fireEvent.input(screen.getByLabelText("Amount"),{target:{value:"32"}});
+  expect(screen.getByText("320 kcal")).toBeTruthy();
+  await user.click(btn("Log food"));
+  await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+  expect(write.mock.calls[0][0].items[0]).toMatchObject({...shake,servings:1.6,measure:{unit:"fl oz"}});
 });

@@ -1,4 +1,5 @@
 <script>
+  import { portionText as portion } from "./foodPortions.js";
   import { onMount } from "svelte";
   import { shift, fmt } from "./data.js";
   import { foodTitle, mealNames, validFoodLog, validSavedFoods, validRecipes, coverage, intake, dailyDoses } from "./nutrition.js";
@@ -54,7 +55,6 @@
   const locked=$derived(busy||reading);
   const heading=$derived(date===today?"Today":date===shift(today,1)?"Tomorrow":date===shift(today,-1)?"Yesterday":fmt(date,{weekday:"long"}));
   const present=item=>saved.findIndex(f=>sameFood(f,item));
-  const portion=item=>item.servings===1 ? item.portion : amount(item.servings)+" × "+item.portion;
   onMount(()=>{load(today)});
   async function read(day){
     const previous=shift(day,-1);

@@ -69,3 +69,31 @@ func TestSavedMenuFacts(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishedCupSizes(t *testing.T) {
+	// The same recipe can be served over different quantities of ice.
+	const page = `<script type="application/ld+json">{"@type":"Product","name":"Shake","nutrition":{"servingSize":"20 oz","calories":"220 cal","proteinContent":"45 g"}}</script>
+ <script type="application/json" id="__NEXT_DATA__">{"props":{"pageProps":{"smoothie":{"title":"Shake","nutritionInfoSmoothieEnhancer":{"nutritionInfo":[{"servingSize":20,"calories":220,"protein":"45"},{"servingSize":32,"calories":220,"protein":"45"},{"servingSize":44,"calories":350,"protein":"50"}]}}}}}</script>`
+	choices := menuDocument([]byte(page))
+	if choices == nil || len(*choices) != 3 || (*choices)[1].Portion != "32 fl oz" || (*choices)[1].Nutrients["calories"] != 220 || (*choices)[2].Nutrients["protein"] != 50 {
+		t.Fatal(choices)
+	}
+	for _, bad := range []string{strings.Replace(page, "220 cal", "250 cal", 1), strings.Replace(page, `"title":"Shake"`, `"title":"Other"`, 1), strings.Replace(page, "__NEXT_DATA__", "other", 1), strings.Replace(page, "Size\":32", "Size\":20", 1)} {
+		if list := menuDocument([]byte(bad)); list == nil || len(*list) != 1 || (*list)[0].Portion != "20 oz" {
+			t.Fatal("must retain the original when size data conflicts")
+		}
+	}
+}
+
+func TestFoodMeasurements(t *testing.T) {
+	food := obj{"name": "Oil", "portion": "100 g", "servings": 0.05, "nutrients": obj{"fat": 100.0}, "measure": obj{"unit": "tsp", "gramsPerTsp": 5.0}}
+	if !validSavedFoods([]any{food}) {
+		t.Fatal("custom conversion rejected")
+	}
+	for _, bad := range []any{obj{"unit": "wrong"}, obj{"unit": "g", "gramsPerTsp": "5"}, obj{"unit": "tsp", "gramsPerTsp": 0.0}, obj{"unit": "cup", "extra": 1.0}} {
+		food["measure"] = bad
+		if validSavedFoods([]any{food}) {
+			t.Error("invalid measurement accepted", bad)
+		}
+	}
+}

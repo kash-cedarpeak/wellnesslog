@@ -2,6 +2,7 @@
   import Modal from "./Modal.svelte";
   import { foodTitle, mealNames, nutrients, menuFacts } from "./nutrition.js";
   import { searchFoods, filterSavedFoods, loadSurvey, withPortion, portionLabel, overlap, sameFood } from "./foodCatalog.js";
+  import { foodMeasure, portionUnits, servingBasis, unitsPerServing, validMeasure } from "./foodPortions.js";
   import { untrack } from "svelte";
   import ScanMeal from "./ScanMeal.svelte";
   import Camera from "@lucide/svelte/icons/camera";
@@ -19,7 +20,15 @@
   const initial=untrack(()=>existing);
   let selected=$state.raw(initial);
   let restaurant=$state(initial?.restaurant??"");
-  let servings=$state(initial?.servings ?? 1);
+  let intake=$state(foodMeasure(initial)), sizes=$state.raw([]), editBasis=$state(false);
+  const reference=$derived(manual ? portion.trim() : label??"");
+  const basis=$derived(servingBasis(reference));
+  const needsWeight=$derived(intake.unit!=="serving" && !!(basis.g || basis.mL) && !unitsPerServing(basis,intake.unit));
+  const weightUnit=$derived(basis.g ? intake.unit : (["cup","tbsp","tsp","fl oz","mL","L"].find(u=>basis[u])??"tsp"));
+  const teaspoons=$derived(unitsPerServing({mL:5},weightUnit));
+  const measure=$derived({unit:intake.unit,...(intake.gramsPerTsp>0?{gramsPerTsp:intake.gramsPerTsp}:{})});
+  const per=$derived(unitsPerServing(basis,intake.unit,measure.gramsPerTsp));
+  const servings=$derived(per && intake.amount>0 ? +(intake.amount/per).toPrecision(12) : 0);
   let mealName=$state(untrack(()=>meal ?? initial?.meal ?? "Breakfast"));
   let day=$state(untrack(()=>date));
   let planned=$state(untrack(()=>editing ? !!initial?.planned : date>today));
@@ -45,7 +54,7 @@
   const fromLabel=$derived(manual && (origin==="Label scan" || origin==="Open Food Facts"));
   const scanWarning=$derived(fromLabel && values.calories &&
     (9*(values.fat??0)+4*(values.protein??0)>values.calories*1.25+15));
-  let ready=$derived(writable && !busy && !importingMenu && servings>=0.0001 && servings<=1000 && Object.keys(values).length>0 &&
+  let ready=$derived(writable && !busy && !importingMenu && validMeasure(measure) && servings>=0.0001 && servings<=1000 && Object.keys(values).length>0 &&
     Object.values(extraValues).every(v=>v>=0 && v<=1000000) &&
     (!manual || (name.trim() && portion.trim() && Object.values(fields).every(v=>v==null || (v>=0 && v<=1000000)))));
   $effect(()=>{
@@ -54,13 +63,16 @@
   });
   const compact = text=>Array.from(text).length>120?Array.from(text).slice(0,119).join("").trimEnd()+"…":text;
   function review(data) {
+    editBasis=!data.portion;
     restaurant=data.restaurant??restaurant;
     extras={...data.menuFacts};
     name=data.name??""; portion=data.portion??""; fields={...data.nutrients};
     shown=nutrients.filter(n=>["calories","protein","carbs","fat",source?.key].includes(n.key) || fields[n.key]!=null);
     origin=data.origin??""; barcode=data.barcode??""; scan=""; selected=undefined; manual=true;
   }
-  function applyMenu(food) {
+  function applyMenu(food,options=[]) {
+    sizes=options.length>1 ? options : [];
+    intake=foodMeasure();
     review({...food, origin:"Restaurant menu",
       name:!fromMenu && name.trim() ? name : food.name,
       restaurant:!fromMenu && restaurant.trim() ? restaurant : food.restaurant,
@@ -68,7 +80,7 @@
   }
   function back() {
     manualEntry=false;importingMenu=false;
-    selected=undefined;manual=false;servings=1;confirmed=false;scan="";portionIndex=0;
+    selected=undefined;manual=false;intake=foodMeasure();sizes=[];editBasis=false;confirmed=false;scan="";portionIndex=0;
     fields={};extras={};restaurant="";origin="";name="";portion="";barcode="";
   }
   const fmt = n => n > 0 && n < 0.01 ? "<0.01" : n.toLocaleString("en-US",{maximumFractionDigits:2});
@@ -81,6 +93,7 @@
     const code=manual ? barcode : selected.barcode;
     return {name:manual?name.trim():compact(selected.name),portion:manual?portion.trim():label,
       servings, nutrients:{...values}, meal:mealName,
+      ...(measure.unit!=="serving" || measure.gramsPerTsp?{measure}:{}),
       ...(Object.keys(extraValues).length ? {menuFacts:{...extraValues}} : {}),
       ...(!isRecipe && restaurant.trim()?{restaurant:restaurant.trim()}:{}),
       ...(planned||day>today?{planned:true}:{}), ...(sourceName?{origin:sourceName}:{}), ...(code?{barcode:code}:{})};
@@ -152,7 +165,7 @@
     {#if catalogError}<small role="alert">{catalogError}</small>{/if}
     <div class="choices">
       {#each results as food}
-        <button onclick={()=>{selected=food;restaurant=food.restaurant??"";servings=food.servings??1}}>
+        <button onclick={()=>{selected=food;restaurant=food.restaurant??"";intake=foodMeasure(food)}}>
           <span><b>{foodTitle(food)}</b><small>{portionLabel(food)}{food.origin==="My Recipes"?" · My Recipes":food.saved?" · Saved":food.origin?" · "+food.origin:food.fdcId?" · USDA estimate":""}</small></span>
           {#if source}
             <strong>{fmt(food.nutrients[source.key])} {source.unit}
@@ -175,27 +188,46 @@
     <small>Portion estimates from <a href="https://fdc.nal.usda.gov/download-datasets/" target="_blank" rel="noreferrer">USDA FoodData Central</a> and <a href="https://ods.od.nih.gov/factsheets/list-all/" target="_blank" rel="noreferrer">NIH nutrient tables</a>. Missing values are unknown.</small>
   {:else}
     <form onsubmit={submit} class="entry">
-      {#if fromMenu}
-        <div class="menuSummary">
+      {#if (fromMenu || (manual && Object.keys(values).length)) && servings>0}
+        <div class="menuSummary" aria-live="polite">
           <div class="pair">
-            <small>Per serving{portion.trim() ? " · "+portion : ""}</small>
+            <small>Your portion · {intake.unit==="serving" && servings===1 ? reference || "1 serving" : fmt(intake.amount)+" "+(intake.unit==="serving"?"servings":intake.unit)}</small>
             {#if fields.calories>=0 && fields.calories!=null}
-              <strong>{fmt(fields.calories)} kcal</strong>
+              <strong>{fmt(fields.calories*servings)} kcal</strong>
             {/if}
           </div>
           <div class="menuMacros">
             {#each [["protein","Protein"],["carbs","Carbs"],["fat","Fat"],["fiber","Fiber"]] as [key,title]}
-              <div><small>{title}</small><b>{fields[key]!=null && fields[key]>=0 ? fmt(fields[key])+" g" : "—"}</b></div>
+              <div><small>{title}</small><b>{fields[key]!=null && fields[key]>=0 ? fmt(fields[key]*servings)+" g" : "—"}</b></div>
             {/each}
           </div>
         </div>
+      {/if}
+      {#if fromMenu}
         <small>Check the size and any add-ons against your order. Adjust the amounts below if needed.</small>
       {:else if fromLabel}
         <small>{origin} · Check the food, portion and every amount before saving. Blank fields are unknown.</small>
       {/if}
       {#if manual}
         <label>Food name<input required maxlength="120" bind:value={name}/></label>
-        <label>One serving<input required maxlength="120" placeholder="e.g. 1 cup (170 g)" bind:value={portion}/></label>
+        {#if sizes.length}
+          <label>Published serving size
+            <select value={portion} onchange={e=>applyMenu(sizes[e.currentTarget.selectedIndex],sizes)}>
+              {#each sizes as size}
+                <option value={size.portion}>{size.portion}{size.nutrients.calories!=null?" · "+fmt(size.nutrients.calories)+" kcal":""}</option>
+              {/each}
+            </select>
+          </label>
+        {:else}
+          <div class="basis">
+            <label>One serving<input required maxlength="120" placeholder="e.g. 1 cup (170 g)"
+              readonly={!editBasis} bind:value={portion} oninput={()=>intake=foodMeasure()}/></label>
+            {#if !editBasis}
+              <button type="button" class="green" onclick={()=>editBasis=true}>Edit label</button>
+            {/if}
+          </div>
+          {#if editBasis}<small>Use the serving on the label. Set your portion below.</small>{/if}
+        {/if}
       {:else}
         <div>
           <h3>{selected.name}</h3>
@@ -215,10 +247,31 @@
         <small><a href={selected.url} target="_blank" rel="noreferrer">{selected.origin}</a> · {selected.notes??"Eggs, tortilla chips, cheese and salsa. Restaurant portions vary. Log sides separately."}</small>
       {/if}
       {#if selected?.portions}
-        <label>Serving size<select bind:value={portionIndex} onchange={e=>selected=withPortion(selected,Number(e.currentTarget.value))}>
+        <label>Serving size<select bind:value={portionIndex} onchange={e=>{selected=withPortion(selected,Number(e.currentTarget.value));intake=foodMeasure(selected)}}>
           {#each selected.portions as [desc,g],i}<option value={i}>{desc}{desc===g+" g"?"":" ("+g+" g)"}</option>{/each}
         </select></label>
       {/if}
+      <div class="portionEditor">
+        <div class="quantity">
+          <label>{intake.unit==="serving"?"Servings":"Amount"}<input type="number" step="any" inputmode="decimal" min="0" required bind:value={intake.amount}/></label>
+          {#if !sizes.length && (basis.g || basis.mL)}
+            <label>Unit<select bind:value={intake.unit}>
+              {#each portionUnits as unit}
+                <option value={unit}>{unit==="oz"?"oz (weight)":unit}</option>
+              {/each}
+            </select></label>
+          {/if}
+        </div>
+        {#if needsWeight}
+          <label>Grams per {weightUnit==="tsp"?"teaspoon":weightUnit}
+            <input type="number" min="0" max="1000000" step="any" inputmode="decimal" required
+              placeholder={"Weight of 1 "+weightUnit+" in g"}
+              bind:value={()=>intake.gramsPerTsp ? +(intake.gramsPerTsp/teaspoons).toPrecision(12) : undefined,
+                value=>intake.gramsPerTsp=value>0?value*teaspoons:undefined}/>
+          </label>
+          {#if !intake.gramsPerTsp}<small>Use this food’s label or a scale. The weight of 1 {weightUnit} varies by food.</small>{/if}
+        {/if}
+      </div>
       <div class="pairFields">
         <label>Meal<select bind:value={mealName}>{#each mealNames as meal}<option>{meal}</option>{/each}</select></label>
         {#if changeDate && !editing}
@@ -228,7 +281,6 @@
         {/if}
       </div>
       <div class="portion">
-        <label>Servings<input type="number" step="any" inputmode="decimal" min="0.0001" max="1000" required bind:value={servings}/></label>
         {#if day>today}<small>Planned · Future meal</small>
         {:else}
           <div class="seg" role="group" aria-label="Food status">
@@ -240,9 +292,8 @@
       {#if duplicate}
         <label class="duplicate"><input type="checkbox" bind:checked={confirmed}/>Count an extra serving. {duplicate.name} already contributes to your supplement plan.</label>
       {/if}
-      {#if selected?.grams && servings>0}<small>{fmt(selected.grams*servings)} g total</small>{/if}
       {#if manual}
-        <small>Enter amounts per serving. Leave unlisted nutrients blank.</small>
+        <small>Nutrition per {reference||"serving"}. Leave unlisted nutrients blank.</small>
         {#if scanWarning}<small role="alert">The fat and protein amounts look high for these calories. Check for misread digits or units.</small>{/if}
         {#snippet fieldList(list)}
           <div class="inputs">
@@ -336,7 +387,12 @@
   a {color:inherit}
   label {display:grid;gap:5px;color:inherit;font-size:.86rem}
   input {min-width:0;width:100%;font-size:1rem}
-  .portion label {max-width:42%}
+  .basis,.quantity {display:flex;gap:8px;align-items:end;min-width:0}
+  .basis label,.quantity label {flex:1;min-width:0}
+  .basis button {flex:none}
+  .portionEditor {display:grid;gap:10px;min-width:0}
+  .quantity select {min-width:0;width:100%;font-size:1rem}
+  .portion .seg {width:100%}
   .totals,.inputs {display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-items:end;gap:10px}
   .totals div {background:var(--bg);padding:12px;border-radius:12px}
   .totals small {margin-bottom:5px}

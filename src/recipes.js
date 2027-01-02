@@ -1,3 +1,4 @@
+import {readMeasure,servingBasis,unitsPerServing} from "./foodPortions.js";
 import {portionLabel,withPortion} from "./foodCatalog.js";
 import {validSavedFoods} from "./nutrition.js";
 import {cookingSteps} from "./recipeDetails.js";
@@ -38,14 +39,14 @@ export function ingredient(food,index=0,servings=1) {
 }
 
 // A copied list is untrusted text. Preserve the original line for review.
-// Use a quantity only for known weights or an exact match to the serving unit.
+// Use quantities with matching units or an explicit serving conversion.
 export function parseLine(line) {
   const s=line.replace(/^[-*•]\s*/,"").replace(/½/g," 1/2").replace(/¼/g," 1/4").replace(/¾/g," 3/4").trim();
   const tokens=s.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)(?=\s)|^(\d+(?:\.\d+)?)(?=\s|g\b|kg\b)/i);
   if(!tokens)return {line,query:s};
   const amount=tokens[4]?Number(tokens[4]):Number(tokens[1]||0)+Number(tokens[2])/Number(tokens[3]);
   const rest=s.slice(tokens[0].length).trim();
-  const measure=rest.match(/^(kg|kilograms?|g|grams?|cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lb|pounds?|ml|servings?)\b\.?\s*/i);
+  const measure=rest.match(/^(kg|kilograms?|g|grams?|cups?|tbsp|tsp|tablespoons?|teaspoons?|fl\.?\s*oz|fluid ounces?|oz|ounces?|lb|pounds?|ml|servings?)\b\.?\s*/i);
   return {line,query:rest.slice(measure?.[0].length??0)||rest||s,amount,unit:measure?.[1].toLowerCase()};
 }
 export function suggest(food,row) {
@@ -59,6 +60,15 @@ export function suggest(food,row) {
   if(unit){
     const index=portions.findIndex(p=>p.toLowerCase()==="1 "+unit.replace(/s$/,""));
     if(index>=0)return {index,servings:amount};
+    const measure=readMeasure("1 "+unit);
+    if(measure && amount>0){
+      for(const [i,portion] of portions.entries()){
+        const basis=servingBasis(portion);
+        basis.g ??= food.portions?.[i][1]??food.grams;
+        const per=unitsPerServing(basis,measure.unit,food.measure?.gramsPerTsp);
+        if(per)return {index:i,servings:+(amount/per).toPrecision(12)};
+      }
+    }
   }
   return {index:0,servings:row.line?undefined:1};
 }

@@ -1,3 +1,4 @@
+import {servingBasis,unitsPerServing} from "./foodPortions.js";
 import {matchFood,baseSuggestion,alternateName,pizzaReferences} from "./mealMatches.js";
 import {foodTitle} from "./nutrition.js";
 import {searchFoods} from "./foodCatalog.js";
@@ -87,12 +88,14 @@ export function choose(row,food,matched=false) {
   // My Foods records nutrition per labeled serving. Only convert grams
   // when the label explicitly gives its weight.
   if(food.saved){
-    const grams=/^(\d+(?:\.\d+)?)\s*g$/i.exec(food.portion)?.[1];
+    const basis=servingBasis(food.portion);
+    const grams=unitsPerServing(basis,"g",food.measure?.gramsPerTsp);
+    const cups=unitsPerServing(basis,"cup",food.measure?.gramsPerTsp);
     if(Number(grams)>0 && row.guess.grams && matched){
       row.amount=round(row.guess.grams/Number(grams));
       row.measure="grams";
-    }else if(unit(food)==="cups" && row.guess.cups && matched){
-      row.amount=row.guess.cups;
+    }else if(cups && row.guess.cups && matched){
+      row.amount=round(row.guess.cups/cups);
       row.measure="cups";
     }else{
       row.amount=1;

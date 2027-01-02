@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -87,13 +89,14 @@ func menuDocument(body []byte) *[]menuServing {
 			}
 		}
 	}
-	visitLinkedData(body, func(data []byte) bool {
+	var sizes smoothieSizes
+	visitPageJSON(body, func(data []byte) bool {
 		var root any
 		if json.Unmarshal(data, &root) == nil {
 			collect(root, 0)
 		}
 		return false
-	})
+	}, sizes.read)
 	resolve := func(value any) obj {
 		node, _ := value.(obj)
 		if len(node) == 1 && str(node["@id"]) != "" {
@@ -155,7 +158,83 @@ func menuDocument(body []byte) *[]menuServing {
 	if len(choices) == 0 {
 		return nil
 	}
+	if len(choices) == 1 {
+		if variants := sizes.match(choices[0]); len(variants) > 1 {
+			return &variants
+		}
+	}
 	return &choices
+}
+
+// Some menus only publish the default size in JSON-LD. The smoothie
+// configurator lists the actual recipes for each cup size separately.
+type smoothieSizes struct {
+	Title string
+	Info  struct {
+		Rows []map[string]any `json:"nutritionInfo"`
+	} `json:"nutritionInfoSmoothieEnhancer"`
+}
+
+func (sizes *smoothieSizes) read(data []byte) {
+	var page struct {
+		Props struct {
+			PageProps struct{ Smoothie smoothieSizes }
+		}
+	}
+	if json.Unmarshal(data, &page) == nil {
+		*sizes = page.Props.PageProps.Smoothie
+	}
+}
+
+func (sizes smoothieSizes) match(base menuServing) []menuServing {
+	if base.Name == "" || menuText(sizes.Title) != base.Name || len(sizes.Info.Rows) > 20 {
+		return nil
+	}
+	seen := map[string]bool{}
+	var options []menuServing
+	matched := false
+	for _, row := range sizes.Info.Rows {
+		size, err := strconv.Atoi(fmt.Sprint(row["servingSize"]))
+		if err != nil || size <= 0 || size > 256 {
+			return nil
+		}
+		label := strconv.Itoa(size) + " fl oz"
+		if seen[label] {
+			return nil
+		}
+		seen[label] = true
+		item := menuServing{Name: base.Name, Restaurant: base.Restaurant, Portion: label, Nutrients: map[string]float64{}, MenuFacts: map[string]float64{}}
+		for _, f := range menuFields {
+			raw := row[f.key]
+			if raw == nil {
+				continue
+			}
+			n, err := strconv.ParseFloat(fmt.Sprint(raw), 64)
+			if err != nil || !(n == 0 || (n >= 0.0001 && n <= 1000000)) {
+				return nil
+			}
+			if f.extra {
+				item.MenuFacts[f.key] = n
+			} else {
+				item.Nutrients[f.key] = n
+			}
+		}
+		if item.Nutrients["calories"] <= 0 {
+			return nil
+		}
+		if base.Portion == label || base.Portion == strconv.Itoa(size)+" oz" {
+			// A mismatch means the second source may describe another item.
+			if !maps.Equal(base.Nutrients, item.Nutrients) || !maps.Equal(base.MenuFacts, item.MenuFacts) {
+				return nil
+			}
+			matched = true
+		}
+		options = append(options, item)
+	}
+	if !matched {
+		return nil
+	}
+	return options
 }
 
 func validMenuFacts(raw any) bool {

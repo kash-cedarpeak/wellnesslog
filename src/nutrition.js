@@ -1,3 +1,4 @@
+import { validMeasure } from "./foodPortions.js";
 import { libraryEntry } from "./guide.js";
 import { validRecipeDetails } from "./recipeDetails.js";
 
@@ -116,12 +117,13 @@ export const menuFacts = [
 ];
 const validMenuFacts = facts => record(facts) && Object.keys(facts).length>0 &&
   Object.entries(facts).every(([key,n])=>menuFacts.some(([k])=>k===key) && (n===0 || quantity(n)));
-const foodKeys = new Set(["menuFacts","name","portion","servings","nutrients","meal","planned","origin","barcode","restaurant"]);
+const foodKeys = new Set(["measure","menuFacts","name","portion","servings","nutrients","meal","planned","origin","barcode","restaurant"]);
 export function validSavedFoods(items) {
   return Array.isArray(items) && items.length <= 100 && items.every(item =>
     record(item) && Object.keys(item).every(k=>foodKeys.has(k)) &&
     (!("meal" in item) || mealNames.includes(item.meal)) &&
     (!("planned" in item) || typeof item.planned === "boolean") &&
+    (!("measure" in item) || validMeasure(item.measure)) &&
     (!("menuFacts" in item) || validMenuFacts(item.menuFacts)) &&
     (!("restaurant" in item) || (text(item.restaurant) && !!item.restaurant)) &&
     (!("origin" in item) || text(item.origin)) &&
